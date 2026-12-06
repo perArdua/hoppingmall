@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="SellerApprovalCommand" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:34.875Z" hostname="KIMTAEHO" time="0.001">
-  <properties/>
-  <testcase name="PENDING은 유효한 커맨드가 아니라 예외가 발생한다" classname="com.hoppingmall.user.service.strategy.SellerApprovalCommandTest" time="0.0"/>
-  <testcase name="APPROVED 전략은 판매자 상태를 승인으로 변경한다" classname="com.hoppingmall.user.service.strategy.SellerApprovalCommandTest" time="0.0"/>
-  <testcase name="REJECTED 전략은 판매자 상태를 거절로 변경한다" classname="com.hoppingmall.user.service.strategy.SellerApprovalCommandTest" time="0.0"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

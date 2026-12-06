@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="멤버십 이벤트 기록 조회 인덱스 MySQL 통합 테스트" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.673Z" hostname="KIMTAEHO" time="0.008">
-  <properties/>
-  <testcase name="결제 ID로 구매 기록을 찾는 조회는 인덱스를 탄다" classname="com.hoppingmall.user.domain.MembershipEventLogIndexMySqlIntegrationTest" time="0.008"/>
-  <system-out><![CDATA[05:02:25.657 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.domain.MembershipEventLogIndexMySqlIntegrationTest]: MembershipEventLogIndexMySqlIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-05:02:25.672 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.domain.MembershipEventLogIndexMySqlIntegrationTest
-]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

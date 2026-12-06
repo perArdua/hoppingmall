@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="리프레시 토큰 쿠키 허용 출처 환경 변수" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:23.075Z" hostname="KIMTAEHO" time="0.011">
-  <properties/>
-  <testcase name="AUTH REFRESHCOOKIE ALLOWEDORIGINS의 쉼표로 나눈 출처가 허용 목록이 된다" classname="com.hoppingmall.user.auth.RefreshTokenCookiePropertiesBindingTest" time="0.004"/>
-  <testcase name="환경 변수가 없으면 허용 목록은 로컬 프론트 하나다" classname="com.hoppingmall.user.auth.RefreshTokenCookiePropertiesBindingTest" time="0.007"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

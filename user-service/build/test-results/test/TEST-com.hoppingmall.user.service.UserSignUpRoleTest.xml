@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="회원가입 요청의 역할" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:34.800Z" hostname="KIMTAEHO" time="0.074">
-  <properties/>
-  <testcase name="가입 요청에 SELLER 역할을 넣어도 BUYER로 가입된다" classname="com.hoppingmall.user.service.UserSignUpRoleTest" time="0.026"/>
-  <testcase name="가입 요청에 역할이 없어도 BUYER로 가입된다" classname="com.hoppingmall.user.service.UserSignUpRoleTest" time="0.023"/>
-  <testcase name="가입 요청에 ADMIN 역할을 넣어도 BUYER로 가입된다" classname="com.hoppingmall.user.service.UserSignUpRoleTest" time="0.024"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="AdminController 판매자 신청 검색" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.048Z" hostname="KIMTAEHO" time="0.001">
-  <properties/>
-  <testcase name="검색어를 상태 페이지와 함께 서비스에 넘긴다" classname="com.hoppingmall.user.controller.AdminSellerSearchControllerTest" time="0.001"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
