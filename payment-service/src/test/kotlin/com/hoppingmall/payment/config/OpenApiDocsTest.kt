@@ -103,7 +103,7 @@ class OpenApiDocsTest {
         val parameters = docs.path("paths").path("/api/v1/points/my-history").path("get").path("parameters")
             .map { it.path("name").asText() }
 
-        assertThat(parameters).containsExactlyInAnyOrder("page", "size")
+        assertThat(parameters).containsExactlyInAnyOrder("page", "size", "sort")
     }
 
     private fun couponRequest(fields: List<String>): Map<String, Any> {
