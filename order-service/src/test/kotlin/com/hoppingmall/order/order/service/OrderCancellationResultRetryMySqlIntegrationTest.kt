@@ -1,6 +1,7 @@
 package com.hoppingmall.order.order.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -23,6 +24,7 @@ import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -89,7 +91,7 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 재고_호출이_실패해도_주문은_CANCELLED가_되고_재전달_때_상태_전이와_취소_알림은_다시_하지_않는다() {
+    fun 재고_호출이_실패해도_주문은_CANCELLED가_되고_재전달_때_상태_전이는_다시_하지_않는다() {
         val orderId = saveCancelRequestedOrder()
         doThrow(ResourceAccessException("product 연결 실패"))
             .doNothing()
@@ -100,17 +102,15 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertThat(sagaSteps()).containsExactly("LOCAL_COMPLETED")
-        verifyCancellationNotificationPublished(count = 1)
-
         consumer.handleCancellationResult(completedMessage(orderId))
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertThat(sagaLogCount()).isEqualTo(1)
-        verifyCancellationNotificationPublished(count = 1)
+        verifyNoNotificationPublished()
     }
 
     @Test
-    fun 확정된_예약_취소가_성공한_뒤의_재전달은_재고와_알림을_다시_부르지_않는다() {
+    fun 확정된_예약_취소가_성공한_뒤의_재전달은_재고를_다시_부르지_않는다() {
         val orderId = saveCancelRequestedOrder()
 
         consumer.handleCancellationResult(completedMessage(orderId))
@@ -118,7 +118,7 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
             .doesNotThrowAnyException()
 
         verify(inventoryCommandPort, times(1)).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        verifyCancellationNotificationPublished(count = 1)
+        verifyNoNotificationPublished()
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertThat(sagaSteps()).containsExactlyInAnyOrder("LOCAL_COMPLETED", "REMOTE_COMPLETED")
     }
@@ -152,9 +152,9 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
         )
     )
 
-    private fun verifyCancellationNotificationPublished(count: Int) {
-        verify(transactionalEventPublisher, times(count)).publishEvent(
-            any(), any(), eq("OrderCancellationNotificationRequested"), any(), any(), any()
+    private fun verifyNoNotificationPublished() {
+        verify(transactionalEventPublisher, never()).publishEvent(
+            any(), any(), any(), any(), eq(KafkaTopics.NOTIFICATION), any()
         )
     }
 
