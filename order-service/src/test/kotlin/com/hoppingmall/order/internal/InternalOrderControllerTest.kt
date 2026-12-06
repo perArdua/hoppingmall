@@ -82,6 +82,24 @@ class InternalOrderControllerTest {
     }
 
     @Test
+    fun 주문상품_단건_조회는_리뷰_작성자_확인을_위해_주문의_구매자_id를_함께_준다() {
+        val orderItem = OrderItem.create(
+            orderId = 10L, sellerId = 1L, productId = 100L,
+            productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 1
+        )
+        ReflectionTestUtils.setField(orderItem, "id", 1L)
+        val order = com.hoppingmall.order.order.domain.Order.create(buyerId = 7L, totalAmount = BigDecimal("10000"))
+        ReflectionTestUtils.setField(order, "id", 10L)
+
+        whenever(orderItemRepository.findById(1L)).thenReturn(java.util.Optional.of(orderItem))
+        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
+
+        val response = controller.getOrderItem(1L)
+
+        assertThat(response.body!!.buyerId).isEqualTo(7L)
+    }
+
+    @Test
     fun 존재하지_않는_주문상품_단건_조회_시_NOT_FOUND를_반환한다() {
         whenever(orderItemRepository.findById(999L)).thenReturn(java.util.Optional.empty())
 

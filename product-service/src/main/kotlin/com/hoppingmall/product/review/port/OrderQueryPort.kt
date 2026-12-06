@@ -16,5 +16,6 @@ data class OrderItemInfo(
     val productName: String,
     val productPrice: BigDecimal,
     val quantity: Int,
-    val totalPrice: BigDecimal
+    val totalPrice: BigDecimal,
+    val buyerId: Long? = null
 )
