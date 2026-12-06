@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SellerCommandServiceImpl.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.service</a> &gt; <span class="el_source">SellerCommandServiceImpl.kt</span></div><h1>SellerCommandServiceImpl.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.service
+
+import com.hoppingmall.user.domain.Seller
+import com.hoppingmall.user.domain.repository.SellerRepository
+import com.hoppingmall.user.domain.repository.UserRepository
+import com.hoppingmall.user.dto.request.SellerApplyRequest
+import com.hoppingmall.user.dto.response.SellerApplicationResponse
+import com.hoppingmall.user.exception.seller.SellerAlreadyAppliedException
+import com.hoppingmall.user.exception.seller.SellerBusinessNumberDuplicateException
+import com.hoppingmall.user.exception.user.UserNotFoundException
+import org.hibernate.exception.ConstraintViolationException
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+<span class="fc" id="L16">@Service</span>
+<span class="fc" id="L17">class SellerCommandServiceImpl(</span>
+<span class="fc" id="L18">    private val userRepository: UserRepository,</span>
+<span class="fc" id="L19">    private val sellerRepository: SellerRepository</span>
+) : SellerCommandService {
+
+    @Transactional
+    override fun apply(userId: Long, request: SellerApplyRequest): SellerApplicationResponse {
+<span class="fc bfc" id="L24" title="All 2 branches covered.">        val user = userRepository.findNullableById(userId)</span>
+<span class="fc" id="L25">            ?: throw UserNotFoundException()</span>
+
+<span class="fc" id="L27">        val application = sellerRepository.findNullableByUserId(userId)</span>
+<span class="fc bfc" id="L28" title="All 4 branches covered.">        if (application != null &amp;&amp; application.getApprovalStatus() != Seller.ApprovalStatus.REJECTED) {</span>
+<span class="fc" id="L29">            throw SellerAlreadyAppliedException()</span>
+        }
+
+<span class="fc bfc" id="L32" title="All 4 branches covered.">        if (application?.businessNumber != request.businessNumber &amp;&amp;</span>
+<span class="fc bfc" id="L33" title="All 2 branches covered.">            sellerRepository.existsByBusinessNumber(request.businessNumber)</span>
+        ) {
+<span class="fc" id="L35">            throw SellerBusinessNumberDuplicateException()</span>
+        }
+
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (application != null) {</span>
+<span class="fc" id="L39">            application.reapply(request.businessNumber)</span>
+<span class="fc" id="L40">            writeApplication { sellerRepository.flush() }</span>
+<span class="fc" id="L41">            return SellerApplicationResponse.from(application)</span>
+        }
+
+<span class="fc" id="L44">        val seller = Seller.create(user, request.businessNumber)</span>
+<span class="fc" id="L45">        val saved = writeApplication { sellerRepository.save(seller) }</span>
+<span class="fc" id="L46">        return SellerApplicationResponse.from(saved)</span>
+    }
+
+    private fun &lt;T&gt; writeApplication(write: () -&gt; T): T {
+<span class="fc" id="L50">        try {</span>
+<span class="fc" id="L51">            return write()</span>
+<span class="fc" id="L52">        } catch (ex: DataIntegrityViolationException) {</span>
+<span class="pc bpc" id="L53" title="1 of 6 branches missed.">            if (ex.mostSpecificCause.message?.contains(Seller.USER_ID_UNIQUE_CONSTRAINT, ignoreCase = true) == true) {</span>
+<span class="fc" id="L54">                throw SellerAlreadyAppliedException()</span>
+            }
+<span class="pc bpc" id="L56" title="3 of 6 branches missed.">            if ((ex.cause as? ConstraintViolationException)?.kind == ConstraintViolationException.ConstraintKind.UNIQUE) {</span>
+<span class="fc" id="L57">                throw SellerBusinessNumberDuplicateException()</span>
+            }
+<span class="nc" id="L59">            throw ex</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

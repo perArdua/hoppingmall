@@ -2,7 +2,9 @@ package com.hoppingmall.user.controller
 
 import com.hoppingmall.common.ApiResponse
 import com.hoppingmall.common.UserPrincipal
+import com.hoppingmall.user.common.enums.Role
 import com.hoppingmall.user.dto.response.MembershipResponse
+import com.hoppingmall.user.exception.membership.MembershipAccessDeniedException
 import com.hoppingmall.user.service.MembershipCommandService
 import com.hoppingmall.user.service.MembershipQueryService
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -39,8 +41,12 @@ class MembershipController(
 
     @GetMapping("/users/{userId}")
     fun getMembershipByUserId(
+        @AuthenticationPrincipal userPrincipal: UserPrincipal,
         @PathVariable userId: Long
     ): ResponseEntity<ApiResponse<MembershipResponse>> {
+        if (userPrincipal.getUserId() != userId && userPrincipal.getRole() != Role.ADMIN.name) {
+            throw MembershipAccessDeniedException()
+        }
         val response = membershipQueryService.getMembershipByUserId(userId)
         return ResponseEntity.ok(ApiResponse.success(response))
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Membership" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.685Z" hostname="KIMTAEHO" time="0.001">
+  <properties/>
+  <testcase name="금액이 0 이하이면 예외가 발생한다" classname="com.hoppingmall.user.domain.MembershipTest" time="0.0"/>
+  <testcase name="양수 금액을 누적한다" classname="com.hoppingmall.user.domain.MembershipTest" time="0.001"/>
+  <testcase name="이미 높은 등급이면 낮은 구간 금액을 추가해도 등급이 유지된다" classname="com.hoppingmall.user.domain.MembershipTest" time="0.0"/>
+  <testcase name="기본 BRONZE 멤버십을 생성한다" classname="com.hoppingmall.user.domain.MembershipTest" time="0.0"/>
+  <testcase name="누적 금액 경계에 따라 등급이 승급한다" classname="com.hoppingmall.user.domain.MembershipTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="RefreshTokenRepository" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:37.337Z" hostname="KIMTAEHO" time="0.003">
+  <properties/>
+  <testcase name="사용자 ID로 리프레시 토큰을 삭제한다" classname="com.hoppingmall.user.auth.domain.repository.RefreshTokenRepositoryTest" time="0.001"/>
+  <testcase name="사용자 ID로 리프레시 토큰을 조회한다" classname="com.hoppingmall.user.auth.domain.repository.RefreshTokenRepositoryTest" time="0.001"/>
+  <testcase name="존재하지 않는 사용자의 리프레시 토큰 조회시 null을 반환한다" classname="com.hoppingmall.user.auth.domain.repository.RefreshTokenRepositoryTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

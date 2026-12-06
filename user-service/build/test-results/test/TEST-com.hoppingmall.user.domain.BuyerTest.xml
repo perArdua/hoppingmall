@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Buyer" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.551Z" hostname="KIMTAEHO" time="0.0">
+  <properties/>
+  <testcase name="생성 시 User ID를 정확히 연결한다" classname="com.hoppingmall.user.domain.BuyerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

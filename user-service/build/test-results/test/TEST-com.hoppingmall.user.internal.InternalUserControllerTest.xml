@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="InternalUserController" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:26.739Z" hostname="KIMTAEHO" time="0.108">
+  <properties/>
+  <testcase name="판매자가 없으면 404를 반환한다" classname="com.hoppingmall.user.internal.InternalUserControllerTest" time="0.107"/>
+  <testcase name="판매자가 있으면 SellerResponse를 반환한다" classname="com.hoppingmall.user.internal.InternalUserControllerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

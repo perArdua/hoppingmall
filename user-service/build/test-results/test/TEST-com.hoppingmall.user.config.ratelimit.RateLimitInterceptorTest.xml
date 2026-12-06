@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="요청 제한 인터셉터 IP 키 기본 동작" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:21.557Z" hostname="KIMTAEHO" time="0.003">
+  <properties/>
+  <testcase name="다른 사람의 IP를 X Forwarded For에 넣어도 그 사람의 한도를 소진시키지 못한다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTest" time="0.001"/>
+  <testcase name="X Forwarded For만 바꿔 로그인을 6번 요청하면 6번째는 429다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTest" time="0.001"/>
+  <testcase name="연결 주소가 다르면 한도를 따로 센다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="리프레시 토큰 쿠키 규칙" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:34.120Z" hostname="KIMTAEHO" time="0.005">
+  <properties/>
+  <testcase name="Origin이 있으면 Referer가 허용 목록이어도 Origin으로 판단한다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="허용 목록 기본값은 로컬 프론트 하나다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="허용 목록의 Origin은 대소문자와 끝 빗금을 가리지 않고 통과한다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="지우는 쿠키는 같은 이름 경로에 Max Age 0이다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="쿠키 방식은 X Token Transport가 cookie일 때만이고 대소문자는 가리지 않는다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.001"/>
+  <testcase name="Origin이 없으면 Referer의 출처만 떼어 비교한다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.001"/>
+  <testcase name="목록에 없는 Origin 포트가 다른 Origin null Origin은 거절한다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="hm rt 쿠키만 읽고 빈 값은 없는 것으로 본다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="발급 쿠키는 httpOnly Secure SameSite Strict 인증 경로이고 리프레시 수명만큼 산다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.001"/>
+  <testcase name="허용 목록에 와일드카드나 빈 목록은 쓸 수 없다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.0"/>
+  <testcase name="Origin과 Referer가 모두 없으면 거절한다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookiesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

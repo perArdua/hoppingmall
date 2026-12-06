@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="User companion" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.692Z" hostname="KIMTAEHO" time="0.001">
+  <properties/>
+  <testcase name="명시한 role로 사용자를 생성한다" classname="com.hoppingmall.user.domain.UserCompanionTest" time="0.001"/>
+  <testcase name="role 생략 시 BUYER로 생성한다" classname="com.hoppingmall.user.domain.UserCompanionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

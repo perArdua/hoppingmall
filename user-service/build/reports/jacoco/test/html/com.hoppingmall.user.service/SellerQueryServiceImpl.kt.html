@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SellerQueryServiceImpl.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.service</a> &gt; <span class="el_source">SellerQueryServiceImpl.kt</span></div><h1>SellerQueryServiceImpl.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.service
+
+import com.hoppingmall.common.BusinessException
+import com.hoppingmall.common.CommonErrorCode
+import com.hoppingmall.user.domain.Seller
+import com.hoppingmall.user.domain.repository.SellerRepository
+import com.hoppingmall.user.domain.repository.UserRepository
+import com.hoppingmall.user.dto.response.AdminSellerApplicationResponse
+import com.hoppingmall.user.dto.response.SellerApplicationPageResponse
+import com.hoppingmall.user.dto.response.SellerApplicationResponse
+import com.hoppingmall.user.exception.seller.SellerNotFoundException
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+<span class="fc" id="L17">@Service</span>
+@Transactional(readOnly = true)
+<span class="fc" id="L19">class SellerQueryServiceImpl(</span>
+<span class="fc" id="L20">    private val sellerRepository: SellerRepository,</span>
+<span class="fc" id="L21">    private val userRepository: UserRepository</span>
+) : SellerQueryService {
+
+    override fun getMyApplication(userId: Long): SellerApplicationResponse {
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        val application = sellerRepository.findNullableByUserId(userId) ?: throw SellerNotFoundException()</span>
+<span class="fc" id="L26">        return SellerApplicationResponse.from(application)</span>
+    }
+
+    override fun getApplications(
+        status: Seller.ApprovalStatus?,
+        page: Int,
+        size: Int,
+        keyword: String?
+    ): SellerApplicationPageResponse {
+<span class="fc" id="L35">        val pageable = PageRequest.of(page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE), Sort.by(Sort.Direction.ASC, &quot;id&quot;))</span>
+<span class="fc" id="L36">        val pattern = applicantPattern(keyword)</span>
+<span class="fc" id="L37">        val applications = when {</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">            pattern != null -&gt; sellerRepository.searchByApplicant(status, pattern, pageable)</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            status != null -&gt; sellerRepository.findAllByApprovalStatus(status, pageable)</span>
+<span class="fc" id="L40">            else -&gt; sellerRepository.findAll(pageable)</span>
+        }
+<span class="fc" id="L42">        val applicants = userRepository.findAllById(applications.content.map { it.userId }.toSet())</span>
+<span class="fc" id="L43">            .associateBy { it.id }</span>
+
+<span class="fc" id="L45">        return SellerApplicationPageResponse(</span>
+<span class="fc" id="L46">            content = applications.content.map { AdminSellerApplicationResponse.of(it, applicants[it.userId]) },</span>
+<span class="fc" id="L47">            page = applications.number,</span>
+<span class="fc" id="L48">            size = applications.size,</span>
+<span class="fc" id="L49">            totalElements = applications.totalElements,</span>
+<span class="fc" id="L50">            totalPages = applications.totalPages</span>
+        )
+    }
+
+    private fun applicantPattern(keyword: String?): String? {
+<span class="fc bfc" id="L55" title="All 10 branches covered.">        val trimmed = keyword?.trim()?.takeIf { it.isNotEmpty() } ?: return null</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        if (trimmed.length &gt; MAX_KEYWORD_LENGTH) throw BusinessException(CommonErrorCode.INVALID_INPUT)</span>
+<span class="fc" id="L57">        val escaped = trimmed.lowercase()</span>
+<span class="fc" id="L58">            .replace(SellerRepository.LIKE_ESCAPE, SellerRepository.LIKE_ESCAPE + SellerRepository.LIKE_ESCAPE)</span>
+<span class="fc" id="L59">            .replace(&quot;%&quot;, SellerRepository.LIKE_ESCAPE + &quot;%&quot;)</span>
+<span class="fc" id="L60">            .replace(&quot;_&quot;, SellerRepository.LIKE_ESCAPE + &quot;_&quot;)</span>
+<span class="fc" id="L61">        return &quot;%$escaped%&quot;</span>
+    }
+
+    companion object {
+        const val MAX_PAGE_SIZE = 100
+        const val MAX_KEYWORD_LENGTH = 100
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

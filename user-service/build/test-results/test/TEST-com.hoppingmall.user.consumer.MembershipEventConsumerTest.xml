@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="MembershipEventConsumer 단위 테스트" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:23.760Z" hostname="KIMTAEHO" time="0.109">
+  <properties/>
+  <testcase name="중복 이벤트는 처리를 건너뛴다" classname="com.hoppingmall.user.consumer.MembershipEventConsumerTest" time="0.104"/>
+  <testcase name="멤버십 구매금액 업데이트 정상 처리" classname="com.hoppingmall.user.consumer.MembershipEventConsumerTest" time="0.003"/>
+  <testcase name="DataIntegrityViolationException 발생 시 정상 종료" classname="com.hoppingmall.user.consumer.MembershipEventConsumerTest" time="0.002"/>
+  <system-out><![CDATA[05:02:23.864 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 이미 처리된 멤버십 이벤트: eventId=membership-TXN_123456
+05:02:23.867 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 멤버십 업데이트 완료: userId=1, amount=50000
+05:02:23.870 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 이미 처리된 멤버십 이벤트: eventId=membership-TXN_123456
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

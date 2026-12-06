@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="GrpcMembershipQueryService 단위 테스트" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:26.481Z" hostname="KIMTAEHO" time="0.238">
+  <properties/>
+  <testcase name="멤버십이 없으면 BRONZE 적립률을 반환한다" classname="com.hoppingmall.user.grpc.GrpcMembershipQueryServiceTest" time="0.232"/>
+  <testcase name="회원 등급별 적립률을 반환한다" classname="com.hoppingmall.user.grpc.GrpcMembershipQueryServiceTest" time="0.002"/>
+  <testcase name="DIAMOND 등급 적립률을 반환한다" classname="com.hoppingmall.user.grpc.GrpcMembershipQueryServiceTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

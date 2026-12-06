@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="x-ua-compatible" content="IE=edge"/>
+<title>Test results - user 스키마 이력(Flyway)과 엔티티 검증</title>
+<link href="../css/base-style.css" rel="stylesheet" type="text/css"/>
+<link href="../css/style.css" rel="stylesheet" type="text/css"/>
+<script src="../js/report.js" type="text/javascript"></script>
+</head>
+<body>
+<div id="content">
+<h1>user 스키마 이력(Flyway)과 엔티티 검증</h1>
+<div class="breadcrumbs">
+<a href="../index.html">all</a> &gt; 
+<a href="../packages/com.hoppingmall.user.config.html">com.hoppingmall.user.config</a> &gt; FlywayMigrationMySqlTest</div>
+<div id="summary">
+<table>
+<tr>
+<td>
+<div class="summaryGroup">
+<table>
+<tr>
+<td>
+<div class="infoBox" id="tests">
+<div class="counter">7</div>
+<p>tests</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="failures">
+<div class="counter">0</div>
+<p>failures</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="ignored">
+<div class="counter">0</div>
+<p>ignored</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="duration">
+<div class="counter">29.464s</div>
+<p>duration</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</td>
+<td>
+<div class="infoBox success" id="successRate">
+<div class="percent">100%</div>
+<p>successful</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="tab-container">
+<ul class="tabLinks">
+<li>
+<a href="#">Tests</a>
+</li>
+<li>
+<a href="#">Standard output</a>
+</li>
+</ul>
+<div class="tab">
+<h2>Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Method name</th>
+<th>Duration</th>
+<th>Result</th>
+</tr>
+</thead>
+<tr>
+<td class="success">ddl auto가 만든 기존 DB에 붙이면 기준선으로 표시하고 데이터를 그대로 둔다</td>
+<td class="success">ddl_auto가_만든_기존_DB에_붙이면_기준선으로_표시하고_데이터를_그대로_둔다()</td>
+<td class="success">3.685s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">마이그레이션이 만든 스키마가 엔티티가 만든 스키마와 같다</td>
+<td class="success">마이그레이션이_만든_스키마가_엔티티가_만든_스키마와_같다()</td>
+<td class="success">9.317s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">[1] profile=docker</td>
+<td class="success">빈_DB에서는_마이그레이션으로_스키마를_만들고_validate로_기동한다(String)[1]</td>
+<td class="success">1.842s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">[2] profile=k8s</td>
+<td class="success">빈_DB에서는_마이그레이션으로_스키마를_만들고_validate로_기동한다(String)[2]</td>
+<td class="success">1.993s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">서버 기본 정렬 규칙으로 만든 DB에서도 표와 문자열 열은 utf8mb4 unicode ci다</td>
+<td class="success">서버_기본_정렬_규칙으로_만든_DB에서도_표와_문자열_열은_utf8mb4_unicode_ci다()</td>
+<td class="success">2.083s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">엔티티의 열이 스키마에 없으면 validate가 기동을 막는다</td>
+<td class="success">엔티티의_열이_스키마에_없으면_validate가_기동을_막는다()</td>
+<td class="success">2.623s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">옛 코드가 만든 ENUM 열은 값을 그대로 둔 채 VARCHAR로 바꾸고 기동한다</td>
+<td class="success">옛_코드가_만든_ENUM_열은_값을_그대로_둔_채_VARCHAR로_바꾸고_기동한다()</td>
+<td class="success">7.921s</td>
+<td class="success">passed</td>
+</tr>
+</table>
+</div>
+<div class="tab">
+<h2>Standard output</h2>
+<span class="code">
+<pre>05:01:38.868 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:38.868 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:39.047 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 177 ms. Found 6 JPA repository interfaces.
+05:01:39.088 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:39.099 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:39.118 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:39.120 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-7 - Starting...
+05:01:39.129 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-7 - Added connection com.mysql.cj.jdbc.ConnectionImpl@1bd3d839
+05:01:39.129 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-7 - Start completed.
+05:01:39.131 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:39.131 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-7)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:39.190 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:41.373 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:41.423 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:41.424 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-7 - Shutdown initiated...
+05:01:41.426 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-7 - Shutdown completed.
+05:01:41.493 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:41.493 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:41.612 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 117 ms. Found 6 JPA repository interfaces.
+05:01:41.731 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-8 - Starting...
+05:01:41.737 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-8 - Added connection com.mysql.cj.jdbc.ConnectionImpl@27135397
+05:01:41.737 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-8 - Start completed.
+05:01:41.758 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_existing_1?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:41.801 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_existing_1`.`flyway_schema_history` does not exist yet
+05:01:41.805 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.023s)
+05:01:41.830 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_existing_1`.`flyway_schema_history` with baseline ...
+05:01:42.048 [Test worker] [] [] INFO  o.f.core.internal.command.DbBaseline - Successfully baselined schema with version: 1
+05:01:42.070 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_existing_1`: 1
+05:01:42.080 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_existing_1` to version &quot;2 - enum columns to varchar&quot;
+05:01:42.319 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 1 migration to schema `user_flyway_existing_1`, now at version v2 (execution time 00:00.210s)
+05:01:42.340 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:42.346 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:42.359 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:42.362 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:42.362 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-8)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:42.415 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:42.429 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:42.476 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:42.477 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-8 - Shutdown initiated...
+05:01:42.478 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-8 - Shutdown completed.
+05:01:42.547 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:42.547 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:42.672 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 124 ms. Found 6 JPA repository interfaces.
+05:01:42.687 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-9 - Starting...
+05:01:42.695 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-9 - Added connection com.mysql.cj.jdbc.ConnectionImpl@28726a88
+05:01:42.695 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-9 - Start completed.
+05:01:42.700 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_empty_docker_2?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:42.712 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_empty_docker_2`.`flyway_schema_history` does not exist yet
+05:01:42.713 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.006s)
+05:01:42.720 [Test worker] [] [] INFO  org.flywaydb.core.Flyway - All configured schemas are empty; baseline operation skipped. A baseline or migration script with a lower version than the baseline version may execute if available. Check the Schemas parameter if this is not intended.
+05:01:42.722 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_empty_docker_2`.`flyway_schema_history` ...
+05:01:42.976 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_empty_docker_2`: &lt;&lt; Empty Schema &gt;&gt;
+05:01:42.983 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_empty_docker_2` to version &quot;1 - baseline&quot;
+05:01:43.978 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_empty_docker_2` to version &quot;2 - enum columns to varchar&quot;
+05:01:44.188 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 2 migrations to schema `user_flyway_empty_docker_2`, now at version v2 (execution time 00:01.147s)
+05:01:44.206 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:44.212 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:44.223 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:44.226 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:44.227 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-9)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:44.277 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:44.283 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:44.326 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:44.326 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-9 - Shutdown initiated...
+05:01:44.328 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-9 - Shutdown completed.
+05:01:44.388 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:44.388 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:44.506 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 117 ms. Found 6 JPA repository interfaces.
+05:01:44.523 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-10 - Starting...
+05:01:44.530 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-10 - Added connection com.mysql.cj.jdbc.ConnectionImpl@5fb1c506
+05:01:44.530 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-10 - Start completed.
+05:01:44.534 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_empty_k8s_3?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:44.545 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_empty_k8s_3`.`flyway_schema_history` does not exist yet
+05:01:44.546 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.005s)
+05:01:44.552 [Test worker] [] [] INFO  org.flywaydb.core.Flyway - All configured schemas are empty; baseline operation skipped. A baseline or migration script with a lower version than the baseline version may execute if available. Check the Schemas parameter if this is not intended.
+05:01:44.554 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_empty_k8s_3`.`flyway_schema_history` ...
+05:01:44.661 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_empty_k8s_3`: &lt;&lt; Empty Schema &gt;&gt;
+05:01:44.667 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_empty_k8s_3` to version &quot;1 - baseline&quot;
+05:01:45.938 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_empty_k8s_3` to version &quot;2 - enum columns to varchar&quot;
+05:01:46.131 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 2 migrations to schema `user_flyway_empty_k8s_3`, now at version v2 (execution time 00:01.387s)
+05:01:46.154 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:46.162 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:46.193 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:46.197 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:46.197 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-10)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:46.251 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:46.259 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:46.319 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:46.320 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-10 - Shutdown initiated...
+05:01:46.321 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-10 - Shutdown completed.
+05:01:46.392 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:46.392 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:46.517 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 123 ms. Found 6 JPA repository interfaces.
+05:01:46.537 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-11 - Starting...
+05:01:46.544 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-11 - Added connection com.mysql.cj.jdbc.ConnectionImpl@289cc3d6
+05:01:46.544 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-11 - Start completed.
+05:01:46.551 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_server_default_4?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:46.563 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_server_default_4`.`flyway_schema_history` does not exist yet
+05:01:46.564 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.006s)
+05:01:46.572 [Test worker] [] [] INFO  org.flywaydb.core.Flyway - All configured schemas are empty; baseline operation skipped. A baseline or migration script with a lower version than the baseline version may execute if available. Check the Schemas parameter if this is not intended.
+05:01:46.575 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_server_default_4`.`flyway_schema_history` ...
+05:01:46.737 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_server_default_4`: &lt;&lt; Empty Schema &gt;&gt;
+05:01:46.744 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_server_default_4` to version &quot;1 - baseline&quot;
+05:01:47.972 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_server_default_4` to version &quot;2 - enum columns to varchar&quot;
+05:01:48.250 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 2 migrations to schema `user_flyway_server_default_4`, now at version v2 (execution time 00:01.419s)
+05:01:48.270 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:48.276 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:48.291 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:48.294 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:48.295 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-11)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:48.348 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:48.354 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:48.396 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:48.396 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-11 - Shutdown initiated...
+05:01:48.397 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-11 - Shutdown completed.
+05:01:48.471 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:48.471 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:48.613 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 142 ms. Found 6 JPA repository interfaces.
+05:01:48.632 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-12 - Starting...
+05:01:48.639 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-12 - Added connection com.mysql.cj.jdbc.ConnectionImpl@2c281ef8
+05:01:48.639 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-12 - Start completed.
+05:01:48.643 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_drift_5?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:48.656 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_drift_5`.`flyway_schema_history` does not exist yet
+05:01:48.657 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.006s)
+05:01:48.665 [Test worker] [] [] INFO  org.flywaydb.core.Flyway - All configured schemas are empty; baseline operation skipped. A baseline or migration script with a lower version than the baseline version may execute if available. Check the Schemas parameter if this is not intended.
+05:01:48.669 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_drift_5`.`flyway_schema_history` ...
+05:01:48.873 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_drift_5`: &lt;&lt; Empty Schema &gt;&gt;
+05:01:48.879 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_drift_5` to version &quot;1 - baseline&quot;
+05:01:49.835 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_drift_5` to version &quot;2 - enum columns to varchar&quot;
+05:01:50.140 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 2 migrations to schema `user_flyway_drift_5`, now at version v2 (execution time 00:01.187s)
+05:01:50.160 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:50.165 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:50.181 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:50.185 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:50.185 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-12)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:50.235 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:50.248 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:50.292 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:50.293 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-12 - Shutdown initiated...
+05:01:50.295 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-12 - Shutdown completed.
+05:01:50.672 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:50.672 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:50.827 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 154 ms. Found 6 JPA repository interfaces.
+05:01:50.847 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-13 - Starting...
+05:01:50.854 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-13 - Added connection com.mysql.cj.jdbc.ConnectionImpl@633496ce
+05:01:50.854 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-13 - Start completed.
+05:01:50.859 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_drift_5?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:50.897 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.021s)
+05:01:50.908 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_drift_5`: 2
+05:01:50.909 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Schema `user_flyway_drift_5` is up to date. No migration necessary.
+05:01:50.928 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:50.935 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:50.950 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:50.955 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:50.955 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-13)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:51.013 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:51.020 [Test worker] [] [] ERROR o.s.o.j.LocalContainerEntityManagerFactoryBean - Failed to initialize JPA EntityManagerFactory: [PersistenceUnit: default] Unable to build Hibernate SessionFactory; nested exception is org.hibernate.tool.schema.spi.SchemaManagementException: Schema-validation: missing column [previous_token_hash] in table [user_sessions]
+05:01:51.020 [Test worker] [] [] WARN  o.s.c.a.AnnotationConfigApplicationContext - Exception encountered during context initialization - cancelling refresh attempt: org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'entityManagerFactory' defined in org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaConfiguration: [PersistenceUnit: default] Unable to build Hibernate SessionFactory; nested exception is org.hibernate.tool.schema.spi.SchemaManagementException: Schema-validation: missing column [previous_token_hash] in table [user_sessions]
+05:01:51.020 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-13 - Shutdown initiated...
+05:01:51.029 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-13 - Shutdown completed.
+05:01:51.072 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:51.072 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:51.196 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 124 ms. Found 6 JPA repository interfaces.
+05:01:51.219 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:51.226 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:51.238 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:51.240 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-14 - Starting...
+05:01:51.247 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-14 - Added connection com.mysql.cj.jdbc.ConnectionImpl@58780109
+05:01:51.248 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-14 - Start completed.
+05:01:51.249 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:51.249 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-14)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:51.297 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:52.909 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:52.961 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:52.961 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-14 - Shutdown initiated...
+05:01:52.964 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-14 - Shutdown completed.
+05:01:54.816 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:54.816 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:55.100 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 281 ms. Found 6 JPA repository interfaces.
+05:01:55.141 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-15 - Starting...
+05:01:55.300 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-15 - Added connection com.mysql.cj.jdbc.ConnectionImpl@3e8058b6
+05:01:55.300 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-15 - Start completed.
+05:01:55.342 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_legacy_enum_6?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:01:55.368 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_legacy_enum_6`.`flyway_schema_history` does not exist yet
+05:01:55.371 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.012s)
+05:01:55.404 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_legacy_enum_6`.`flyway_schema_history` with baseline ...
+05:01:56.270 [Test worker] [] [] INFO  o.f.core.internal.command.DbBaseline - Successfully baselined schema with version: 1
+05:01:56.291 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_legacy_enum_6`: 1
+05:01:56.302 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_legacy_enum_6` to version &quot;2 - enum columns to varchar&quot;
+05:01:58.019 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 1 migration to schema `user_flyway_legacy_enum_6`, now at version v2 (execution time 00:01.678s)
+05:01:58.051 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:58.063 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:58.089 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:58.114 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:58.114 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-15)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:58.192 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:58.210 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:58.314 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:01:58.315 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-15 - Shutdown initiated...
+05:01:58.317 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-15 - Shutdown completed.
+05:01:59.017 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:59.017 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:59.185 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 167 ms. Found 6 JPA repository interfaces.
+05:01:59.213 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:59.221 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:59.239 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:59.241 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-16 - Starting...
+05:01:59.249 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-16 - Added connection com.mysql.cj.jdbc.ConnectionImpl@22ed6005
+05:01:59.249 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-16 - Start completed.
+05:01:59.250 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:59.250 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-16)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:59.314 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:02:02.853 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:02:02.898 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:02:02.898 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-16 - Shutdown initiated...
+05:02:02.900 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-16 - Shutdown completed.
+05:02:02.936 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:02:02.936 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:02:03.090 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 152 ms. Found 6 JPA repository interfaces.
+05:02:03.108 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-17 - Starting...
+05:02:03.141 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-17 - Added connection com.mysql.cj.jdbc.ConnectionImpl@6d17f9f1
+05:02:03.141 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-17 - Start completed.
+05:02:03.147 [Test worker] [] [] INFO  org.flywaydb.core.FlywayExecutor - Database: jdbc:mysql://localhost:55241/user_flyway_migrations_8?createDatabaseIfNotExist=true&amp;useSSL=false&amp;allowPublicKeyRetrieval=true (MySQL 8.0)
+05:02:03.179 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Schema history table `user_flyway_migrations_8`.`flyway_schema_history` does not exist yet
+05:02:03.181 [Test worker] [] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 2 migrations (execution time 00:00.008s)
+05:02:03.195 [Test worker] [] [] INFO  org.flywaydb.core.Flyway - All configured schemas are empty; baseline operation skipped. A baseline or migration script with a lower version than the baseline version may execute if available. Check the Schemas parameter if this is not intended.
+05:02:03.200 [Test worker] [] [] INFO  o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table `user_flyway_migrations_8`.`flyway_schema_history` ...
+05:02:03.874 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `user_flyway_migrations_8`: &lt;&lt; Empty Schema &gt;&gt;
+05:02:03.881 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_migrations_8` to version &quot;1 - baseline&quot;
+05:02:06.045 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Migrating schema `user_flyway_migrations_8` to version &quot;2 - enum columns to varchar&quot;
+05:02:06.258 [Test worker] [] [] INFO  o.f.core.internal.command.DbMigrate - Successfully applied 2 migrations to schema `user_flyway_migrations_8`, now at version v2 (execution time 00:02.245s)
+05:02:06.280 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:02:06.287 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:02:06.300 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:02:06.303 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:02:06.304 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-17)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:02:06.359 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:02:06.847 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:02:06.888 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+05:02:06.889 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-17 - Shutdown initiated...
+05:02:06.890 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-17 - Shutdown completed.
+</pre>
+</span>
+</div>
+</div>
+<div id="footer">
+<p>
+<div>
+<label class="hidden" id="label-for-line-wrapping-toggle" for="line-wrapping-toggle">Wrap lines
+<input id="line-wrapping-toggle" type="checkbox" autocomplete="off"/>
+</label>
+</div>Generated by 
+<a href="https://www.gradle.org">Gradle 8.14</a> at 2026. 12. 7. 오전 5:02:38</p>
+</div>
+</div>
+</body>
+</html>

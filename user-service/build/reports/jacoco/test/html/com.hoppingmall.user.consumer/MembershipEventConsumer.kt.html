@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MembershipEventConsumer.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.consumer</a> &gt; <span class="el_source">MembershipEventConsumer.kt</span></div><h1>MembershipEventConsumer.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.consumer
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.common.consumer.executeIdempotently
+import com.hoppingmall.common.event.KafkaEventMapper
+import com.hoppingmall.user.domain.MembershipEventLog
+import com.hoppingmall.user.domain.enums.MembershipEventType
+import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
+import com.hoppingmall.user.service.MembershipCommandService
+import org.slf4j.LoggerFactory
+import org.springframework.kafka.annotation.KafkaListener
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+<span class="fc" id="L16">@Service</span>
+@Transactional
+<span class="fc" id="L18">class MembershipEventConsumer(</span>
+<span class="fc" id="L19">    private val membershipCommandService: MembershipCommandService,</span>
+<span class="fc" id="L20">    private val membershipEventLogRepository: MembershipEventLogRepository,</span>
+<span class="fc" id="L21">    private val kafkaEventMapper: KafkaEventMapper</span>
+) {
+
+    companion object {
+        const val CONSUMER_GROUP = &quot;membership-service&quot;
+        private const val REVERT_EVENT_TYPE = &quot;MembershipRevertRequested&quot;
+    }
+
+<span class="fc" id="L29">    private val log = LoggerFactory.getLogger(javaClass)</span>
+
+    @KafkaListener(topics = [KafkaTopics.MEMBERSHIP_UPDATE_REQUEST], groupId = CONSUMER_GROUP)
+    fun handleMembershipUpdateRequest(message: String) {
+<span class="fc" id="L33">        val node = kafkaEventMapper.readValue(message, JsonNode::class.java)</span>
+<span class="fc bfc" id="L34" title="All 4 branches covered.">        if (node.get(&quot;eventType&quot;)?.asText() == REVERT_EVENT_TYPE) {</span>
+<span class="fc" id="L35">            revert(kafkaEventMapper.treeToValue(node, MembershipRevertRequestEvent::class.java))</span>
+<span class="fc" id="L36">            return</span>
+        }
+<span class="fc" id="L38">        val event = kafkaEventMapper.treeToValue(node, MembershipUpdateRequestEvent::class.java)</span>
+<span class="fc" id="L39">        executeIdempotently(</span>
+<span class="fc" id="L40">            eventId = event.eventId,</span>
+<span class="fc" id="L41">            eventDescription = &quot;멤버십&quot;,</span>
+<span class="fc" id="L42">            logger = log,</span>
+<span class="fc" id="L43">            existsCheck = { membershipEventLogRepository.existsByEventId(event.eventId) }</span>
+        ) {
+<span class="fc" id="L45">            membershipCommandService.addPurchaseAmount(event.userId, event.amount)</span>
+
+<span class="fc" id="L47">            membershipEventLogRepository.save(</span>
+<span class="fc" id="L48">                MembershipEventLog(</span>
+<span class="fc" id="L49">                    eventId = event.eventId,</span>
+<span class="fc" id="L50">                    paymentId = event.paymentId,</span>
+<span class="fc" id="L51">                    orderId = event.orderId</span>
+                )
+            )
+
+<span class="fc" id="L55">            log.info(&quot;멤버십 업데이트 완료: userId={}, amount={}&quot;, event.userId, event.amount)</span>
+<span class="fc" id="L56">        }</span>
+<span class="fc" id="L57">    }</span>
+
+    private fun revert(event: MembershipRevertRequestEvent) {
+<span class="fc" id="L60">        executeIdempotently(</span>
+<span class="fc" id="L61">            eventId = event.eventId,</span>
+<span class="fc" id="L62">            eventDescription = &quot;멤버십 되돌리기&quot;,</span>
+<span class="fc" id="L63">            logger = log,</span>
+<span class="pc" id="L64">            existsCheck = { membershipEventLogRepository.existsByEventId(event.eventId) }</span>
+        ) {
+<span class="fc bfc" id="L66" title="All 2 branches covered.">            check(membershipEventLogRepository.existsPurchaseByPaymentId(event.paymentId, MembershipEventType.PURCHASE)) {</span>
+<span class="fc" id="L67">                &quot;같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 수 없음: paymentId=${event.paymentId}&quot;</span>
+            }
+
+<span class="fc" id="L70">            membershipCommandService.revertPurchaseAmount(event.userId, event.amount)</span>
+
+<span class="fc" id="L72">            membershipEventLogRepository.save(</span>
+<span class="fc" id="L73">                MembershipEventLog(</span>
+<span class="fc" id="L74">                    eventId = event.eventId,</span>
+<span class="fc" id="L75">                    paymentId = event.paymentId,</span>
+<span class="fc" id="L76">                    orderId = event.orderId,</span>
+<span class="fc" id="L77">                    type = MembershipEventType.REVERT</span>
+                )
+            )
+
+<span class="fc" id="L81">            log.info(</span>
+<span class="fc" id="L82">                &quot;멤버십 되돌리기 완료: userId={}, amount={}, reason={}, refundId={}&quot;,</span>
+<span class="fc" id="L83">                event.userId, event.amount, event.reason, event.refundId</span>
+            )
+<span class="fc" id="L85">        }</span>
+<span class="fc" id="L86">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="이전 발급 토큰 무효 시각 기록" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:37.499Z" hostname="KIMTAEHO" time="0.076">
+  <properties/>
+  <testcase name="트랜잭션 밖이면 지금 시각을 밀리초로 액세스 토큰 수명보다 길게 쓴다" classname="com.hoppingmall.user.auth.service.IssuedTokenInvalidatorTest" time="0.068"/>
+  <testcase name="트랜잭션이 롤백되면 쓰지 않는다" classname="com.hoppingmall.user.auth.service.IssuedTokenInvalidatorTest" time="0.0"/>
+  <testcase name="트랜잭션 안이면 커밋된 뒤에 쓴다" classname="com.hoppingmall.user.auth.service.IssuedTokenInvalidatorTest" time="0.001"/>
+  <testcase name="Redis에 쓰지 못해도 예외를 올리지 않는다" classname="com.hoppingmall.user.auth.service.IssuedTokenInvalidatorTest" time="0.006"/>
+  <system-out><![CDATA[05:01:37.575 [Test worker] [] [] WARN  c.h.u.a.s.IssuedTokenInvalidator - 이전 발급 토큰 무효 시각을 Redis에 쓰지 못함, 이미 나간 액세스 토큰은 만료까지 통함: userId=7, error=RedisConnectionFailureException
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

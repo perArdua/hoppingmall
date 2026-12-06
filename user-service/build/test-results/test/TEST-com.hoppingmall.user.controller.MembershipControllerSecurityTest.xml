@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="회원 id로 멤버십 조회 권한" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:00:29.161Z" hostname="KIMTAEHO" time="0.806">
+  <properties/>
+  <testcase name="판매자가 다른 회원의 멤버십을 조회하면 403이다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.473"/>
+  <testcase name="구매자가 다른 회원의 멤버십을 조회하면 403 MBR003이고 조회하지 않는다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.032"/>
+  <testcase name="로그인하지 않으면 조회하지 않는다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.016"/>
+  <testcase name="관리자는 다른 회원의 멤버십을 조회할 수 있다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.251"/>
+  <testcase name="없는 회원 id여도 남이면 404가 아니라 403이다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.011"/>
+  <testcase name="본인 id로 조회하면 200이다" classname="com.hoppingmall.user.controller.MembershipControllerSecurityTest" time="0.012"/>
+  <system-out><![CDATA[05:00:19.934 [Test worker] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.hoppingmall.user.controller.MembershipControllerSecurityTest]: MembershipControllerSecurityTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:00:20.342 [Test worker] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.controller.MembershipControllerSecurityTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.5.0)
+
+05:00:21.535 [background-preinit] [] [] INFO  o.h.validator.internal.util.Version - HV000001: Hibernate Validator 8.0.2.Final
+05:00:21.647 [Test worker] [] [] INFO  c.h.u.c.MembershipControllerSecurityTest - Starting MembershipControllerSecurityTest using Java 21.0.7 with PID 29684 (started by kok84 in C:\Users\kok84\Desktop\hoppingmall-api-ref\.wt\da-membership\user-service)
+05:00:21.648 [Test worker] [] [] INFO  c.h.u.c.MembershipControllerSecurityTest - The following 1 profile is active: "test"
+05:00:27.525 [Test worker] [] [] INFO  o.s.s.c.a.a.c.InitializeAuthenticationProviderBeanManagerConfigurer$InitializeAuthenticationProviderManagerConfigurer - Global AuthenticationManager configured with AuthenticationProvider bean with name usernamePasswordRejectingAuthenticationProvider
+05:00:29.109 [Test worker] [] [] INFO  o.s.b.t.m.w.SpringBootMockServletContext - Initializing Spring TestDispatcherServlet ''
+05:00:29.110 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:00:29.112 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 2 ms
+05:00:29.147 [Test worker] [] [] INFO  c.h.u.c.MembershipControllerSecurityTest - Started MembershipControllerSecurityTest in 8.651 seconds (process running for 11.875)
+05:00:29.376 [Test worker] [fdd7ce1851034ff9] [2] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=MBR003, message=본인의 멤버십만 조회할 수 있습니다
+05:00:29.646 [Test worker] [1ea58323e3864c90] [3] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=MBR003, message=본인의 멤버십만 조회할 수 있습니다
+05:00:29.948 [Test worker] [e92be1c0153d449a] [3] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=MBR003, message=본인의 멤버십만 조회할 수 있습니다
+]]></system-out>
+  <system-err><![CDATA[Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+WARNING: A Java agent has been loaded dynamically (C:\Users\kok84\.gradle\caches\modules-2\files-2.1\net.bytebuddy\byte-buddy-agent\1.17.5\58f9507f5f28d1d3e7adfb4ec2fe37c29d332c9b\byte-buddy-agent-1.17.5.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>

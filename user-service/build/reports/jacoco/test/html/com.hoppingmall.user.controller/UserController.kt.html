@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserController.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.controller</a> &gt; <span class="el_source">UserController.kt</span></div><h1>UserController.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.controller
+
+import com.hoppingmall.user.auth.service.AuthService
+import com.hoppingmall.user.config.ratelimit.ClientIpResolver
+import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.common.UserPrincipal
+import com.hoppingmall.user.dto.request.SignInRequest
+import com.hoppingmall.user.dto.request.SignUpRequest
+import com.hoppingmall.user.dto.request.UpdateUserRequest
+import com.hoppingmall.user.dto.response.SignInResponse
+import com.hoppingmall.user.dto.response.SignUpResponse
+import com.hoppingmall.user.dto.response.UserProfileResponse
+import com.hoppingmall.user.exception.user.LoginAttemptsExceededException
+import com.hoppingmall.user.service.UserCommandService
+import com.hoppingmall.user.service.UserQueryService
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.validation.Valid
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.*
+
+<span class="fc" id="L25">@RestController</span>
+@RequestMapping(&quot;/api/v1/users&quot;)
+@Tag(name = &quot;회원&quot;)
+<span class="fc" id="L28">class UserController(</span>
+<span class="fc" id="L29">    private val userCommandService: UserCommandService,</span>
+<span class="fc" id="L30">    private val userQueryService: UserQueryService,</span>
+<span class="fc" id="L31">    private val authService: AuthService,</span>
+<span class="fc" id="L32">    private val clientIpResolver: ClientIpResolver</span>
+) {
+
+<span class="fc" id="L35">    private val log = LoggerFactory.getLogger(javaClass)</span>
+
+    @PostMapping(&quot;/signup&quot;)
+    fun signUp(
+        @RequestBody @Valid request: SignUpRequest
+    ): ApiResponse&lt;SignUpResponse&gt; {
+<span class="fc" id="L41">        val response = userCommandService.signUp(request)</span>
+<span class="fc" id="L42">        return ApiResponse.success(response)</span>
+    }
+
+    @PostMapping(&quot;/login&quot;)
+    fun login(
+        @RequestBody @Valid request: SignInRequest,
+        httpRequest: HttpServletRequest
+    ): ApiResponse&lt;SignInResponse&gt; {
+<span class="fc" id="L50">        val response = authService.login(request, clientIpResolver.resolve(httpRequest))</span>
+<span class="fc" id="L51">        return ApiResponse.success(response)</span>
+    }
+
+    @GetMapping(&quot;/me&quot;)
+    fun getMyProfile(
+        @AuthenticationPrincipal principal: UserPrincipal
+    ): ApiResponse&lt;UserProfileResponse&gt; {
+<span class="fc" id="L58">        val userId = principal.getUserId()</span>
+<span class="fc" id="L59">        val response = userQueryService.getUserProfile(userId)</span>
+<span class="fc" id="L60">        return ApiResponse.success(response)</span>
+    }
+
+    @PatchMapping(&quot;/me&quot;)
+    fun updateMyProfile(
+        @RequestBody @Valid request: UpdateUserRequest,
+        @AuthenticationPrincipal principal: UserPrincipal
+    ): ApiResponse&lt;Unit&gt; {
+<span class="fc" id="L68">        val userId = principal.getUserId()</span>
+<span class="fc" id="L69">        userCommandService.updateUserProfile(userId, request)</span>
+<span class="fc" id="L70">        return ApiResponse.success(Unit)</span>
+    }
+
+    @ExceptionHandler(LoginAttemptsExceededException::class)
+    fun handleLoginAttemptsExceeded(ex: LoginAttemptsExceededException): ResponseEntity&lt;ApiResponse&lt;Unit&gt;&gt; {
+<span class="fc" id="L75">        val retryAfterSeconds = (ex.retryAfter.toMillis() + 999) / 1000</span>
+<span class="fc" id="L76">        log.warn(&quot;BusinessException: code={}, message={}, retryAfterSeconds={}&quot;, ex.errorCode.code, ex.errorCode.message, retryAfterSeconds)</span>
+<span class="fc" id="L77">        return ResponseEntity.status(ex.errorCode.status)</span>
+<span class="fc" id="L78">            .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds.toString())</span>
+<span class="fc" id="L79">            .body(ApiResponse.failure(ex.errorCode))</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

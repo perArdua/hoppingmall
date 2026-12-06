@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefreshTokenCookieResponseAdvice.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.auth.cookie</a> &gt; <span class="el_source">RefreshTokenCookieResponseAdvice.kt</span></div><h1>RefreshTokenCookieResponseAdvice.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.auth.cookie
+
+import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.user.auth.dto.AccessTokenResponse
+import com.hoppingmall.user.auth.dto.TokenRefreshResponse
+import com.hoppingmall.user.dto.response.SignInResponse
+import org.springframework.core.MethodParameter
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseCookie
+import org.springframework.http.converter.HttpMessageConverter
+import org.springframework.http.server.ServerHttpRequest
+import org.springframework.http.server.ServerHttpResponse
+import org.springframework.http.server.ServletServerHttpRequest
+import org.springframework.http.server.ServletServerHttpResponse
+import org.springframework.web.bind.annotation.ControllerAdvice
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice
+
+<span class="fc" id="L19">@ControllerAdvice</span>
+<span class="fc" id="L20">class RefreshTokenCookieResponseAdvice(</span>
+<span class="fc" id="L21">    private val cookies: RefreshTokenCookies</span>
+) : ResponseBodyAdvice&lt;Any&gt; {
+
+<span class="fc" id="L24">    override fun supports(returnType: MethodParameter, converterType: Class&lt;out HttpMessageConverter&lt;*&gt;&gt;): Boolean = true</span>
+
+    override fun beforeBodyWrite(
+        body: Any?,
+        returnType: MethodParameter,
+        selectedContentType: MediaType,
+        selectedConverterType: Class&lt;out HttpMessageConverter&lt;*&gt;&gt;,
+        request: ServerHttpRequest,
+        response: ServerHttpResponse
+    ): Any? {
+<span class="pc bpc" id="L34" title="1 of 6 branches missed.">        val servletRequest = (request as? ServletServerHttpRequest)?.servletRequest ?: return body</span>
+<span class="fc" id="L35">        val cookieTransport = cookies.isCookieTransport(servletRequest)</span>
+<span class="pc bpc" id="L36" title="1 of 4 branches missed.">        if (cookieTransport &amp;&amp; body is ApiResponse&lt;*&gt;) {</span>
+<span class="fc" id="L37">            val issued = when (val data = body.data) {</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">                is SignInResponse -&gt; data.accessToken to data.refreshToken</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">                is TokenRefreshResponse -&gt; data.accessToken to data.refreshToken</span>
+<span class="fc" id="L40">                else -&gt; null</span>
+            }
+<span class="fc bfc" id="L42" title="All 2 branches covered.">            if (issued != null) {</span>
+<span class="fc" id="L43">                setCookie(response, cookies.issue(issued.second))</span>
+<span class="fc" id="L44">                return ApiResponse.success(AccessTokenResponse(issued.first))</span>
+            }
+        }
+<span class="fc bfc" id="L47" title="All 6 branches covered.">        if ((cookieTransport || cookies.read(servletRequest) != null) &amp;&amp; shouldClear(servletRequest.requestURI, response)) {</span>
+<span class="fc" id="L48">            setCookie(response, cookies.clear())</span>
+        }
+<span class="fc" id="L50">        return body</span>
+    }
+
+<span class="pc bpc" id="L53" title="3 of 10 branches missed.">    private fun shouldClear(path: String, response: ServerHttpResponse): Boolean = when (path) {</span>
+<span class="fc" id="L54">        LOGOUT_PATH, LOGOUT_ALL_PATH -&gt; true</span>
+<span class="pc bpc" id="L55" title="3 of 8 branches missed.">        REFRESH_PATH -&gt; (response as? ServletServerHttpResponse)?.servletResponse?.status == UNAUTHORIZED</span>
+<span class="fc" id="L56">        else -&gt; false</span>
+<span class="fc" id="L57">    }</span>
+
+    private fun setCookie(response: ServerHttpResponse, cookie: ResponseCookie) {
+<span class="fc" id="L60">        response.headers.add(HttpHeaders.SET_COOKIE, cookie.toString())</span>
+<span class="fc" id="L61">    }</span>
+
+    companion object {
+        private const val REFRESH_PATH = &quot;/api/v1/auth/refresh&quot;
+        private const val LOGOUT_PATH = &quot;/api/v1/auth/logout&quot;
+        private const val LOGOUT_ALL_PATH = &quot;/api/v1/auth/logout-all&quot;
+        private const val UNAUTHORIZED = 401
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

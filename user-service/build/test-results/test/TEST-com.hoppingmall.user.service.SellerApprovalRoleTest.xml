@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="판매자 승인과 사용자 역할" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:33.939Z" hostname="KIMTAEHO" time="0.482">
+  <properties/>
+  <testcase name="판매자 신청을 거절하면 사용자 역할은 BUYER로 남는다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.069"/>
+  <testcase name="ADMIN의 판매자 신청을 승인해도 ADMIN으로 남는다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.066"/>
+  <testcase name="승인 뒤 다시 로그인하면 SELLER가 실린다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.126"/>
+  <testcase name="신청한 사용자가 없으면 승인되지 않는다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.055"/>
+  <testcase name="승인 전에 받은 access token은 BUYER로 남고 재발급하면 SELLER가 실린다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.109"/>
+  <testcase name="판매자 신청을 승인하면 사용자 역할이 SELLER가 된다" classname="com.hoppingmall.user.service.SellerApprovalRoleTest" time="0.053"/>
+  <system-out><![CDATA[05:02:33.936 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.service.SellerApprovalRoleTest]: SellerApprovalRoleTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:33.937 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.service.SellerApprovalRoleTest
+05:02:34.194 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=5, role=SELLER, sessionId=93ddf2fb-a557-4803-bbe6-e4d1902ae6a0
+05:02:34.350 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=7, role=BUYER, sessionId=03c124f0-fc9d-4af9-a258-db62de4adf04
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

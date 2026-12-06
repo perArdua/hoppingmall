@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="UserController" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.454Z" hostname="KIMTAEHO" time="0.097">
+  <properties/>
+  <testcase name="회원가입 시 응답을 반환한다" classname="com.hoppingmall.user.controller.UserControllerTest" time="0.093"/>
+  <testcase name="로그인 시 응답을 반환한다" classname="com.hoppingmall.user.controller.UserControllerTest" time="0.001"/>
+  <testcase name="프로필 수정 시 principal의 userId로 수정한다" classname="com.hoppingmall.user.controller.UserControllerTest" time="0.0"/>
+  <testcase name="프로필 수정 시 비밀번호가 없어도 수정한다" classname="com.hoppingmall.user.controller.UserControllerTest" time="0.001"/>
+  <testcase name="내 프로필 조회 시 principal의 userId로 조회한다" classname="com.hoppingmall.user.controller.UserControllerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

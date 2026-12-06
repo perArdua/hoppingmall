@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="로그인 실패 제한의 (이메일, IP) 쌍과 이메일 단독 잠금 — 실제 Redis" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:20.083Z" hostname="KIMTAEHO" time="0.783">
+  <properties/>
+  <testcase name="남이 한 IP에서 10번 틀려도 계정 주인은 자기 IP에서 맞는 비밀번호로 로그인된다" classname="com.hoppingmall.user.config.ratelimit.LoginAttemptLockPerIpRedisIntegrationTest" time="0.085"/>
+  <testcase name="여러 IP에서 합쳐 50번 틀리면 어느 IP에서도 맞는 비밀번호가 429로 거절된다" classname="com.hoppingmall.user.config.ratelimit.LoginAttemptLockPerIpRedisIntegrationTest" time="0.268"/>
+  <testcase name="없는 이메일도 한 IP에서 10번 틀린 뒤 다른 IP에서는 429가 아니라 401로 답한다" classname="com.hoppingmall.user.config.ratelimit.LoginAttemptLockPerIpRedisIntegrationTest" time="0.073"/>
+  <testcase name="한 IP에서 같은 이메일로 10번 틀리면 그 IP에서는 맞는 비밀번호도 429로 거절된다" classname="com.hoppingmall.user.config.ratelimit.LoginAttemptLockPerIpRedisIntegrationTest" time="0.063"/>
+  <testcase name="여러 IP에서 합쳐 49번 틀려도 계정 주인은 로그인된다" classname="com.hoppingmall.user.config.ratelimit.LoginAttemptLockPerIpRedisIntegrationTest" time="0.293"/>
+  <system-out><![CDATA[05:02:19.974 [Test worker] [] [] INFO  org.redisson.Version - Redisson 4.3.0
+05:02:20.019 [redisson-netty-20-5] [] [] INFO  o.r.connection.ConnectionsHolder - 1 connections initialized for localhost/127.0.0.1:55419
+05:02:20.082 [redisson-netty-20-20] [] [] INFO  o.r.connection.ConnectionsHolder - 24 connections initialized for localhost/127.0.0.1:55419
+05:02:20.102 [Test worker] [] [] INFO  o.s.mock.web.MockServletContext - Initializing Spring TestDispatcherServlet ''
+05:02:20.102 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:02:20.102 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 0 ms
+05:02:20.109 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.116 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.121 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.126 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.130 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.135 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.142 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.147 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.154 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.159 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.166 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=session-1
+05:02:20.188 [Test worker] [] [] INFO  o.s.mock.web.MockServletContext - Initializing Spring TestDispatcherServlet ''
+05:02:20.188 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:02:20.188 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 0 ms
+05:02:20.196 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.203 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.208 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.212 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.219 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.224 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.229 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.235 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.240 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.246 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.250 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.254 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.260 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.264 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.269 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.273 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.278 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.282 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.286 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.290 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.293 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.297 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.301 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.305 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.309 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.314 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.318 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.322 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.327 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.332 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.336 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.341 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.345 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.349 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.353 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.358 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.362 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.368 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.373 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.378 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.383 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.388 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.394 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.399 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.405 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.410 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.416 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.422 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.427 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.432 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.435 [Test worker] [] [] WARN  c.h.user.controller.UserController - BusinessException: code=U004, message=로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요., retryAfterSeconds=900
+05:02:20.453 [Test worker] [] [] INFO  o.s.mock.web.MockServletContext - Initializing Spring TestDispatcherServlet ''
+05:02:20.453 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:02:20.453 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 0 ms
+05:02:20.461 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.466 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.470 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.475 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.480 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.485 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.489 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.493 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.497 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.501 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.504 [Test worker] [] [] WARN  c.h.user.controller.UserController - BusinessException: code=U004, message=로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요., retryAfterSeconds=900
+05:02:20.508 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.524 [Test worker] [] [] INFO  o.s.mock.web.MockServletContext - Initializing Spring TestDispatcherServlet ''
+05:02:20.524 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:02:20.525 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 1 ms
+05:02:20.531 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.537 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.542 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.545 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.550 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.553 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.557 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.561 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.565 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.570 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.572 [Test worker] [] [] WARN  c.h.user.controller.UserController - BusinessException: code=U004, message=로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요., retryAfterSeconds=900
+05:02:20.594 [Test worker] [] [] INFO  o.s.mock.web.MockServletContext - Initializing Spring TestDispatcherServlet ''
+05:02:20.594 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:02:20.594 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 0 ms
+05:02:20.600 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.606 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.609 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.613 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.617 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.620 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.623 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.628 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.631 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.636 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.640 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.658 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.669 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.689 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.702 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.707 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.713 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.717 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.722 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.727 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.731 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.736 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.747 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.751 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.756 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.761 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.765 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.776 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.780 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.784 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.788 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.792 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.796 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.800 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.804 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.808 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.812 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.816 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.820 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.824 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.828 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.832 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.836 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.841 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.845 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.850 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.853 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.857 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.861 [Test worker] [] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=U002, message=이메일 또는 비밀번호가 일치하지 않습니다.
+05:02:20.865 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=session-1
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

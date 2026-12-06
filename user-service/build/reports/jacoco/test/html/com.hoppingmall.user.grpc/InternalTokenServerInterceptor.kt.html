@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InternalTokenServerInterceptor.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.grpc</a> &gt; <span class="el_source">InternalTokenServerInterceptor.kt</span></div><h1>InternalTokenServerInterceptor.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.grpc
+
+import io.grpc.Metadata
+import io.grpc.ServerCall
+import io.grpc.ServerCallHandler
+import io.grpc.ServerInterceptor
+import io.grpc.Status
+import net.devh.boot.grpc.server.interceptor.GrpcGlobalServerInterceptor
+import org.springframework.beans.factory.annotation.Value
+
+<span class="fc" id="L11">@GrpcGlobalServerInterceptor</span>
+<span class="fc" id="L12">class InternalTokenServerInterceptor(</span>
+<span class="fc" id="L13">    @Value(&quot;\${internal.service.token}&quot;) private val expectedToken: String</span>
+) : ServerInterceptor {
+
+    companion object {
+<span class="fc" id="L17">        val INTERNAL_TOKEN_KEY: Metadata.Key&lt;String&gt; =</span>
+<span class="fc" id="L18">            Metadata.Key.of(&quot;x-internal-token&quot;, Metadata.ASCII_STRING_MARSHALLER)</span>
+    }
+
+    override fun &lt;ReqT, RespT&gt; interceptCall(
+        call: ServerCall&lt;ReqT, RespT&gt;,
+        headers: Metadata,
+        next: ServerCallHandler&lt;ReqT, RespT&gt;
+    ): ServerCall.Listener&lt;ReqT&gt; {
+<span class="fc" id="L26">        val clientToken = headers.get(INTERNAL_TOKEN_KEY)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (clientToken != expectedToken) {</span>
+<span class="fc" id="L28">            call.close(Status.UNAUTHENTICATED.withDescription(&quot;Invalid internal token&quot;), Metadata())</span>
+<span class="fc" id="L29">            return object : ServerCall.Listener&lt;ReqT&gt;() {}</span>
+        }
+<span class="fc" id="L31">        return next.startCall(call, headers)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

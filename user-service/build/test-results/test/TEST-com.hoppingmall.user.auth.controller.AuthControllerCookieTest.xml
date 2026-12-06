@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AuthController 쿠키 방식" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:33.830Z" hostname="KIMTAEHO" time="0.09">
+  <properties/>
+  <testcase name="본문 토큰이 있으면 쿠키보다 본문을 쓴다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.082"/>
+  <testcase name="헤더 없이 본문도 없으면 쿠키가 있어도 읽지 않고 400이다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.001"/>
+  <testcase name="쿠키 방식이면 본문 없이 쿠키의 토큰으로 재발급한다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.001"/>
+  <testcase name="로그아웃 본문 토큰은 쿠키보다 먼저다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.001"/>
+  <testcase name="쿠키 방식 로그아웃은 본문이 없으면 쿠키의 토큰을 넘긴다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.002"/>
+  <testcase name="헤더 없는 로그아웃은 쿠키를 읽지 않는다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.0"/>
+  <testcase name="쿠키 방식인데 쿠키가 없거나 비었으면 401 A001이다" classname="com.hoppingmall.user.auth.controller.AuthControllerCookieTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

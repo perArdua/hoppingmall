@@ -1,0 +1,1105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="판매자 신청 목록 신청자 검색 MySQL 통합 테스트" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:29.158Z" hostname="KIMTAEHO" time="1.282">
+  <properties/>
+  <testcase name="백 자를 넘는 검색어는 400 C001이다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.053"/>
+  <testcase name="상태와 검색어를 함께 쓰면 둘 다 맞는 신청만 세고 나눈다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.226"/>
+  <testcase name="이메일 일부로 찾고 대소문자를 가리지 않는다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.336"/>
+  <testcase name="이름 일부로 찾으면 그 이름이 들어간 신청자의 신청만 나온다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.152"/>
+  <testcase name="퍼센트와 밑줄과 느낌표는 문자 그대로 찾는다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.311"/>
+  <testcase name="맞는 신청자가 없으면 빈 페이지다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.069"/>
+  <testcase name="비었거나 공백뿐인 검색어는 거르지 않고 앞뒤 공백은 뗀다" classname="com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest" time="0.132"/>
+  <system-out><![CDATA[05:02:29.143 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest]: SellerApplicationSearchMySqlIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:29.156 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.service.SellerApplicationSearchMySqlIntegrationTest
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.User */update users 
+    set
+        deleted_at=?,
+        email=?,
+        name=?,
+        password=?,
+        role=?,
+        updated_at=? 
+    where
+        id=?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* select
+        count(s) 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) */ select
+            count(s1_0.id) 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            )
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?, ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?)
+Hibernate: 
+    /* select
+        s 
+    from
+        Seller s 
+    join
+        User u 
+            on u.id = s.userId 
+    where
+        (
+            :status is null 
+            or s.approvalStatus = :status
+        ) 
+        and (
+            lower(u.name) like :pattern escape '!' 
+            or lower(u.email.value) like :pattern escape '!'
+        ) 
+    order by
+        s.id asc */ select
+            s1_0.id,
+            s1_0.approval_status,
+            s1_0.business_number,
+            s1_0.created_at,
+            s1_0.deleted_at,
+            s1_0.rejection_reason,
+            s1_0.updated_at,
+            s1_0.user_id 
+        from
+            sellers s1_0 
+        join
+            users u1_0 
+                on u1_0.id=s1_0.user_id 
+        where
+            (
+                ? is null 
+                or s1_0.approval_status=?
+            ) 
+            and (
+                lower(u1_0.name) like ? escape '!' 
+                or lower(u1_0.email) like ? escape '!'
+            ) 
+        order by
+            s1_0.id 
+        limit
+            ?
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

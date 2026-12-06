@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="비밀번호 변경·전체 로그아웃 때 이전 액세스 토큰 무효 시각 기록 — 실제 MySQL·Redis" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:09.589Z" hostname="KIMTAEHO" time="1.556">
+  <properties/>
+  <testcase name="비밀번호를 바꾼 뒤 다시 로그인한 액세스 토큰은 무효 시각보다 늦게 나간다" classname="com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest" time="0.865"/>
+  <testcase name="비밀번호를 바꾸면 그 전에 나간 액세스 토큰보다 늦은 무효 시각이 액세스 토큰 수명 이상 남는다" classname="com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest" time="0.279"/>
+  <testcase name="이름만 바꾸면 무효 시각을 쓰지 않는다" classname="com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest" time="0.091"/>
+  <testcase name="전체 로그아웃하면 모든 세션이 끊기고 무효 시각을 쓴다" classname="com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest" time="0.317"/>
+  <system-out><![CDATA[05:00:40.867 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest]: AccessTokenInvalidationMySqlRedisIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:00:40.927 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.auth.AccessTokenInvalidationMySqlRedisIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.5.0)
+
+05:00:41.010 [Test worker] [] [] INFO  c.h.u.a.AccessTokenInvalidationMySqlRedisIntegrationTest - Starting AccessTokenInvalidationMySqlRedisIntegrationTest using Java 21.0.7 with PID 29684 (started by kok84 in C:\Users\kok84\Desktop\hoppingmall-api-ref\.wt\da-membership\user-service)
+05:00:41.011 [Test worker] [] [] INFO  c.h.u.a.AccessTokenInvalidationMySqlRedisIntegrationTest - The following 1 profile is active: "test"
+05:00:41.764 [Test worker] [] [] INFO  o.testcontainers.images.PullPolicy - Image pull policy will be performed by: DefaultPullPolicy()
+05:00:41.769 [Test worker] [] [] INFO  o.t.utility.ImageNameSubstitutor - Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+05:00:41.779 [Test worker] [] [] INFO  o.testcontainers.DockerClientFactory - Testcontainers version: 1.21.4
+05:00:42.168 [Test worker] [] [] INFO  o.t.d.DockerClientProviderStrategy - Loaded org.testcontainers.dockerclient.NpipeSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+05:00:42.655 [Test worker] [] [] INFO  o.t.d.DockerClientProviderStrategy - Found Docker environment with local Npipe socket (npipe:////./pipe/docker_engine)
+05:00:42.657 [Test worker] [] [] INFO  o.testcontainers.DockerClientFactory - Docker host IP address is localhost
+05:00:42.678 [Test worker] [] [] INFO  o.testcontainers.DockerClientFactory - Connected to docker: 
+  Server Version: 28.3.2
+  API Version: 1.51
+  Operating System: Docker Desktop
+  Total Memory: 15991 MB
+  Labels: 
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+05:00:43.025 [Test worker] [] [] INFO  tc.testcontainers/ryuk:0.12.0 - Creating container for image: testcontainers/ryuk:0.12.0
+05:00:43.218 [Test worker] [] [] INFO  o.t.utility.RegistryAuthLocator - Credential helper/store (docker-credential-desktop) does not have credentials for https://index.docker.io/v1/
+05:00:43.421 [Test worker] [] [] INFO  tc.testcontainers/ryuk:0.12.0 - Container testcontainers/ryuk:0.12.0 is starting: 05d7e1412717a84cf71fe682f2d4e7650373ff9bc0b63e5928e784b959a747e6
+05:00:43.819 [Test worker] [] [] INFO  tc.testcontainers/ryuk:0.12.0 - Container testcontainers/ryuk:0.12.0 started in PT0.7938627S
+05:00:43.826 [Test worker] [] [] INFO  o.t.utility.RyukResourceReaper - Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+05:00:43.826 [Test worker] [] [] INFO  o.testcontainers.DockerClientFactory - Checking the system...
+05:00:43.827 [Test worker] [] [] INFO  o.testcontainers.DockerClientFactory - ✔︎ Docker server version should be at least 1.6.0
+05:00:43.833 [Test worker] [] [] INFO  tc.mysql:8.0.44 - Creating container for image: mysql:8.0.44
+05:00:44.043 [Test worker] [] [] INFO  tc.mysql:8.0.44 - Container mysql:8.0.44 is starting: 3713741979b8f3f671709af5699826e39e64e875e97b020032f58cb796b37a3c
+05:00:44.370 [Test worker] [] [] INFO  tc.mysql:8.0.44 - Waiting for database connection to become available at jdbc:mysql://localhost:55241/test using query 'SELECT 1'
+05:01:02.714 [Test worker] [] [] INFO  tc.mysql:8.0.44 - Container mysql:8.0.44 started in PT18.8814166S
+05:01:02.715 [Test worker] [] [] INFO  tc.mysql:8.0.44 - Container is started (JDBC URL: jdbc:mysql://localhost:55241/test)
+05:01:02.961 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:02.961 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:03.090 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 128 ms. Found 6 JPA repository interfaces.
+05:01:03.190 [Test worker] [] [] INFO  o.s.b.f.s.DefaultListableBeanFactory - Overriding bean definition for bean 'stringRedisTemplate' with a different definition: replacing [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=false; fallback=false; factoryBeanName=redisConfig; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [com/hoppingmall/user/config/RedisConfig.class]] with [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=false; fallback=false; factoryBeanName=org.redisson.spring.starter.RedissonAutoConfigurationV2; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [org/redisson/spring/starter/RedissonAutoConfigurationV2.class]]
+05:01:03.377 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:03.381 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+05:01:03.442 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.auth.domain.repository.UserSessionRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:03.443 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.MembershipEventLogRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:03.443 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.MembershipRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:03.444 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.SellerRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:03.444 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.UserRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:03.444 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 46 ms. Found 0 Redis repository interfaces.
+05:01:03.614 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:03.628 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:03.651 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:03.654 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-2 - Starting...
+05:01:04.001 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-2 - Added connection com.mysql.cj.jdbc.ConnectionImpl@3217d5e8
+05:01:04.001 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-2 - Start completed.
+05:01:04.024 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:04.033 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-2)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:04.218 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:05.972 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:06.036 [Test worker] [] [] INFO  tc.redis:7.2-alpine - Creating container for image: redis:7.2-alpine
+05:01:06.191 [Test worker] [] [] INFO  tc.redis:7.2-alpine - Container redis:7.2-alpine is starting: 27d4477525be0b522393a7c8998a4a1397721c7d65ee7b2d0db26a01396d0b52
+05:01:06.669 [Test worker] [] [] INFO  tc.redis:7.2-alpine - Container redis:7.2-alpine started in PT0.6330437S
+05:01:06.853 [Test worker] [] [] INFO  org.redisson.Version - Redisson 4.3.0
+05:01:08.099 [redisson-netty-1-5] [] [] INFO  o.r.connection.ConnectionsHolder - 1 connections initialized for localhost/127.0.0.1:55419
+05:01:08.335 [redisson-netty-1-20] [] [] INFO  o.r.connection.ConnectionsHolder - 24 connections initialized for localhost/127.0.0.1:55419
+05:01:09.172 [Test worker] [] [] INFO  n.d.b.g.c.a.GrpcClientAutoConfiguration - Detected grpc-netty-shaded: Creating ShadedNettyChannelFactory + InProcessChannelFactory
+05:01:09.245 [Test worker] [] [] INFO  o.s.b.a.e.web.EndpointLinksResolver - Exposing 2 endpoints beneath base path '/actuator'
+05:01:09.260 [Test worker] [] [] INFO  o.s.s.c.a.a.c.InitializeAuthenticationProviderBeanManagerConfigurer$InitializeAuthenticationProviderManagerConfigurer - Global AuthenticationManager configured with AuthenticationProvider bean with name usernamePasswordRejectingAuthenticationProvider
+05:01:09.585 [Test worker] [] [] INFO  c.h.u.a.AccessTokenInvalidationMySqlRedisIntegrationTest - Started AccessTokenInvalidationMySqlRedisIntegrationTest in 28.651 seconds (process running for 52.314)
+05:01:10.271 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=82b323c9-434b-4398-8c18-2a3a4496993d
+05:01:10.612 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=2, role=BUYER, sessionId=f633fda3-a3be-4c2e-92d1-f63afba95dfa
+05:01:10.996 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=4, role=BUYER, sessionId=64d7220c-9c4f-422e-8fe1-7fc393dd8c57
+05:01:11.075 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=4, role=BUYER, sessionId=38903908-c83d-4b5b-b4c1-caacf3e3a129
+05:01:11.109 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 전체 로그아웃: userId=4
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="x-ua-compatible" content="IE=edge"/>
+<title>Test results - 리프레시 토큰 쿠키 — 실제 MySQL·Redis</title>
+<link href="../css/base-style.css" rel="stylesheet" type="text/css"/>
+<link href="../css/style.css" rel="stylesheet" type="text/css"/>
+<script src="../js/report.js" type="text/javascript"></script>
+</head>
+<body>
+<div id="content">
+<h1>리프레시 토큰 쿠키 — 실제 MySQL·Redis</h1>
+<div class="breadcrumbs">
+<a href="../index.html">all</a> &gt; 
+<a href="../packages/com.hoppingmall.user.auth.html">com.hoppingmall.user.auth</a> &gt; RefreshTokenCookieMySqlRedisIntegrationTest</div>
+<div id="summary">
+<table>
+<tr>
+<td>
+<div class="summaryGroup">
+<table>
+<tr>
+<td>
+<div class="infoBox" id="tests">
+<div class="counter">9</div>
+<p>tests</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="failures">
+<div class="counter">0</div>
+<p>failures</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="ignored">
+<div class="counter">0</div>
+<p>ignored</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="duration">
+<div class="counter">4.095s</div>
+<p>duration</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</td>
+<td>
+<div class="infoBox success" id="successRate">
+<div class="percent">100%</div>
+<p>successful</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="tab-container">
+<ul class="tabLinks">
+<li>
+<a href="#">Tests</a>
+</li>
+<li>
+<a href="#">Standard output</a>
+</li>
+</ul>
+<div class="tab">
+<h2>Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Method name</th>
+<th>Duration</th>
+<th>Result</th>
+</tr>
+</thead>
+<tr>
+<td class="success">Origin이 없으면 Referer의 출처로 판단하고 둘 다 없으면 403이다</td>
+<td class="success">Origin이_없으면_Referer의_출처로_판단하고_둘_다_없으면_403이다()</td>
+<td class="success">0.179s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">두 번 바뀐 옛 쿠키로 재발급하면 401이고 쿠키를 지운다</td>
+<td class="success">두_번_바뀐_옛_쿠키로_재발급하면_401이고_쿠키를_지운다()</td>
+<td class="success">1.474s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">사용자 헤더 없이 쿠키만 실린 교차 출처 요청은 쿠키를 읽지 않아 세션이 바뀌지 않는다</td>
+<td class="success">사용자_헤더_없이_쿠키만_실린_교차_출처_요청은_쿠키를_읽지_않아_세션이_바뀌지_않는다()</td>
+<td class="success">0.182s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">쿠키 방식으로 로그인하면 hm rt가 httpOnly Secure SameSite Strict 인증 경로로 나가고 본문에 리프레시 토큰이 없다</td>
+<td class="success">쿠키_방식으로_로그인하면_hm_rt가_httpOnly_Secure_SameSite_Strict_인증_경로로_나가고_본문에_리프레시_토큰이_없다()</td>
+<td class="success">0.139s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">쿠키로 로그아웃하면 쿠키가 지워지고 그 세션은 더 재발급되지 않는다</td>
+<td class="success">쿠키로_로그아웃하면_쿠키가_지워지고_그_세션은_더_재발급되지_않는다()</td>
+<td class="success">0.328s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">쿠키로 재발급하면 본문 없이 새 액세스 토큰과 바뀐 쿠키를 받는다</td>
+<td class="success">쿠키로_재발급하면_본문_없이_새_액세스_토큰과_바뀐_쿠키를_받는다()</td>
+<td class="success">1.161s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">판매자 승인 뒤 쿠키로 재발급한 액세스 토큰에는 SELLER가 실린다</td>
+<td class="success">판매자_승인_뒤_쿠키로_재발급한_액세스_토큰에는_SELLER가_실린다()</td>
+<td class="success">0.294s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">허용되지 않은 Origin에서 온 쿠키 재발급은 403이고 세션은 그대로다</td>
+<td class="success">허용되지_않은_Origin에서_온_쿠키_재발급은_403이고_세션은_그대로다()</td>
+<td class="success">0.175s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">헤더 없이 로그인하면 지금처럼 본문에 리프레시 토큰이 오고 쿠키는 없다</td>
+<td class="success">헤더_없이_로그인하면_지금처럼_본문에_리프레시_토큰이_오고_쿠키는_없다()</td>
+<td class="success">0.163s</td>
+<td class="success">passed</td>
+</tr>
+</table>
+</div>
+<div class="tab">
+<h2>Standard output</h2>
+<span class="code">
+<pre>05:01:15.053 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.auth.RefreshTokenCookieMySqlRedisIntegrationTest]: RefreshTokenCookieMySqlRedisIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:01:15.057 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.auth.RefreshTokenCookieMySqlRedisIntegrationTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.5.0)
+
+05:01:15.098 [Test worker] [] [] INFO  c.h.u.a.RefreshTokenCookieMySqlRedisIntegrationTest - Starting RefreshTokenCookieMySqlRedisIntegrationTest using Java 21.0.7 with PID 29684 (started by kok84 in C:\Users\kok84\Desktop\hoppingmall-api-ref\.wt\da-membership\user-service)
+05:01:15.098 [Test worker] [] [] INFO  c.h.u.a.RefreshTokenCookieMySqlRedisIntegrationTest - The following 1 profile is active: &quot;test&quot;
+05:01:15.815 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:15.815 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:01:15.914 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 98 ms. Found 6 JPA repository interfaces.
+05:01:15.969 [Test worker] [] [] INFO  o.s.b.f.s.DefaultListableBeanFactory - Overriding bean definition for bean 'stringRedisTemplate' with a different definition: replacing [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=false; fallback=false; factoryBeanName=redisConfig; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [com/hoppingmall/user/config/RedisConfig.class]] with [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=false; fallback=false; factoryBeanName=org.redisson.spring.starter.RedissonAutoConfigurationV2; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [org/redisson/spring/starter/RedissonAutoConfigurationV2.class]]
+05:01:16.028 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:01:16.028 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+05:01:16.047 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.auth.domain.repository.UserSessionRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:16.047 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.MembershipEventLogRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:16.047 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.MembershipRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:16.048 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.SellerRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:16.048 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.hoppingmall.user.domain.repository.UserRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+05:01:16.048 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 18 ms. Found 0 Redis repository interfaces.
+05:01:16.199 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:01:16.214 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:01:16.245 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:01:16.248 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-4 - Starting...
+05:01:16.285 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-4 - Added connection com.mysql.cj.jdbc.ConnectionImpl@20c61121
+05:01:16.285 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-4 - Start completed.
+05:01:16.288 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: MySQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:01:16.288 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-4)']
+	Database driver: undefined/unknown
+	Database version: 8.0.44
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:01:16.428 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:01:18.053 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:01:18.131 [Test worker] [] [] INFO  org.redisson.Version - Redisson 4.3.0
+05:01:18.255 [redisson-netty-8-5] [] [] INFO  o.r.connection.ConnectionsHolder - 1 connections initialized for localhost/127.0.0.1:55419
+05:01:18.477 [redisson-netty-8-20] [] [] INFO  o.r.connection.ConnectionsHolder - 24 connections initialized for localhost/127.0.0.1:55419
+05:01:18.832 [Test worker] [] [] INFO  n.d.b.g.c.a.GrpcClientAutoConfiguration - Detected grpc-netty-shaded: Creating ShadedNettyChannelFactory + InProcessChannelFactory
+05:01:18.849 [Test worker] [] [] INFO  o.s.b.a.e.web.EndpointLinksResolver - Exposing 2 endpoints beneath base path '/actuator'
+05:01:18.858 [Test worker] [] [] INFO  o.s.s.c.a.a.c.InitializeAuthenticationProviderBeanManagerConfigurer$InitializeAuthenticationProviderManagerConfigurer - Global AuthenticationManager configured with AuthenticationProvider bean with name usernamePasswordRejectingAuthenticationProvider
+05:01:18.956 [Test worker] [] [] INFO  o.s.b.t.m.w.SpringBootMockServletContext - Initializing Spring TestDispatcherServlet ''
+05:01:18.956 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+05:01:18.956 [Test worker] [] [] INFO  o.s.t.w.s.TestDispatcherServlet - Completed initialization in 0 ms
+05:01:18.968 [Test worker] [] [] INFO  c.h.u.a.RefreshTokenCookieMySqlRedisIntegrationTest - Started RefreshTokenCookieMySqlRedisIntegrationTest in 3.906 seconds (process running for 61.697)
+05:01:19.220 [Test worker] [ed5d3e8e3cccc859d9b6f384942c1c5f] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=849380fa-46d1-4291-9256-b3110a699b2b
+05:01:19.272 [Test worker] [7e3d1c0a097d352018b83c0c6678f859] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그아웃: userId=1, sessionId=849380fa-46d1-4291-9256-b3110a699b2b
+05:01:19.295 [Test worker] [502ea282cce77cc70a9ba4a356c5c3f5] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=AUTH001, message=리프레시 토큰이 존재하지 않습니다.
+05:01:19.454 [Test worker] [d188410ba9912f99471a3998132fcc74] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=2, role=BUYER, sessionId=18610d44-8b07-4983-bd44-948a84207b54
+05:01:19.801 [Test worker] [ad759f50bc927c2f7f2858b6bde23302] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=3, role=BUYER, sessionId=2d779646-fa32-43c9-b0f7-c6465b15ca4d
+05:01:21.050 [Test worker] [3c3093ddf8db09ec2a0849e46ae71875] [] WARN  c.h.u.a.s.RefreshTokenServiceImpl - 이미 바뀐 리프레시 토큰이 다시 와 세션을 끊음: userId=3, generation=1
+05:01:21.065 [Test worker] [3c3093ddf8db09ec2a0849e46ae71875] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=AUTH004, message=이미 사용된 리프레시 토큰입니다. 다시 로그인해주세요.
+05:01:21.212 [Test worker] [c5c37e02f44db7f923399e503bbc0a61] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=4, role=BUYER, sessionId=70a54d08-e1f7-4896-afc9-e4456fb3bf32
+05:01:21.216 [Test worker] [86d193b8cc3eb4dcfcdd5a88af54c131] [] WARN  c.h.u.a.c.RefreshTokenCookieOriginInterceptor - 허용 목록에 없는 출처의 쿠키 방식 요청을 거절함: path=/api/v1/auth/refresh
+05:01:21.217 [Test worker] [86d193b8cc3eb4dcfcdd5a88af54c131] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=A002, message=접근 권한이 없습니다.
+05:01:21.397 [Test worker] [e3b1959dfab9c906d2196f3f93d39fde] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=5, role=BUYER, sessionId=b58042c5-e1a4-40ab-96d2-ec2e0a535617
+05:01:21.550 [Test worker] [0099d05b5a6ff7c8f719be2511a379c0] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=6, role=BUYER, sessionId=0eb7a1ee-072e-4575-b18b-544705935ad9
+05:01:21.695 [Test worker] [dd289f42203e655e810b077aa7a95f7d] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=7, role=BUYER, sessionId=2ca4a28d-efb1-402d-8efc-18935fefda82
+05:01:21.700 [Test worker] [481bb1058942e871a0f0b96e6454a371] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=C001, message=잘못된 입력입니다.
+05:01:21.878 [Test worker] [c23131bab48671e3114147b4901ea71e] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=8, role=BUYER, sessionId=c7bb1ac2-1ac3-46a1-a815-22379fca9579
+05:01:21.881 [Test worker] [539de7c6fdb67abf916ec012660e2197] [] WARN  c.h.u.a.c.RefreshTokenCookieOriginInterceptor - 허용 목록에 없는 출처의 쿠키 방식 요청을 거절함: path=/api/v1/auth/refresh
+05:01:21.881 [Test worker] [539de7c6fdb67abf916ec012660e2197] [] WARN  c.h.common.GlobalExceptionHandler - BusinessException: code=A002, message=접근 권한이 없습니다.
+05:01:22.046 [Test worker] [1f9851796534417b57528484b49b1713] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=9, role=BUYER, sessionId=07e926b1-9c0e-4926-b660-8c4f6cd7b2d8
+</pre>
+</span>
+</div>
+</div>
+<div id="footer">
+<p>
+<div>
+<label class="hidden" id="label-for-line-wrapping-toggle" for="line-wrapping-toggle">Wrap lines
+<input id="line-wrapping-toggle" type="checkbox" autocomplete="off"/>
+</label>
+</div>Generated by 
+<a href="https://www.gradle.org">Gradle 8.14</a> at 2026. 12. 7. 오전 5:02:38</p>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="BusinessContextServerInterceptor" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:26.173Z" hostname="KIMTAEHO" time="0.307">
+  <properties/>
+  <testcase name="userId 헤더가 있으면 MDC에 설정한다" classname="com.hoppingmall.user.grpc.BusinessContextServerInterceptorTest" time="0.302"/>
+  <testcase name="userId 헤더가 없어도 정상 동작한다" classname="com.hoppingmall.user.grpc.BusinessContextServerInterceptorTest" time="0.001"/>
+  <testcase name="onComplete 호출시 MDC를 정리한다" classname="com.hoppingmall.user.grpc.BusinessContextServerInterceptorTest" time="0.001"/>
+  <testcase name="onCancel 호출시 MDC를 정리한다" classname="com.hoppingmall.user.grpc.BusinessContextServerInterceptorTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

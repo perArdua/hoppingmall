@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="x-ua-compatible" content="IE=edge"/>
+<title>Test results - 토큰 종류 클레임으로 access와 refresh 구분</title>
+<link href="../css/base-style.css" rel="stylesheet" type="text/css"/>
+<link href="../css/style.css" rel="stylesheet" type="text/css"/>
+<script src="../js/report.js" type="text/javascript"></script>
+</head>
+<body>
+<div id="content">
+<h1>토큰 종류 클레임으로 access와 refresh 구분</h1>
+<div class="breadcrumbs">
+<a href="../index.html">all</a> &gt; 
+<a href="../packages/com.hoppingmall.user.auth.html">com.hoppingmall.user.auth</a> &gt; TokenTypeClaimTest</div>
+<div id="summary">
+<table>
+<tr>
+<td>
+<div class="summaryGroup">
+<table>
+<tr>
+<td>
+<div class="infoBox" id="tests">
+<div class="counter">11</div>
+<p>tests</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="failures">
+<div class="counter">0</div>
+<p>failures</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="ignored">
+<div class="counter">0</div>
+<p>ignored</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="duration">
+<div class="counter">0.510s</div>
+<p>duration</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</td>
+<td>
+<div class="infoBox success" id="successRate">
+<div class="percent">100%</div>
+<p>successful</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="tab-container">
+<ul class="tabLinks">
+<li>
+<a href="#">Tests</a>
+</li>
+<li>
+<a href="#">Standard output</a>
+</li>
+</ul>
+<div class="tab">
+<h2>Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Method name</th>
+<th>Duration</th>
+<th>Result</th>
+</tr>
+</thead>
+<tr>
+<td class="success">access token에는 typ access가 refresh token에는 typ refresh가 들어간다</td>
+<td class="success">access_token에는_typ_access가_refresh_token에는_typ_refresh가_들어간다()</td>
+<td class="success">0.006s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">access token으로 로그아웃하면 블랙리스트에 올리고 그 세션을 끊는다</td>
+<td class="success">access_token으로_로그아웃하면_블랙리스트에_올리고_그_세션을_끊는다()</td>
+<td class="success">0.022s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">access token으로 재발급하면 거절되고 저장된 refresh token은 그대로다</td>
+<td class="success">access_token으로_재발급하면_거절되고_저장된_refresh_token은_그대로다()</td>
+<td class="success">0.006s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">access token을 refresh token으로 파싱하면 거절된다</td>
+<td class="success">access_token을_refresh_token으로_파싱하면_거절된다()</td>
+<td class="success">0.010s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">refresh token으로 로그아웃하면 거절되고 블랙리스트와 refresh token이 그대로다</td>
+<td class="success">refresh_token으로_로그아웃하면_거절되고_블랙리스트와_refresh_token이_그대로다()</td>
+<td class="success">0.007s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">refresh token으로 재발급하면 새 access와 refresh가 종류대로 나간다</td>
+<td class="success">refresh_token으로_재발급하면_새_access와_refresh가_종류대로_나간다()</td>
+<td class="success">0.007s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">refresh token을 access token으로 파싱하면 거절된다</td>
+<td class="success">refresh_token을_access_token으로_파싱하면_거절된다()</td>
+<td class="success">0.006s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">typ이 없는 옛 access token은 role이 있으므로 refresh로 받지 않는다</td>
+<td class="success">typ이_없는_옛_access_token은_role이_있으므로_refresh로_받지_않는다()</td>
+<td class="success">0.005s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">typ이 없는 옛 refresh token으로도 재발급할 수 있다</td>
+<td class="success">typ이_없는_옛_refresh_token으로도_재발급할_수_있다()</td>
+<td class="success">0.006s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">typ이 없는 옛 refresh token은 role이 없으므로 refresh로 받는다</td>
+<td class="success">typ이_없는_옛_refresh_token은_role이_없으므로_refresh로_받는다()</td>
+<td class="success">0.010s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">알 수 없는 typ은 access로도 refresh로도 받지 않는다</td>
+<td class="success">알_수_없는_typ은_access로도_refresh로도_받지_않는다()</td>
+<td class="success">0.425s</td>
+<td class="success">passed</td>
+</tr>
+</table>
+</div>
+<div class="tab">
+<h2>Standard output</h2>
+<span class="code">
+<pre>05:01:33.775 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=5f625246-5b4b-4160-90bf-83fde51478fd
+05:01:33.781 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그아웃: userId=1, sessionId=5f625246-5b4b-4160-90bf-83fde51478fd
+05:01:33.808 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=3804f040-ec7f-4c51-8abf-3d715de92553
+05:01:33.815 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=8fcad1ba-e041-4230-b78a-229ceed1be95
+05:01:33.823 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=e4bfdd57-c7c5-4f3e-bc6a-a94e6a5b80a7
+</pre>
+</span>
+</div>
+</div>
+<div id="footer">
+<p>
+<div>
+<label class="hidden" id="label-for-line-wrapping-toggle" for="line-wrapping-toggle">Wrap lines
+<input id="line-wrapping-toggle" type="checkbox" autocomplete="off"/>
+</label>
+</div>Generated by 
+<a href="https://www.gradle.org">Gradle 8.14</a> at 2026. 12. 7. 오전 5:02:38</p>
+</div>
+</div>
+</body>
+</html>

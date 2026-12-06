@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="ko"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserCommandServiceImpl.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">user-service</a> &gt; <a href="index.source.html" class="el_package">com.hoppingmall.user.service</a> &gt; <span class="el_source">UserCommandServiceImpl.kt</span></div><h1>UserCommandServiceImpl.kt</h1><pre class="source lang-java linenums">package com.hoppingmall.user.service
+
+import com.hoppingmall.user.auth.domain.SessionRevokeReason
+import com.hoppingmall.user.auth.service.IssuedTokenInvalidator
+import com.hoppingmall.user.auth.service.RefreshTokenService
+import com.hoppingmall.user.common.enums.Role
+import com.hoppingmall.user.common.vo.CurrentPasswordNotMatchedException
+import com.hoppingmall.user.common.vo.Email
+import com.hoppingmall.user.common.vo.PasswordCreator
+import com.hoppingmall.user.common.vo.PasswordVerifier
+import com.hoppingmall.user.domain.User
+import com.hoppingmall.user.domain.repository.UserRepository
+import com.hoppingmall.user.dto.request.SignUpRequest
+import com.hoppingmall.user.dto.request.UpdateUserRequest
+import com.hoppingmall.user.dto.response.SignUpResponse
+import com.hoppingmall.user.exception.user.UserNotFoundException
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+<span class="fc" id="L20">@Service</span>
+@Transactional
+<span class="fc" id="L22">class UserCommandServiceImpl(</span>
+<span class="fc" id="L23">    private val userRepository: UserRepository,</span>
+<span class="fc" id="L24">    private val passwordCreator: PasswordCreator,</span>
+<span class="fc" id="L25">    private val passwordVerifier: PasswordVerifier,</span>
+<span class="fc" id="L26">    private val userDomainService: UserDomainService,</span>
+<span class="fc" id="L27">    private val membershipCommandService: MembershipCommandService,</span>
+<span class="fc" id="L28">    private val refreshTokenService: RefreshTokenService? = null,</span>
+<span class="fc" id="L29">    private val issuedTokenInvalidator: IssuedTokenInvalidator? = null</span>
+) : UserCommandService {
+
+    override fun signUp(request: SignUpRequest): SignUpResponse {
+<span class="fc" id="L33">        val email = Email(request.email)</span>
+<span class="fc" id="L34">        userDomainService.validateNewUser(email, request.password)</span>
+
+<span class="fc" id="L36">        val password = passwordCreator.encode(request.password)</span>
+
+<span class="fc" id="L38">        val user = User.create(</span>
+<span class="fc" id="L39">            email = email,</span>
+<span class="fc" id="L40">            password = password,</span>
+<span class="fc" id="L41">            name = request.name,</span>
+<span class="fc" id="L42">            role = Role.BUYER</span>
+        )
+
+<span class="fc" id="L45">        val saved = userRepository.save(user)</span>
+<span class="fc" id="L46">        membershipCommandService.createMembership(saved.id!!)</span>
+
+<span class="fc" id="L48">        return SignUpResponse(</span>
+<span class="fc" id="L49">            id = saved.id!!,</span>
+<span class="fc" id="L50">            email = saved.email.value,</span>
+<span class="fc" id="L51">            name = saved.getName(),</span>
+<span class="fc" id="L52">            role = saved.getRole()</span>
+        )
+    }
+
+    override fun updateUserProfile(userId: Long, request: UpdateUserRequest) {
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        val user = userRepository.findNullableById(userId)</span>
+<span class="fc" id="L58">            ?: throw UserNotFoundException()</span>
+
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        if (request.password != null) {</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">            val currentPassword = request.currentPassword ?: throw CurrentPasswordNotMatchedException()</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">            if (!passwordVerifier.matches(currentPassword, user.getPassword())) {</span>
+<span class="fc" id="L63">                throw CurrentPasswordNotMatchedException()</span>
+            }
+        }
+
+<span class="fc" id="L67">        user.updateName(request.name)</span>
+
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        request.password?.let { newPassword -&gt;</span>
+<span class="fc" id="L70">            val encodedPassword = passwordCreator.encode(newPassword)</span>
+<span class="fc" id="L71">            user.updatePassword(encodedPassword)</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">            refreshTokenService?.revokeAll(userId, SessionRevokeReason.PASSWORD_CHANGED)</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">            issuedTokenInvalidator?.invalidateIssuedBefore(userId)</span>
+        }
+<span class="fc" id="L75">    }</span>
+<span class="fc" id="L76">}</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

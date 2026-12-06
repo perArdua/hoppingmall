@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="판매자 신청 승인·거절 동시 처리 MySQL 통합 테스트" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:33.680Z" hostname="KIMTAEHO" time="0.253">
+  <properties/>
+  <testcase name="거절이 커밋되기 전에 승인이 오면 거절만 반영되고 승인은 409로 끝나며 역할은 바뀌지 않는다" classname="com.hoppingmall.user.service.SellerApprovalConcurrencyMySqlIntegrationTest" time="0.139"/>
+  <testcase name="승인이 커밋되기 전에 거절이 오면 승인만 반영되고 거절은 409로 끝난다" classname="com.hoppingmall.user.service.SellerApprovalConcurrencyMySqlIntegrationTest" time="0.113"/>
+  <system-out><![CDATA[05:02:33.666 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.service.SellerApprovalConcurrencyMySqlIntegrationTest]: SellerApprovalConcurrencyMySqlIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:33.679 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.service.SellerApprovalConcurrencyMySqlIntegrationTest
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.User */update users 
+    set
+        deleted_at=?,
+        email=?,
+        name=?,
+        password=?,
+        role=?,
+        updated_at=? 
+    where
+        id=?
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

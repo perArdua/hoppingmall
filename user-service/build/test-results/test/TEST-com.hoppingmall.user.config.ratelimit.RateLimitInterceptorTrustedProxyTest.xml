@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="요청 제한 인터셉터 믿는 프록시 단수에 따른 IP 키" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:21.560Z" hostname="KIMTAEHO" time="0.006">
+  <properties/>
+  <testcase name="단수가 1이면 프록시가 덧붙인 주소가 다를 때 한도를 따로 센다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.001"/>
+  <testcase name="단수가 2이면 여러 헤더 줄을 이어 오른쪽에서 두 번째 주소가 키다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.0"/>
+  <testcase name="단수가 0이면 게이트웨이 뒤의 서로 다른 클라이언트가 한도 하나를 함께 쓴다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.001"/>
+  <testcase name="단수가 0이면 헤더를 보지 않고 연결 주소가 키다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.0"/>
+  <testcase name="덧붙은 주소가 단수보다 적으면 연결 주소가 키다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.0"/>
+  <testcase name="단수가 1이면 프록시가 덧붙인 주소가 키가 되고 클라이언트가 앞에 끼운 가짜 주소는 무시된다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.001"/>
+  <testcase name="단수가 음수면 인터셉터를 만들 수 없다" classname="com.hoppingmall.user.config.ratelimit.RateLimitInterceptorTrustedProxyTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

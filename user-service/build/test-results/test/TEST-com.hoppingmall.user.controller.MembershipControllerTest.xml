@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="MembershipController" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.241Z" hostname="KIMTAEHO" time="0.004">
+  <properties/>
+  <testcase name="다른 회원의 멤버십을 조회하면 MembershipAccessDeniedException을 던진다" classname="com.hoppingmall.user.controller.MembershipControllerTest" time="0.002"/>
+  <testcase name="관리자가 멤버십 조회 시 pathVariable의 userId로 조회한다" classname="com.hoppingmall.user.controller.MembershipControllerTest" time="0.001"/>
+  <testcase name="내 멤버십 조회 시 principal의 userId로 조회한다" classname="com.hoppingmall.user.controller.MembershipControllerTest" time="0.0"/>
+  <testcase name="멤버십 생성 시 201과 응답본문을 반환한다" classname="com.hoppingmall.user.controller.MembershipControllerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

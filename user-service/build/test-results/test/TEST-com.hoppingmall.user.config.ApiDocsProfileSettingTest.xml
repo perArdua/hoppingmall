@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="운영 프로필의 API 명세 노출 설정" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:37.757Z" hostname="KIMTAEHO" time="0.018">
+  <properties/>
+  <testcase name="[1] fileName=application-docker.yml" classname="com.hoppingmall.user.config.ApiDocsProfileSettingTest" time="0.013"/>
+  <testcase name="[2] fileName=application-k8s.yml" classname="com.hoppingmall.user.config.ApiDocsProfileSettingTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

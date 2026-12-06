@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="MembershipCommandServiceImpl" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:27.350Z" hostname="KIMTAEHO" time="0.01">
+  <properties/>
+  <testcase name="이미 멤버십이 있으면 예외가 발생한다" classname="com.hoppingmall.user.service.MembershipCommandServiceImplTest" time="0.003"/>
+  <testcase name="멤버십이 없으면 새로 생성한 후 금액을 누적한다" classname="com.hoppingmall.user.service.MembershipCommandServiceImplTest" time="0.003"/>
+  <testcase name="기존 멤버십에 금액을 누적한다" classname="com.hoppingmall.user.service.MembershipCommandServiceImplTest" time="0.002"/>
+  <testcase name="멤버십이 없으면 생성한다" classname="com.hoppingmall.user.service.MembershipCommandServiceImplTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

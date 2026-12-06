@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="리프레시 토큰 쿠키 응답 처리" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:34.029Z" hostname="KIMTAEHO" time="0.09">
+  <properties/>
+  <testcase name="쿠키 방식 재발급 응답은 쿠키로 옮기고 본문에는 액세스 토큰만 남긴다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.004"/>
+  <testcase name="헤더가 없으면 토큰 응답을 그대로 둔다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.001"/>
+  <testcase name="전체 로그아웃은 쿠키가 실려 있으면 헤더가 없어도 쿠키를 지운다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.001"/>
+  <testcase name="쿠키도 헤더도 없는 로그아웃은 Set Cookie를 보내지 않는다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.0"/>
+  <testcase name="허용 목록에 없는 출처의 쿠키 방식 요청은 403으로 막고 헤더 없는 요청은 출처를 보지 않는다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.001"/>
+  <testcase name="서블릿 요청이 아니면 본문을 그대로 둔다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.078"/>
+  <testcase name="다른 경로의 쿠키 방식 응답은 건드리지 않는다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.0"/>
+  <testcase name="쿠키 방식 로그인 응답도 쿠키로 옮긴다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.0"/>
+  <testcase name="모든 반환 형식에 적용된다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.0"/>
+  <testcase name="재발급 실패가 401이 아니면 쿠키를 지우지 않는다" classname="com.hoppingmall.user.auth.cookie.RefreshTokenCookieResponseAdviceTest" time="0.0"/>
+  <system-out><![CDATA[05:01:34.038 [Test worker] [] [] WARN  c.h.u.a.c.RefreshTokenCookieOriginInterceptor - 허용 목록에 없는 출처의 쿠키 방식 요청을 거절함: path=/api/v1/auth/refresh
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

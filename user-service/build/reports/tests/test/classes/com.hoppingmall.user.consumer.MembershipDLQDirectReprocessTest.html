@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="x-ua-compatible" content="IE=edge"/>
+<title>Test results - 멤버십 컨슈머 DLQ 메시지의 소비 그룹별 직접 재처리</title>
+<link href="../css/base-style.css" rel="stylesheet" type="text/css"/>
+<link href="../css/style.css" rel="stylesheet" type="text/css"/>
+<script src="../js/report.js" type="text/javascript"></script>
+</head>
+<body>
+<div id="content">
+<h1>멤버십 컨슈머 DLQ 메시지의 소비 그룹별 직접 재처리</h1>
+<div class="breadcrumbs">
+<a href="../index.html">all</a> &gt; 
+<a href="../packages/com.hoppingmall.user.consumer.html">com.hoppingmall.user.consumer</a> &gt; MembershipDLQDirectReprocessTest</div>
+<div id="summary">
+<table>
+<tr>
+<td>
+<div class="summaryGroup">
+<table>
+<tr>
+<td>
+<div class="infoBox" id="tests">
+<div class="counter">4</div>
+<p>tests</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="failures">
+<div class="counter">0</div>
+<p>failures</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="ignored">
+<div class="counter">0</div>
+<p>ignored</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="duration">
+<div class="counter">0.359s</div>
+<p>duration</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</td>
+<td>
+<div class="infoBox success" id="successRate">
+<div class="percent">100%</div>
+<p>successful</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="tab-container">
+<ul class="tabLinks">
+<li>
+<a href="#">Tests</a>
+</li>
+<li>
+<a href="#">Standard output</a>
+</li>
+</ul>
+<div class="tab">
+<h2>Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Method name</th>
+<th>Duration</th>
+<th>Result</th>
+</tr>
+</thead>
+<tr>
+<td class="success">DLQ 재처리는 원래 토픽에 다시 발행하지 않고 누적 구매액을 직접 더한다</td>
+<td class="success">DLQ_재처리는_원래_토픽에_다시_발행하지_않고_누적_구매액을_직접_더한다()</td>
+<td class="success">0.159s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">구매보다 먼저 DLQ에 간 되돌림은 재처리를 다시 기다렸다가 구매 처리 뒤 재처리에서 깎인다</td>
+<td class="success">구매보다_먼저_DLQ에_간_되돌림은_재처리를_다시_기다렸다가_구매_처리_뒤_재처리에서_깎인다()</td>
+<td class="success">0.132s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">멤버십 컨슈머가 재시도를 다 쓴 메시지는 소비 그룹과 함께 DLQ에 저장된다</td>
+<td class="success">멤버십_컨슈머가_재시도를_다_쓴_메시지는_소비_그룹과_함께_DLQ에_저장된다()</td>
+<td class="success">0.016s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">이미 처리된 구매의 DLQ 재처리는 누적 구매액을 한 번 더 더하지 않고 처리 완료로 끝난다</td>
+<td class="success">이미_처리된_구매의_DLQ_재처리는_누적_구매액을_한_번_더_더하지_않고_처리_완료로_끝난다()</td>
+<td class="success">0.052s</td>
+<td class="success">passed</td>
+</tr>
+</table>
+</div>
+<div class="tab">
+<h2>Standard output</h2>
+<span class="code">
+<pre>05:02:21.572 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.consumer.MembershipDLQDirectReprocessTest]: MembershipDLQDirectReprocessTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:21.590 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.consumer.MembershipDLQDirectReprocessTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v3.5.0)
+
+05:02:21.612 [Test worker] [] [] INFO  c.h.u.c.MembershipDLQDirectReprocessTest - Starting MembershipDLQDirectReprocessTest using Java 21.0.7 with PID 29684 (started by kok84 in C:\Users\kok84\Desktop\hoppingmall-api-ref\.wt\da-membership\user-service)
+05:02:21.612 [Test worker] [] [] INFO  c.h.u.c.MembershipDLQDirectReprocessTest - The following 1 profile is active: &quot;test&quot;
+05:02:22.027 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+05:02:22.027 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+05:02:22.104 [Test worker] [] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 75 ms. Found 6 JPA repository interfaces.
+05:02:22.104 [Test worker] [] [] INFO  o.s.b.f.s.DefaultListableBeanFactory - Overriding bean definition for bean 'stringRedisTemplate' with a different definition: replacing [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=true; fallback=false; factoryBeanName=com.hoppingmall.user.UserServiceApplicationTests$TestInfraConfig; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [com/hoppingmall/user/UserServiceApplicationTests$TestInfraConfig.class]] with [Root bean: class=null; scope=; abstract=false; lazyInit=null; autowireMode=3; dependencyCheck=0; autowireCandidate=true; primary=false; fallback=false; factoryBeanName=redisConfig; factoryMethodName=stringRedisTemplate; initMethodNames=null; destroyMethodNames=[(inferred)]; defined in class path resource [com/hoppingmall/user/config/RedisConfig.class]]
+05:02:22.358 [Test worker] [] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+05:02:22.367 [Test worker] [] [] INFO  o.h.c.i.RegionFactoryInitiator - HHH000026: Second-level cache disabled
+05:02:22.384 [Test worker] [] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+05:02:22.386 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-20 - Starting...
+05:02:22.387 [Test worker] [] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-20 - Added connection conn16: url=jdbc:h2:mem:user_db user=SA
+05:02:22.387 [Test worker] [] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-20 - Start completed.
+05:02:22.388 [Test worker] [] [] WARN  org.hibernate.orm.deprecation - HHH90000025: H2Dialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+05:02:22.388 [Test worker] [] [] INFO  o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [Connecting through datasource 'HikariDataSource (HikariPool-20)']
+	Database driver: undefined/unknown
+	Database version: 2.3.232
+	Autocommit mode: undefined/unknown
+	Isolation level: undefined/unknown
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+05:02:22.459 [Test worker] [] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+05:02:22.463 [Test worker] [] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+05:02:22.759 [Test worker] [] [] INFO  n.d.b.g.c.a.GrpcClientAutoConfiguration - Detected grpc-netty-shaded: Creating ShadedNettyChannelFactory + InProcessChannelFactory
+05:02:22.773 [Test worker] [] [] INFO  o.s.b.a.e.web.EndpointLinksResolver - Exposing 2 endpoints beneath base path '/actuator'
+05:02:22.780 [Test worker] [] [] INFO  o.s.s.c.a.a.c.InitializeAuthenticationProviderBeanManagerConfigurer$InitializeAuthenticationProviderManagerConfigurer - Global AuthenticationManager configured with AuthenticationProvider bean with name usernamePasswordRejectingAuthenticationProvider
+05:02:22.906 [Test worker] [] [] INFO  c.h.u.c.MembershipDLQDirectReprocessTest - Started MembershipDLQDirectReprocessTest in 1.314 seconds (process running for 125.635)
+05:02:22.933 [Test worker] [] [] ERROR c.h.user.config.KafkaConsumerConfig - Kafka 메시지 처리 실패 (DLQ): topic=membership-update-request, offset=42, error=멤버십 저장 일시 장애
+05:02:22.953 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 저장 완료: topic=membership-update-request, partition=0, offset=42
+05:02:22.971 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 시작: id=1, topic=membership-update-request, group=membership-service
+05:02:23.040 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 멤버십 업데이트 완료: userId=41, amount=30000
+05:02:23.044 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 성공: id=1, topic=membership-update-request, group=membership-service
+05:02:23.080 [Test worker] [] [] ERROR c.h.user.config.KafkaConsumerConfig - Kafka 메시지 처리 실패 (DLQ): topic=membership-update-request, offset=42, error=멤버십 저장 일시 장애
+05:02:23.090 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 저장 완료: topic=membership-update-request, partition=0, offset=42
+05:02:23.101 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 시작: id=2, topic=membership-update-request, group=membership-service
+05:02:23.159 [Test worker] [] [] ERROR c.h.u.c.MembershipEventConsumer - 멤버십 되돌리기 처리 실패: eventId=evt-membership-dlq-revert, 오류=같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 수 없음: paymentId=701
+05:02:23.160 [Test worker] [] [] WARN  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 실패: id=2, retryCount=1, status=PENDING, error=같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 수 없음: paymentId=701
+05:02:23.176 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 멤버십 업데이트 완료: userId=41, amount=30000
+05:02:23.182 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 시작: id=2, topic=membership-update-request, group=membership-service
+05:02:23.192 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 멤버십 되돌리기 완료: userId=41, amount=12000, reason=REFUND, refundId=5
+05:02:23.193 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 성공: id=2, topic=membership-update-request, group=membership-service
+05:02:23.221 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 멤버십 업데이트 완료: userId=41, amount=30000
+05:02:23.223 [Test worker] [] [] ERROR c.h.user.config.KafkaConsumerConfig - Kafka 메시지 처리 실패 (DLQ): topic=membership-update-request, offset=42, error=멤버십 저장 일시 장애
+05:02:23.232 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 저장 완료: topic=membership-update-request, partition=0, offset=42
+05:02:23.241 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 시작: id=3, topic=membership-update-request, group=membership-service
+05:02:23.244 [Test worker] [] [] INFO  c.h.u.c.MembershipEventConsumer - 이미 처리된 멤버십 이벤트: eventId=evt-membership-dlq-duplicate
+05:02:23.244 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 직접 재처리 성공: id=3, topic=membership-update-request, group=membership-service
+05:02:23.262 [Test worker] [] [] ERROR c.h.user.config.KafkaConsumerConfig - Kafka 메시지 처리 실패 (DLQ): topic=membership-update-request, offset=42, error=멤버십 저장 일시 장애
+05:02:23.268 [Test worker] [] [] INFO  c.h.dlq.service.DLQCommandService - DLQ 메시지 저장 완료: topic=membership-update-request, partition=0, offset=42
+</pre>
+</span>
+</div>
+</div>
+<div id="footer">
+<p>
+<div>
+<label class="hidden" id="label-for-line-wrapping-toggle" for="line-wrapping-toggle">Wrap lines
+<input id="line-wrapping-toggle" type="checkbox" autocomplete="off"/>
+</label>
+</div>Generated by 
+<a href="https://www.gradle.org">Gradle 8.14</a> at 2026. 12. 7. 오전 5:02:38</p>
+</div>
+</div>
+</body>
+</html>

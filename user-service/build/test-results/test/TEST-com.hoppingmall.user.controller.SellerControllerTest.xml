@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="SellerController" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.357Z" hostname="KIMTAEHO" time="0.097">
+  <properties/>
+  <testcase name="판매자 신청을 principal의 userId로 위임하고 신청 id와 상태를 돌려준다" classname="com.hoppingmall.user.controller.SellerControllerTest" time="0.096"/>
+  <testcase name="내 신청은 principal의 userId로 조회한다" classname="com.hoppingmall.user.controller.SellerControllerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

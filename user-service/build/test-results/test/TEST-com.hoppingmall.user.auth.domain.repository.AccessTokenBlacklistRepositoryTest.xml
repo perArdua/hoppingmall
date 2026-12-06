@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AccessTokenBlacklistRepository" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:37.117Z" hostname="KIMTAEHO" time="0.219">
+  <properties/>
+  <testcase name="블랙리스트에 토큰이 존재하지 않으면 false를 반환한다" classname="com.hoppingmall.user.auth.domain.repository.AccessTokenBlacklistRepositoryTest" time="0.214"/>
+  <testcase name="블랙리스트에 토큰이 존재하는지 확인한다" classname="com.hoppingmall.user.auth.domain.repository.AccessTokenBlacklistRepositoryTest" time="0.002"/>
+  <testcase name="토큰을 블랙리스트에 추가한다" classname="com.hoppingmall.user.auth.domain.repository.AccessTokenBlacklistRepositoryTest" time="0.002"/>
+  <testcase name="TTL이 0이하이면 블랙리스트에 추가하지 않는다" classname="com.hoppingmall.user.auth.domain.repository.AccessTokenBlacklistRepositoryTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

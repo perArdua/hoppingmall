@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="믿는 프록시 단수 설정" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:21.568Z" hostname="KIMTAEHO" time="0.002">
+  <properties/>
+  <testcase name="환경 변수가 없으면 단수는 0이다" classname="com.hoppingmall.user.config.ratelimit.TrustedProxyCountBindingTest" time="0.0"/>
+  <testcase name="배포 환경 변수 USER RATELIMIT TRUSTEDPROXYCOUNT가 단수가 된다" classname="com.hoppingmall.user.config.ratelimit.TrustedProxyCountBindingTest" time="0.001"/>
+  <testcase name="단수가 0이면 로그인 실패 잠금의 IP도 헤더를 보지 않고 연결 주소다" classname="com.hoppingmall.user.config.ratelimit.TrustedProxyCountBindingTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

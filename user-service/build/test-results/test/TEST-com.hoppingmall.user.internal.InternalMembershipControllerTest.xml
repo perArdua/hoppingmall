@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="InternalMembershipController 단위 테스트" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:26.733Z" hostname="KIMTAEHO" time="0.005">
+  <properties/>
+  <testcase name="멤버십이 없으면 BRONZE 적립률을 반환한다" classname="com.hoppingmall.user.internal.InternalMembershipControllerTest" time="0.002"/>
+  <testcase name="회원 등급과 할인율을 조회한다" classname="com.hoppingmall.user.internal.InternalMembershipControllerTest" time="0.001"/>
+  <testcase name="회원 적립률을 조회한다" classname="com.hoppingmall.user.internal.InternalMembershipControllerTest" time="0.001"/>
+  <testcase name="멤버십이 없으면 BRONZE 할인율 0을 반환한다" classname="com.hoppingmall.user.internal.InternalMembershipControllerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

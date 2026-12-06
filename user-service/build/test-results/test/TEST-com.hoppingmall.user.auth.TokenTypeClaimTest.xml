@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="토큰 종류 클레임으로 access와 refresh 구분" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:01:33.299Z" hostname="KIMTAEHO" time="0.529">
+  <properties/>
+  <testcase name="알 수 없는 typ은 access로도 refresh로도 받지 않는다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.425"/>
+  <testcase name="access token을 refresh token으로 파싱하면 거절된다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.01"/>
+  <testcase name="typ이 없는 옛 refresh token은 role이 없으므로 refresh로 받는다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.01"/>
+  <testcase name="refresh token을 access token으로 파싱하면 거절된다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.006"/>
+  <testcase name="access token으로 로그아웃하면 블랙리스트에 올리고 그 세션을 끊는다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.022"/>
+  <testcase name="typ이 없는 옛 access token은 role이 있으므로 refresh로 받지 않는다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.005"/>
+  <testcase name="access token에는 typ access가 refresh token에는 typ refresh가 들어간다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.006"/>
+  <testcase name="typ이 없는 옛 refresh token으로도 재발급할 수 있다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.006"/>
+  <testcase name="access token으로 재발급하면 거절되고 저장된 refresh token은 그대로다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.006"/>
+  <testcase name="refresh token으로 재발급하면 새 access와 refresh가 종류대로 나간다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.007"/>
+  <testcase name="refresh token으로 로그아웃하면 거절되고 블랙리스트와 refresh token이 그대로다" classname="com.hoppingmall.user.auth.TokenTypeClaimTest" time="0.007"/>
+  <system-out><![CDATA[05:01:33.775 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=5f625246-5b4b-4160-90bf-83fde51478fd
+05:01:33.781 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그아웃: userId=1, sessionId=5f625246-5b4b-4160-90bf-83fde51478fd
+05:01:33.808 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=3804f040-ec7f-4c51-8abf-3d715de92553
+05:01:33.815 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=8fcad1ba-e041-4230-b78a-229ceed1be95
+05:01:33.823 [Test worker] [] [] INFO  c.h.u.auth.service.AuthServiceImpl - 로그인 성공: userId=1, role=BUYER, sessionId=e4bfdd57-c7c5-4f3e-bc6a-a94e6a5b80a7
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

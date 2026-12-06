@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<meta http-equiv="x-ua-compatible" content="IE=edge"/>
+<title>Test results - 판매자 신청 조회·거절 사유 MySQL 통합 테스트</title>
+<link href="../css/base-style.css" rel="stylesheet" type="text/css"/>
+<link href="../css/style.css" rel="stylesheet" type="text/css"/>
+<script src="../js/report.js" type="text/javascript"></script>
+</head>
+<body>
+<div id="content">
+<h1>판매자 신청 조회·거절 사유 MySQL 통합 테스트</h1>
+<div class="breadcrumbs">
+<a href="../index.html">all</a> &gt; 
+<a href="../packages/com.hoppingmall.user.service.html">com.hoppingmall.user.service</a> &gt; SellerApplicationQueryMySqlIntegrationTest</div>
+<div id="summary">
+<table>
+<tr>
+<td>
+<div class="summaryGroup">
+<table>
+<tr>
+<td>
+<div class="infoBox" id="tests">
+<div class="counter">6</div>
+<p>tests</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="failures">
+<div class="counter">0</div>
+<p>failures</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="ignored">
+<div class="counter">0</div>
+<p>ignored</p>
+</div>
+</td>
+<td>
+<div class="infoBox" id="duration">
+<div class="counter">0.620s</div>
+<p>duration</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</td>
+<td>
+<div class="infoBox success" id="successRate">
+<div class="percent">100%</div>
+<p>successful</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="tab-container">
+<ul class="tabLinks">
+<li>
+<a href="#">Tests</a>
+</li>
+<li>
+<a href="#">Standard output</a>
+</li>
+</ul>
+<div class="tab">
+<h2>Tests</h2>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Method name</th>
+<th>Duration</th>
+<th>Result</th>
+</tr>
+</thead>
+<tr>
+<td class="success">거절 사유를 남기면 신청자가 보고 다시 신청하면 지워진다</td>
+<td class="success">거절_사유를_남기면_신청자가_보고_다시_신청하면_지워진다()</td>
+<td class="success">0.129s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">관리자 목록은 상태로 거르고 신청 순서대로 페이지를 나누며 신청자 이메일과 이름을 싣는다</td>
+<td class="success">관리자_목록은_상태로_거르고_신청_순서대로_페이지를_나누며_신청자_이메일과_이름을_싣는다()</td>
+<td class="success">0.318s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">상태별 목록 조회는 상태 인덱스를 탄다</td>
+<td class="success">상태별_목록_조회는_상태_인덱스를_탄다()</td>
+<td class="success">0.015s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">신청하면 신청 id와 대기 상태를 돌려주고 내 신청으로 조회된다</td>
+<td class="success">신청하면_신청_id와_대기_상태를_돌려주고_내_신청으로_조회된다()</td>
+<td class="success">0.050s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">신청하지 않은 사용자의 내 신청은 S004다</td>
+<td class="success">신청하지_않은_사용자의_내_신청은_S004다()</td>
+<td class="success">0.041s</td>
+<td class="success">passed</td>
+</tr>
+<tr>
+<td class="success">페이지 크기는 1에서 100 사이로 자른다</td>
+<td class="success">페이지_크기는_1에서_100_사이로_자른다()</td>
+<td class="success">0.067s</td>
+<td class="success">passed</td>
+</tr>
+</table>
+</div>
+<div class="tab">
+<h2>Standard output</h2>
+<span class="code">
+<pre>05:02:28.445 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.service.SellerApplicationQueryMySqlIntegrationTest]: SellerApplicationQueryMySqlIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:28.509 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.service.SellerApplicationQueryMySqlIntegrationTest
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.User */update users 
+    set
+        deleted_at=?,
+        email=?,
+        name=?,
+        password=?,
+        role=?,
+        updated_at=? 
+    where
+        id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.approval_status=? 
+    order by
+        s1_0.id 
+    limit
+        ?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        count(s1_0.id) 
+    from
+        sellers s1_0 
+    where
+        s1_0.approval_status=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.approval_status=? 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    order by
+        s1_0.id 
+    limit
+        ?, ?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id in (?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.id=? for update
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* &lt;criteria&gt; */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+</pre>
+</span>
+</div>
+</div>
+<div id="footer">
+<p>
+<div>
+<label class="hidden" id="label-for-line-wrapping-toggle" for="line-wrapping-toggle">Wrap lines
+<input id="line-wrapping-toggle" type="checkbox" autocomplete="off"/>
+</label>
+</div>Generated by 
+<a href="https://www.gradle.org">Gradle 8.14</a> at 2026. 12. 7. 오전 5:02:38</p>
+</div>
+</div>
+</body>
+</html>

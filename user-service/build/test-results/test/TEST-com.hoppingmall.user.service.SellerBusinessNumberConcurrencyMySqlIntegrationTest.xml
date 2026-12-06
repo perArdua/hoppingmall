@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="같은 사업자 번호의 판매자 신청 동시 처리 MySQL 통합 테스트" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:34.437Z" hostname="KIMTAEHO" time="0.24">
+  <properties/>
+  <testcase name="거절된 사용자의 재신청이 다른 사용자의 신청과 같은 사업자 번호로 동시에 오면 늦은 재신청은 409 S002로 끝난다" classname="com.hoppingmall.user.service.SellerBusinessNumberConcurrencyMySqlIntegrationTest" time="0.12"/>
+  <testcase name="서로 다른 사용자가 같은 사업자 번호로 동시에 신청하면 늦은 신청은 409 S002로 끝난다" classname="com.hoppingmall.user.service.SellerBusinessNumberConcurrencyMySqlIntegrationTest" time="0.12"/>
+  <system-out><![CDATA[05:02:34.422 [Test worker] [] [] INFO  o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.hoppingmall.user.service.SellerBusinessNumberConcurrencyMySqlIntegrationTest]: SellerBusinessNumberConcurrencyMySqlIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+05:02:34.435 [Test worker] [] [] INFO  o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.hoppingmall.user.UserServiceApplication for test class com.hoppingmall.user.service.SellerBusinessNumberConcurrencyMySqlIntegrationTest
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* update
+        for com.hoppingmall.user.domain.Seller */update sellers 
+    set
+        approval_status=?,
+        business_number=?,
+        deleted_at=?,
+        rejection_reason=?,
+        updated_at=?,
+        user_id=? 
+    where
+        id=?
+05:02:34.544 [pool-49-thread-2] [] [] WARN  o.h.e.jdbc.spi.SqlExceptionHelper - SQL Error: 1062, SQLState: 23000
+05:02:34.544 [pool-49-thread-2] [] [] ERROR o.h.e.jdbc.spi.SqlExceptionHelper - Duplicate entry '555-55-55555' for key 'sellers.UKpq7hvhuspn6bscn3wd6i8etka'
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.User */insert 
+    into
+        users (created_at, deleted_at, email, name, password, role, updated_at) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+Hibernate: 
+    /* <criteria> */ select
+        u1_0.id,
+        u1_0.created_at,
+        u1_0.deleted_at,
+        u1_0.email,
+        u1_0.name,
+        u1_0.password,
+        u1_0.role,
+        u1_0.updated_at 
+    from
+        users u1_0 
+    where
+        u1_0.id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id 
+    from
+        sellers s1_0 
+    where
+        s1_0.business_number=? 
+    limit
+        ?
+Hibernate: 
+    /* insert for
+        com.hoppingmall.user.domain.Seller */insert 
+    into
+        sellers (approval_status, business_number, created_at, deleted_at, rejection_reason, updated_at, user_id) 
+    values
+        (?, ?, ?, ?, ?, ?, ?)
+05:02:34.660 [pool-50-thread-2] [] [] WARN  o.h.e.jdbc.spi.SqlExceptionHelper - SQL Error: 1062, SQLState: 23000
+05:02:34.660 [pool-50-thread-2] [] [] ERROR o.h.e.jdbc.spi.SqlExceptionHelper - Duplicate entry '333-33-33333' for key 'sellers.UKpq7hvhuspn6bscn3wd6i8etka'
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+Hibernate: 
+    /* <criteria> */ select
+        s1_0.id,
+        s1_0.approval_status,
+        s1_0.business_number,
+        s1_0.created_at,
+        s1_0.deleted_at,
+        s1_0.rejection_reason,
+        s1_0.updated_at,
+        s1_0.user_id 
+    from
+        sellers s1_0 
+    where
+        s1_0.user_id=?
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="SellerCommandServiceImpl" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:34.678Z" hostname="KIMTAEHO" time="0.003">
+  <properties/>
+  <testcase name="사용자가 없으면 예외가 발생한다" classname="com.hoppingmall.user.service.SellerCommandServiceImplTest" time="0.0"/>
+  <testcase name="사업자번호 중복이면 예외가 발생한다" classname="com.hoppingmall.user.service.SellerCommandServiceImplTest" time="0.0"/>
+  <testcase name="이미 신청한 판매자면 예외가 발생한다" classname="com.hoppingmall.user.service.SellerCommandServiceImplTest" time="0.001"/>
+  <testcase name="판매자 신청 성공 시 Seller를 저장한다" classname="com.hoppingmall.user.service.SellerCommandServiceImplTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="User" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-06T20:02:25.693Z" hostname="KIMTAEHO" time="0.0">
+  <properties/>
+  <testcase name="비밀번호 변경 성공" classname="com.hoppingmall.user.domain.UserTest" time="0.0"/>
+  <testcase name="필드를 정확히 매핑한다" classname="com.hoppingmall.user.domain.UserTest" time="0.0"/>
+  <testcase name="이름 변경 성공" classname="com.hoppingmall.user.domain.UserTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
