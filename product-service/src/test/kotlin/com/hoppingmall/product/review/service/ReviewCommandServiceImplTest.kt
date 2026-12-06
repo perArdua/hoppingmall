@@ -313,6 +313,37 @@ class ReviewCommandServiceImplTest {
     }
 
     @Test
+    fun 수정에서_image_url을_보내지_않으면_지금_이미지를_그대로_둔다() {
+        val review = Review.create(
+            buyerId = 1L, orderItemId = 100L, productId = 1L,
+            rating = 5, content = "좋아요", imageUrl = IMAGE_URL
+        ).withId(1L)
+        whenever(reviewRepository.findNullableById(1L)).thenReturn(review)
+
+        val result = service.updateReview(1L, 1L, ReviewUpdateRequest(rating = 4, content = "별점만 바꿉니다"))
+
+        assertThat(review.imageUrl).isEqualTo(IMAGE_URL)
+        assertThat(result.imageUrl).isEqualTo(IMAGE_URL)
+        assertThat(result.rating).isEqualTo(4)
+        verifyNoInteractions(uploadedImageLinker)
+    }
+
+    @Test
+    fun 수정에서_image_url을_빈_문자열로_보내면_이미지를_지운다() {
+        val review = Review.create(
+            buyerId = 1L, orderItemId = 100L, productId = 1L,
+            rating = 5, content = "좋아요", imageUrl = IMAGE_URL
+        ).withId(1L)
+        whenever(reviewRepository.findNullableById(1L)).thenReturn(review)
+
+        val result = service.updateReview(1L, 1L, ReviewUpdateRequest(rating = 4, content = "사진을 내립니다", imageUrl = ""))
+
+        assertThat(review.imageUrl).isNull()
+        assertThat(result.imageUrl).isNull()
+        verifyNoInteractions(uploadedImageLinker)
+    }
+
+    @Test
     fun 남의_리뷰는_이미지를_확인하기_전에_막는다() {
         val review = Review.create(
             buyerId = 1L, orderItemId = 100L, productId = 1L,
