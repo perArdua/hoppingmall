@@ -24,4 +24,5 @@ enum class RefundErrorCode(
     REFUND_NOT_COMPLETED("RFD014", "완료된 전체 환불이 없는 주문은 환불 완료로 바꿀 수 없습니다.", HttpStatus.CONFLICT),
     REFUND_RETURN_SHIPPING_FEE_EXCEEDED("RFD015", "반품 배송비가 환불할 상품 금액보다 큽니다.", HttpStatus.BAD_REQUEST),
     REFUND_WITHDRAWAL_RESTRICTED("RFD016", "청약철회가 제한된 상품은 단순 변심으로 환불할 수 없습니다.", HttpStatus.BAD_REQUEST),
+    REFUND_MULTIPLE_SELLERS("RFD018", "판매자가 다른 상품은 판매자마다 따로 환불을 요청해 주세요.", HttpStatus.BAD_REQUEST),
 }
