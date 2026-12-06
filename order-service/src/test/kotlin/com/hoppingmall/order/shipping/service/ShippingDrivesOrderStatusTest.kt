@@ -52,7 +52,7 @@ class ShippingDrivesOrderStatusTest {
     private val shippingService = ShippingCommandServiceImpl(
         shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
     )
-    private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository))
+    private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)
 
     private lateinit var order: Order
