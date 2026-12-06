@@ -6,6 +6,7 @@ import org.apache.commons.csv.CSVFormat
 import org.apache.commons.csv.CSVParser
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
+import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.math.BigDecimal
 
@@ -24,10 +25,11 @@ class CsvParsingService {
         val rows = mutableListOf<BulkProductRow>()
         val errors = mutableListOf<BulkRowError>()
 
-        val reader = InputStreamReader(file.inputStream, Charsets.UTF_8)
+        val reader = skipByteOrderMark(BufferedReader(InputStreamReader(file.inputStream, Charsets.UTF_8)))
         val csvFormat = CSVFormat.DEFAULT.builder()
             .setHeader()
             .setSkipHeaderRecord(true)
+            .setIgnoreHeaderCase(true)
             .setTrim(true)
             .setIgnoreEmptyLines(true)
             .build()
@@ -108,5 +110,17 @@ class CsvParsingService {
 
         parser.close()
         return ParseResult(rows, errors)
+    }
+
+    private fun skipByteOrderMark(reader: BufferedReader): BufferedReader {
+        reader.mark(1)
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset()
+        }
+        return reader
+    }
+
+    companion object {
+        private const val BYTE_ORDER_MARK = 0xFEFF
     }
 }
