@@ -15,8 +15,10 @@ import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.io.DefaultResourceLoader
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
+import java.sql.Date
 import java.sql.Timestamp
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -114,6 +116,25 @@ class ServiceTimeZoneJdbcMySqlTest {
 
         assertThat(Duration.between(LocalDateTime.parse(dbNow.replace(' ', 'T')), LocalDateTime.now()).abs())
             .isLessThan(Duration.ofMinutes(5))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 시간대를_맞추기_전_UTC_JVM이_쓴_날짜는_맞춘_뒤에도_같은_날짜로_읽힌다(profile: String) {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        val jdbc = profileJdbc(profile)
+        jdbc.execute("DROP TABLE IF EXISTS service_time_zone_date_probe")
+        jdbc.execute("CREATE TABLE service_time_zone_date_probe (id BIGINT PRIMARY KEY, period_start DATE NOT NULL)")
+        profileJdbc(profile).update("INSERT INTO service_time_zone_date_probe (id, period_start) VALUES (1, ?)") { ps ->
+            ps.setDate(1, Date.valueOf(LocalDate.of(2026, 12, 6)))
+        }
+
+        ServiceTimeZone.apply()
+
+        val read = profileJdbc(profile).queryForObject("SELECT period_start FROM service_time_zone_date_probe WHERE id = 1") { rs, _ ->
+            rs.getDate(1).toLocalDate()
+        }
+        assertThat(read).isEqualTo(LocalDate.of(2026, 12, 6))
     }
 
     companion object {
