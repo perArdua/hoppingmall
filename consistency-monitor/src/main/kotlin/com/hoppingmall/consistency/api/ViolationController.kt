@@ -29,9 +29,13 @@ class ViolationController(private val violationRepository: ViolationRepository) 
         @PathVariable id: Long,
         @RequestAttribute(AdminTokenFilter.ADMIN_ID_ATTRIBUTE) adminId: String,
         @Valid @RequestBody request: ResolveViolationRequest
-    ): ResponseEntity<Violation> {
-        val violation = violationRepository.findById(id) ?: return ResponseEntity.notFound().build()
-        if (violation.resolvedAt != null) return ResponseEntity.status(HttpStatus.CONFLICT).body(violation)
+    ): ResponseEntity<Any> {
+        val violation = violationRepository.findById(id)
+            ?: return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(ApiError.VIOLATION_NOT_FOUND))
+        if (violation.resolvedAt != null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(ApiError.VIOLATION_ALREADY_RESOLVED, data = violation))
+        }
         violationRepository.resolve(id, violationRepository.now(), adminId, request.resolutionNote)
         return ResponseEntity.ok(violationRepository.findById(id))
     }

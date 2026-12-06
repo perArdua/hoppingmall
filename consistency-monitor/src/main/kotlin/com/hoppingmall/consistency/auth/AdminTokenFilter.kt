@@ -1,5 +1,6 @@
 package com.hoppingmall.consistency.auth
 
+import com.hoppingmall.consistency.api.ApiError
 import io.jsonwebtoken.Claims
 import io.jsonwebtoken.JwtException
 import io.jsonwebtoken.Jwts
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.UrlPathHelper
@@ -38,14 +40,21 @@ class AdminTokenFilter(
         val token = resolveToken(request)
         val claims = token?.let(::parseAccessToken)
         when {
-            token == null || claims == null || claims.subject.isNullOrBlank() -> response.status = HttpStatus.UNAUTHORIZED.value()
-            isLoggedOut(token) -> response.status = HttpStatus.UNAUTHORIZED.value()
-            claims[ROLE_CLAIM] != ADMIN_ROLE -> response.status = HttpStatus.FORBIDDEN.value()
+            token == null || claims == null || claims.subject.isNullOrBlank() -> reject(response, HttpStatus.UNAUTHORIZED, ApiError.UNAUTHORIZED)
+            isLoggedOut(token) -> reject(response, HttpStatus.UNAUTHORIZED, ApiError.UNAUTHORIZED)
+            claims[ROLE_CLAIM] != ADMIN_ROLE -> reject(response, HttpStatus.FORBIDDEN, ApiError.FORBIDDEN)
             else -> {
                 request.setAttribute(ADMIN_ID_ATTRIBUTE, claims.subject)
                 chain.doFilter(request, response)
             }
         }
+    }
+
+    private fun reject(response: HttpServletResponse, status: HttpStatus, error: ApiError) {
+        response.status = status.value()
+        response.contentType = MediaType.APPLICATION_JSON_VALUE
+        response.characterEncoding = Charsets.UTF_8.name()
+        response.writer.write(error.json)
     }
 
     private fun isLoggedOut(token: String): Boolean {
