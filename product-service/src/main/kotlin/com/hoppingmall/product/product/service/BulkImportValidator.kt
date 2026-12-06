@@ -30,7 +30,6 @@ class BulkImportValidator(
 
         val errorRowNumbers = errors.filter { it.rowNumber > 0 }.map { it.rowNumber }.toSet()
         val validRowNumbers = validRows.map { it.rowNumber }.toSet() - errorRowNumbers
-        val parseErrorRowNumbers = parseResult.errors.filter { it.rowNumber > 0 }.map { it.rowNumber }.toSet()
 
         val preview = validRows.filter { it.rowNumber in validRowNumbers }.map { row ->
             BulkProductPreview(
@@ -42,13 +41,10 @@ class BulkImportValidator(
             )
         }
 
-        val totalRows = validRows.size + parseErrorRowNumbers.size
-        val invalidRowCount = errorRowNumbers.size + parseErrorRowNumbers.size
-
         return BulkValidationResponse(
-            totalRows = totalRows,
+            totalRows = preview.size + errorRowNumbers.size,
             validRows = preview.size,
-            invalidRows = invalidRowCount,
+            invalidRows = errorRowNumbers.size,
             errors = errors,
             preview = preview
         )
