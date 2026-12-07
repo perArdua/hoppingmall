@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.SliceImpl
+import org.springframework.data.domain.Sort
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -97,26 +98,26 @@ class RefundControllerTest {
 
     @Test
     fun 내_환불_목록을_조회한다() {
-        val pageable = PageRequest.of(0, 10)
+        val pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "id"))
         val refunds = listOf(createRefundResponse())
         val slice = SliceImpl(refunds, pageable, false)
 
         whenever(refundQueryService.getMyRefunds(1L, pageable)).thenReturn(slice)
 
-        val result = controller.getMyRefunds(buyerPrincipal, 0, 10)
+        val result = controller.getMyRefunds(buyerPrincipal, 0, 10, Sort.unsorted())
 
         assertThat(result.data!!.content).hasSize(1)
     }
 
     @Test
     fun 판매자_환불_목록을_조회한다() {
-        val pageable = PageRequest.of(0, 10)
+        val pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "id"))
         val refunds = listOf(createRefundResponse())
         val slice = SliceImpl(refunds, pageable, false)
 
         whenever(refundQueryService.getSellerRefunds(5L, pageable)).thenReturn(slice)
 
-        val result = controller.getSellerRefunds(sellerPrincipal, 0, 10)
+        val result = controller.getSellerRefunds(sellerPrincipal, 0, 10, Sort.unsorted())
 
         assertThat(result.data!!.content).hasSize(1)
     }

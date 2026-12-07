@@ -2,6 +2,7 @@ package com.hoppingmall.order.refund.controller
 
 import com.hoppingmall.common.ApiResponse
 import com.hoppingmall.common.UserPrincipal
+import com.hoppingmall.common.page.CreationOrderSort
 import com.hoppingmall.common.page.PageRequestLimits
 import com.hoppingmall.idempotency.Idempotent
 import com.hoppingmall.order.refund.dto.request.RefundApprovalRequest
@@ -11,8 +12,8 @@ import com.hoppingmall.order.refund.dto.response.RefundResponse
 import com.hoppingmall.order.refund.service.RefundCommandService
 import com.hoppingmall.order.refund.service.RefundQueryService
 import jakarta.validation.Valid
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Slice
+import org.springframework.data.domain.Sort
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -49,11 +50,12 @@ class RefundController(
     fun getMyRefunds(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "10") size: Int
+        @RequestParam(defaultValue = "10") size: Int,
+        sort: Sort
     ): ApiResponse<Slice<RefundResponse>> {
         val buyerId = principal.getUserId()
         PageRequestLimits.requireValid(page, size)
-        val pageable = PageRequest.of(page, size)
+        val pageable = CreationOrderSort.pageRequest(page, size, sort)
         return ApiResponse.success(refundQueryService.getMyRefunds(buyerId, pageable))
     }
 
@@ -69,11 +71,12 @@ class RefundController(
     fun getSellerRefunds(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "10") size: Int
+        @RequestParam(defaultValue = "10") size: Int,
+        sort: Sort
     ): ApiResponse<Slice<RefundResponse>> {
         val sellerId = principal.getUserId()
         PageRequestLimits.requireValid(page, size)
-        val pageable = PageRequest.of(page, size)
+        val pageable = CreationOrderSort.pageRequest(page, size, sort)
         return ApiResponse.success(refundQueryService.getSellerRefunds(sellerId, pageable))
     }
 
