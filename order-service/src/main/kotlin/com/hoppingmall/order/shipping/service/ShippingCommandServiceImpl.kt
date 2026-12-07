@@ -67,7 +67,7 @@ class ShippingCommandServiceImpl(
                 throw ShippingAlreadyExistsException()
             }
             existing.restart(request.carrierName, request.trackingNumber, recipient.name, recipient.phone, recipient.address)
-            return ShippingResponse.from(existing)
+            return responseFor(existing, order, isAdmin)
         }
 
         val shipping = Shipping.create(
@@ -85,7 +85,7 @@ class ShippingCommandServiceImpl(
         } catch (e: DataIntegrityViolationException) {
             throw ShippingAlreadyExistsException()
         }
-        return ShippingResponse.from(savedShipping)
+        return responseFor(savedShipping, order, isAdmin)
     }
 
     override fun updateShippingStatus(
@@ -111,7 +111,7 @@ class ShippingCommandServiceImpl(
 
         moveShipping(shipping, order, request.status)
 
-        return ShippingResponse.from(shipping)
+        return responseFor(shipping, order, isAdmin)
     }
 
     override fun updateStatusByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean): OrderResponse {
@@ -145,6 +145,9 @@ class ShippingCommandServiceImpl(
 
         return order
     }
+
+    private fun responseFor(shipping: Shipping, order: Order, isAdmin: Boolean): ShippingResponse =
+        if (isAdmin) ShippingResponse.from(shipping) else ShippingResponse.forSeller(shipping, order.status)
 
     private fun moveShipping(shipping: Shipping, order: Order, status: ShippingStatus) {
         shipping.updateStatus(status)
