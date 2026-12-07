@@ -1,6 +1,7 @@
 package com.hoppingmall.payment.payment.controller
 
 import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.common.page.CreationOrderSort
 import com.hoppingmall.idempotency.Idempotent
 import com.hoppingmall.payment.payment.dto.request.PaymentRequest
 import com.hoppingmall.payment.payment.dto.response.PaymentResponse
@@ -9,7 +10,7 @@ import com.hoppingmall.payment.payment.service.PaymentQueryService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
-import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.data.domain.Slice
 import com.hoppingmall.common.UserPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -50,10 +51,11 @@ class PaymentController(
     fun getMyPayments(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestParam(defaultValue = "0") @Min(0) page: Int,
-        @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) size: Int
+        @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) size: Int,
+        sort: Sort
     ): ApiResponse<Slice<PaymentResponse>> {
         val userId = principal.getUserId()
-        val pageable = PageRequest.of(page, size)
+        val pageable = CreationOrderSort.pageRequest(page, size, sort)
         val payments = paymentQueryService.getPaymentsByUserId(userId, pageable)
         return ApiResponse.success(payments)
     }

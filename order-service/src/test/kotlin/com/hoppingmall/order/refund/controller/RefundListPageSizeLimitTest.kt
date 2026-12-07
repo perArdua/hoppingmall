@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
+import org.springframework.data.web.SortHandlerMethodArgumentResolver
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver
@@ -27,7 +28,7 @@ class RefundListPageSizeLimitTest {
     private val refundCommandService: RefundCommandService = mock()
     private val refundQueryService: RefundQueryService = mock()
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(RefundController(refundCommandService, refundQueryService))
-        .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver())
+        .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver(), SortHandlerMethodArgumentResolver())
         .setControllerAdvice(GlobalExceptionHandler())
         .build()
 
