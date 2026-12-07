@@ -125,7 +125,7 @@ class OrderSagaConsumerCancelRequestedTest {
     }
 
     @Test
-    fun 결제_취소_보상_이벤트가_결과_이벤트보다_먼저_와도_결과_컨슈머가_취소를_마무리하고_알림과_확정_재고_복원을_한다() {
+    fun 결제_취소_보상_이벤트가_결과_이벤트보다_먼저_와도_결과_컨슈머가_취소를_마무리하고_확정_재고를_복원한다() {
         val order = cancelRequestedOrder()
 
         sagaConsumer.handlePaymentCompensation(PAYMENT_CANCELLED_MESSAGE)
@@ -134,13 +134,8 @@ class OrderSagaConsumerCancelRequestedTest {
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
         verify(inventoryCommandPort, never()).cancelReservation(any())
-        verify(transactionalEventPublisher).publishEvent(
-            eq("Order"),
-            eq(ORDER_ID.toString()),
-            eq("OrderCancellationNotificationRequested"),
-            any(),
-            eq(KafkaTopics.NOTIFICATION),
-            anyOrNull()
+        verify(transactionalEventPublisher, never()).publishEvent(
+            any(), any(), any(), any(), eq(KafkaTopics.NOTIFICATION), anyOrNull()
         )
     }
 
