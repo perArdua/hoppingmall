@@ -3,6 +3,9 @@ package com.hoppingmall.order.refund.controller
 import com.hoppingmall.common.GlobalExceptionHandler
 import com.hoppingmall.common.UserPrincipal
 import com.hoppingmall.order.refund.domain.Refund
+import com.hoppingmall.order.order.domain.repository.OrderItemRepository
+import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.refund.service.RefundCommandService
@@ -18,13 +21,12 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.mock
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.context.annotation.Import
 import org.springframework.data.web.SortHandlerMethodArgumentResolver
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver
-import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -32,17 +34,19 @@ import java.math.BigDecimal
 
 @DisplayName("환불 목록 정렬 MySQL 통합 테스트")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@Import(RefundController::class, RefundQueryServiceImpl::class)
 class RefundListSortMySqlIntegrationTest : MySqlJpaTestSupport() {
-
-    @MockitoBean
-    private lateinit var refundCommandService: RefundCommandService
-
-    @Autowired
-    private lateinit var refundController: RefundController
 
     @Autowired
     private lateinit var refundRepository: RefundRepository
+
+    @Autowired
+    private lateinit var refundItemRepository: RefundItemRepository
+
+    @Autowired
+    private lateinit var orderRepository: OrderRepository
+
+    @Autowired
+    private lateinit var orderItemRepository: OrderItemRepository
 
     private lateinit var mockMvc: MockMvc
 
@@ -51,6 +55,10 @@ class RefundListSortMySqlIntegrationTest : MySqlJpaTestSupport() {
     @BeforeEach
     fun setUp() {
         jdbcTemplate.update("DELETE FROM refunds")
+        val refundController = RefundController(
+            mock<RefundCommandService>(),
+            RefundQueryServiceImpl(refundRepository, refundItemRepository, orderRepository, orderItemRepository)
+        )
         mockMvc = MockMvcBuilders.standaloneSetup(refundController)
             .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver(), SortHandlerMethodArgumentResolver())
             .setControllerAdvice(GlobalExceptionHandler())
