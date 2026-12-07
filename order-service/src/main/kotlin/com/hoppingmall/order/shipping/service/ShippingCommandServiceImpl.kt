@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.dto.response.OrderResponse
+import com.hoppingmall.order.order.dto.response.SellerOrderResponse
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
@@ -114,6 +115,16 @@ class ShippingCommandServiceImpl(
     }
 
     override fun updateStatusByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean): OrderResponse {
+        val order = moveByOrder(userId, orderId, status, isAdmin)
+        return OrderResponse.from(order, orderItemRepository.findByOrderId(orderId))
+    }
+
+    override fun updateStatusByOrderAsSeller(sellerId: Long, orderId: Long, status: OrderStatus): SellerOrderResponse {
+        val order = moveByOrder(sellerId, orderId, status, false)
+        return SellerOrderResponse.detail(order, orderItemRepository.findByOrderIdInAndSellerId(listOf(orderId), sellerId))
+    }
+
+    private fun moveByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean): Order {
         orderRepository.lockById(orderId)
         val order = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
         if (!isAdmin && !orderItemRepository.existsByOrderIdAndSellerId(orderId, userId)) {
@@ -132,7 +143,7 @@ class ShippingCommandServiceImpl(
 
         moveShipping(shipping, order, target)
 
-        return OrderResponse.from(order, orderItemRepository.findByOrderId(orderId))
+        return order
     }
 
     private fun responseFor(shipping: Shipping, order: Order, isAdmin: Boolean): ShippingResponse =
