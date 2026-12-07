@@ -171,7 +171,7 @@ class SettlementSellerUserIdTest {
     @Test
     fun 관리자_정산_생성의_sellerId가_승인된_판매자의_사용자_id면_그_값을_판매자로_정산을_만든다() {
         createAsAdmin(SELLER_A_USER_ID).andExpect {
-            status { isOk() }
+            status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A_USER_ID.toInt()) }
         }
 

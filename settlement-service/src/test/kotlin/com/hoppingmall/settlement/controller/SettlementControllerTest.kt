@@ -81,7 +81,7 @@ class SettlementControllerTest {
 
         val result = controller.createSettlement(request)
 
-        assertThat(result.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(result.statusCode).isEqualTo(HttpStatus.CREATED)
         assertThat(result.body!!.data!!.id).isEqualTo(1L)
     }
 
