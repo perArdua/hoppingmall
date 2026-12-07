@@ -34,6 +34,7 @@ class SecurityConfig(
             .requestMatchers(HttpMethod.POST, "/api/v1/products/bulk/validate").hasAnyRole("SELLER", "ADMIN")
             .requestMatchers(HttpMethod.POST, "/api/v1/products/bulk/import").hasAnyRole("SELLER", "ADMIN")
             .requestMatchers(HttpMethod.POST, "/api/v1/inventories").hasAnyRole("SELLER", "ADMIN")
+            .requestMatchers(HttpMethod.GET, "/api/v1/inventories/{productId}").hasAnyRole("SELLER", "ADMIN")
             .requestMatchers(HttpMethod.PATCH, "/api/v1/inventories/{productId}").hasAnyRole("SELLER", "ADMIN")
             .requestMatchers(HttpMethod.POST, "/api/v1/inventories/{productId}/adjustments").hasAnyRole("SELLER", "ADMIN")
             .requestMatchers(HttpMethod.POST, "/api/v1/categories").hasRole("ADMIN")

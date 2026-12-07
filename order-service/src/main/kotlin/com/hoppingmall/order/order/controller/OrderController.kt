@@ -20,6 +20,7 @@ import org.springframework.data.web.PageableDefault
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.*
 
@@ -90,16 +91,21 @@ class OrderController(
 
     @Idempotent(ttlHours = 24)
     @PatchMapping("/{orderId}/status")
+    @Operation(description = "주문을 발송(SHIPPED)·배송 완료(DELIVERED)로 바꾼다. 관리자에게는 주문 전체(OrderResponse)를, 판매자에게는 판매자 주문 상세와 같은 SellerOrderResponse(자기 항목·자기 합계, 구매자 id 없음, 배송지는 PAID·SHIPPED일 때만)를 준다.")
     fun updateOrderStatus(
         @AuthenticationPrincipal userPrincipal: UserPrincipal,
         @PathVariable orderId: Long,
         @Valid @RequestBody request: OrderStatusUpdateRequest
-    ): ResponseEntity<ApiResponse<OrderResponse>> {
+    ): ResponseEntity<ApiResponse<Any>> {
         if (request.status !in SHIPPING_STATUSES) {
             throw OrderInvalidStatusException()
         }
-        val isAdmin = userPrincipal.getRole() == ADMIN_ROLE
-        val order = shippingCommandService.updateStatusByOrder(userPrincipal.getUserId(), orderId, request.status, isAdmin)
+        val userId = userPrincipal.getUserId()
+        val order: Any = if (userPrincipal.getRole() == ADMIN_ROLE) {
+            shippingCommandService.updateStatusByOrder(userId, orderId, request.status, true)
+        } else {
+            shippingCommandService.updateStatusByOrderAsSeller(userId, orderId, request.status)
+        }
         return ResponseEntity.ok(ApiResponse.success(order))
     }
 
