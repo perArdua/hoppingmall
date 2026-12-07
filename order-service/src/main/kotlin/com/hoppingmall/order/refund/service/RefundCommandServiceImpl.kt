@@ -133,6 +133,10 @@ class RefundCommandServiceImpl(
                 }
             }
 
+            if (request.items.map { orderItemMap.getValue(it.orderItemId).sellerId }.distinct().size > 1) {
+                throw RefundException(RefundErrorCode.REFUND_MULTIPLE_SELLERS)
+            }
+
             val refundAmountCalculator = RefundAmountCalculator(orderItems, order.totalAmount.subtract(payment.amount))
             val refundPrices = request.items.map { item ->
                 refundAmountCalculator.refundPrice(
