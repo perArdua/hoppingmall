@@ -46,7 +46,7 @@ class ShippingSelfOrderAccessTest {
         ShippingCommandServiceImpl(
             shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
         ),
-        ShippingQueryServiceImpl(shippingRepository, orderItemRepository)
+        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )
 
     private lateinit var order: Order
