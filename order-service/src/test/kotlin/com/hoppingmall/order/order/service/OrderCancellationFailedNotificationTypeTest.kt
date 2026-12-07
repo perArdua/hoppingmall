@@ -30,6 +30,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.test.util.ReflectionTestUtils
@@ -129,7 +130,7 @@ class OrderCancellationFailedNotificationTypeTest {
     }
 
     @Test
-    fun 결제_취소_완료_알림은_그대로_PAYMENT_CANCELLED_종류다() {
+    fun 결제_취소_완료_때는_order가_취소_알림을_따로_내지_않는다() {
         whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(emptyList())
 
         consumer().handleCancellationResult(
@@ -143,15 +144,13 @@ class OrderCancellationFailedNotificationTypeTest {
             )
         )
 
-        val notification = publishedNotification(COMPLETED_NOTIFICATION)
-        assertThat(notification["type"]).isEqualTo("PAYMENT_CANCELLED")
-        assertThat(avroRoundTripType(COMPLETED_NOTIFICATION, notification)).isEqualTo("PAYMENT_CANCELLED")
+        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), eq(KafkaTopics.NOTIFICATION), any())
     }
 
     companion object {
         private const val ORDER_ID = 100L
         private const val BUYER_ID = 10L
         private const val FAILED_NOTIFICATION = "OrderCancellationFailedNotificationRequested"
-        private const val COMPLETED_NOTIFICATION = "OrderCancellationNotificationRequested"
     }
 }
