@@ -34,7 +34,8 @@ class ReviewCommandServiceImpl(
         val orderItemInfo = orderQueryPort.findOrderItemById(request.orderItemId)
             ?: throw ReviewException(ReviewErrorCode.REVIEW_INVALID_ORDER_ITEM)
 
-        if (orderItemInfo.buyerId != null && orderItemInfo.buyerId != buyerId) {
+        val ownerId = orderItemInfo.buyerId
+        if (ownerId != null && ownerId != buyerId) {
             throw ReviewAccessDeniedException()
         }
 
