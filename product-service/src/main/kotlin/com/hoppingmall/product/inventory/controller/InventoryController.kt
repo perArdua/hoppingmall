@@ -41,8 +41,10 @@ class InventoryController(
 
     @GetMapping("/{productId}")
     fun getStock(
-        @PathVariable productId: Long
+        @PathVariable productId: Long,
+        @AuthenticationPrincipal userPrincipal: UserPrincipal
     ): ResponseEntity<ApiResponse<InventoryResponse>> {
+        productOwnershipPolicy.checkOwner(productId, userPrincipal)
         val response = inventoryQueryService.getStock(productId)
         return ResponseEntity.ok(ApiResponse.success(response))
     }
