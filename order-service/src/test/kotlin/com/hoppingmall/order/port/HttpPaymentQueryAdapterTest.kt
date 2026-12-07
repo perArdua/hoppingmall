@@ -1,6 +1,7 @@
 package com.hoppingmall.order.port
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -94,26 +95,24 @@ class HttpPaymentQueryAdapterTest {
     }
 
     @Test
-    fun 주문별조회_CB_폴백_시_null을_반환한다() {
+    fun 주문별조회_CB_폴백_시_조회_불가_예외를_던진다() {
         val method = HttpPaymentQueryAdapter::class.java.getDeclaredMethod(
             "findByOrderIdFallback", Long::class.java, Exception::class.java
         )
         method.isAccessible = true
 
-        val result = method.invoke(adapter, 1L, RuntimeException("fail"))
-
-        assertThat(result).isNull()
+        assertThatThrownBy { method.invoke(adapter, 1L, RuntimeException("fail")) }
+            .hasCauseInstanceOf(PaymentQueryUnavailableException::class.java)
     }
 
     @Test
-    fun 결제조회_CB_폴백_시_null을_반환한다() {
+    fun 결제조회_CB_폴백_시_조회_불가_예외를_던진다() {
         val method = HttpPaymentQueryAdapter::class.java.getDeclaredMethod(
             "findByIdFallback", Long::class.java, Exception::class.java
         )
         method.isAccessible = true
 
-        val result = method.invoke(adapter, 1L, RuntimeException("fail"))
-
-        assertThat(result).isNull()
+        assertThatThrownBy { method.invoke(adapter, 1L, RuntimeException("fail")) }
+            .hasCauseInstanceOf(PaymentQueryUnavailableException::class.java)
     }
 }
