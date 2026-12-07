@@ -77,12 +77,17 @@ class ReviewCommandServiceImpl(
             throw ReviewAccessDeniedException()
         }
 
-        linkImage(buyerId, request.imageUrl, review.imageUrl)
+        val imageUrl = when {
+            request.imageUrl == null -> review.imageUrl
+            request.imageUrl.isBlank() -> null
+            else -> request.imageUrl
+        }
+        linkImage(buyerId, imageUrl, review.imageUrl)
 
         review.update(
             rating = request.rating,
             content = request.content,
-            imageUrl = request.imageUrl
+            imageUrl = imageUrl
         )
 
         updateProductReviewStats(review.productId)
