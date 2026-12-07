@@ -9,5 +9,7 @@ enum class OrderStatus {
     CANCELLED,
     CANCEL_REQUESTED,
     CANCEL_FAILED,
-    REFUNDED
+    REFUNDED;
+
+    fun isRecipientVisibleToSeller(): Boolean = this == PAID || this == SHIPPED
 }

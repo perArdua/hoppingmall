@@ -67,7 +67,7 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
     @Query(
         value = """
             SELECT r.id AS refundId,
-                   SUM(ri.product_price * ri.quantity) AS saleAmount
+                   SUM(ri.product_price * ri.quantity) - r.return_shipping_fee AS saleAmount
             FROM refunds r
             JOIN refund_items ri ON ri.refund_id = r.id AND ri.deleted_at IS NULL
             JOIN orders o ON o.id = r.order_id AND o.deleted_at IS NULL
@@ -84,7 +84,7 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
                     r.completed_at,
                     CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END
                   ) < :endDate
-            GROUP BY r.id
+            GROUP BY r.id, r.return_shipping_fee
             ORDER BY r.id
         """,
         nativeQuery = true
