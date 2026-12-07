@@ -149,13 +149,12 @@ class QueryTransientFailureRetryTest {
     }
 
     @Test
-    fun HTTP_주문별_결제_조회가_재시도를_다_써도_실패하면_세_번_부른_뒤_없음으로_돌려준다() {
+    fun HTTP_주문별_결제_조회가_재시도를_다_써도_실패하면_세_번_부른_뒤_조회_불가_예외를_던진다() {
         paymentServer.server.expect(ExpectedCount.times(3), requestTo("$PAYMENT_URL/internal/api/v1/payments/by-order/$ORDER_ID"))
             .andRespond(withException(IOException("connection reset")))
 
-        val payment = paymentQueryAdapter.findByOrderId(ORDER_ID)
-
-        assertThat(payment).isNull()
+        assertThatThrownBy { paymentQueryAdapter.findByOrderId(ORDER_ID) }
+            .isInstanceOf(PaymentQueryUnavailableException::class.java)
         paymentServer.server.verify()
     }
 

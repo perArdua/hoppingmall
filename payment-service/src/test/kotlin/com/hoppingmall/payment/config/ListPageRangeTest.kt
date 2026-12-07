@@ -22,6 +22,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.SliceImpl
+import org.springframework.data.domain.Sort
+import org.springframework.data.web.SortHandlerMethodArgumentResolver
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver
@@ -42,7 +44,7 @@ class ListPageRangeTest {
             PointController(pointQueryService)
         )
         .setControllerAdvice(GlobalExceptionHandler())
-        .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver())
+        .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver(), SortHandlerMethodArgumentResolver())
         .build()
 
     @BeforeEach
@@ -87,7 +89,7 @@ class ListPageRangeTest {
         "/api/v1/points/my-history, 3, 100"
     )
     fun 범위_안의_page와_size는_그대로_조회한다(path: String, page: Int, size: Int) {
-        val pageable = PageRequest.of(page, size)
+        val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"))
         whenever(paymentQueryService.getPaymentsByUserId(eq(USER_ID), eq(pageable))).thenReturn(SliceImpl(emptyList(), pageable, false))
         whenever(pointQueryService.getPointHistory(eq(USER_ID), eq(pageable))).thenReturn(SliceImpl(emptyList(), pageable, false))
 

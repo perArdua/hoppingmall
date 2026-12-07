@@ -54,6 +54,10 @@ spring:
               - Content-Type
               - Idempotency-Key
               - X-Token-Transport
+            exposedHeaders:
+              - Retry-After
+              - X-RateLimit-Limit
+              - X-RateLimit-Remaining
             allowCredentials: true
             maxAge: 3600
       routes:
