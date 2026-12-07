@@ -173,6 +173,46 @@ class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         assertThat(storedRefundAmount(refundId)).isEqualByComparingTo("13000")
     }
 
+    @Test
+    fun 단순_변심_반품의_차감액은_정가에서_구매자가_낸_반품_배송비를_뺀_금액이다() {
+        val orderId = order("REFUNDED", updatedAt = JAN_10)
+        shipping(orderId, "DELIVERED", updatedAt = JAN_5)
+        val itemId = item(orderId, BigDecimal("53000"), 1)
+        val refundId = refund(
+            orderId, status = "COMPLETED", completedAt = JAN_10, refundAmount = BigDecimal("50000"),
+            itemId to 1, returnShippingFee = BigDecimal("3000")
+        )
+
+        assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("50000.00"))
+    }
+
+    @Test
+    fun 쿠폰을_쓴_주문의_단순_변심_반품은_정가에서_반품_배송비만_빼고_차감한다() {
+        val orderId = order("DELIVERED", updatedAt = JAN_5)
+        shipping(orderId, "DELIVERED", updatedAt = JAN_5)
+        val itemId = item(orderId, BigDecimal("10000"), 3)
+        val refundId = refund(
+            orderId, status = "COMPLETED", completedAt = JAN_10, refundAmount = BigDecimal("10000"),
+            itemId to 2, returnShippingFee = BigDecimal("3000")
+        )
+
+        assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("17000.00"))
+    }
+
+    @Test
+    fun 여러_항목을_한_번에_반품해도_반품_배송비는_환불마다_한_번만_뺀다() {
+        val orderId = order("DELIVERED", updatedAt = JAN_5)
+        shipping(orderId, "DELIVERED", updatedAt = JAN_5)
+        val firstItemId = item(orderId, BigDecimal("10000"), 2)
+        val secondItemId = item(orderId, BigDecimal("5000"), 2)
+        val refundId = refund(
+            orderId, status = "COMPLETED", completedAt = JAN_10, refundAmount = BigDecimal("12000"),
+            firstItemId to 1, secondItemId to 1, returnShippingFee = BigDecimal("3000")
+        )
+
+        assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("12000.00"))
+    }
+
     private fun deductions(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> =
         internalOrderController.getCompletedRefunds(SELLER_ID, from, to).body!!
             .map { it.id to it.refundAmount.setScale(2) }
@@ -214,13 +254,14 @@ class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         status: String,
         completedAt: LocalDateTime?,
         refundAmount: BigDecimal,
-        vararg items: Pair<Long, Int>
+        vararg items: Pair<Long, Int>,
+        returnShippingFee: BigDecimal = BigDecimal.ZERO
     ): Long {
         val refundId = refundRepository.saveAndFlush(
             Refund.create(
                 orderId = orderId, paymentId = 900L, buyerId = BUYER_ID, sellerId = SELLER_ID,
                 reason = RefundReason.CHANGE_OF_MIND, reasonDetail = null,
-                refundAmount = refundAmount, isFullRefund = false
+                refundAmount = refundAmount, isFullRefund = false, returnShippingFee = returnShippingFee
             )
         ).id!!
         items.forEach { (orderItemId, quantity) ->
