@@ -127,7 +127,8 @@ class OpenApiDocsTest {
         val docs = apiDocs()
         listOf(
             "/api/v1/admin/coupons" to "post",
-            "/api/v1/coupons/{couponId}/issue" to "post"
+            "/api/v1/coupons/{couponId}/issue" to "post",
+            "/api/v1/point-policies" to "post"
         ).forEach { (path, method) ->
             val responses = docs.path("paths").path(path).path(method).path("responses")
             assertThat(responses.has("201")).describedAs("%s %s 201", method, path).isTrue()
