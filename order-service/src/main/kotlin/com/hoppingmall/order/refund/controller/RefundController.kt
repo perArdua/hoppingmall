@@ -94,7 +94,7 @@ class RefundController(
     @PatchMapping("/{refundId}/reject")
     fun rejectRefund(
         @PathVariable refundId: Long,
-        @RequestBody request: RefundApprovalRequest,
+        @Valid @RequestBody request: RefundApprovalRequest,
         @AuthenticationPrincipal principal: UserPrincipal
     ): ResponseEntity<ApiResponse<RefundResponse>> {
         val approverId = principal.getUserId()

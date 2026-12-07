@@ -1,5 +1,8 @@
 package com.hoppingmall.user.config.ratelimit
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.common.CommonErrorCode
 import com.hoppingmall.common.UserPrincipal
 import io.github.bucket4j.Bandwidth
 import io.github.bucket4j.BucketConfiguration
@@ -21,6 +24,8 @@ class RateLimitInterceptor(
 
     private val pathMatcher = AntPathMatcher()
 
+    private val objectMapper = ObjectMapper()
+
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {
         val policy = findMatchingPolicy(request) ?: return true
 
@@ -37,7 +42,7 @@ class RateLimitInterceptor(
             response.characterEncoding = "UTF-8"
             val retryAfterSeconds = probe.nanosToWaitForRefill / 1_000_000_000 + 1
             response.setHeader("Retry-After", retryAfterSeconds.toString())
-            response.writer.write("""{"code":"FAILURE","message":"요청이 너무 많습니다. ${retryAfterSeconds}초 후 다시 시도해주세요.","data":null}""")
+            response.writer.write(objectMapper.writeValueAsString(ApiResponse.failure<Unit>(CommonErrorCode.TOO_MANY_REQUESTS)))
             return false
         }
 

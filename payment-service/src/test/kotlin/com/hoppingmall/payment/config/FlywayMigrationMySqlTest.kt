@@ -42,7 +42,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
     }
 
     @Test
@@ -69,7 +69,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT status FROM dlq_messages", String::class.java)).containsExactly("PENDING")
     }
 
@@ -84,7 +84,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach {
             assertThat(columnType(database, it.table, it.column)).isEqualTo("varchar(32)")
             assertThat(columnNullable(database, it.table, it.column)).isEqualTo(if (it.nullable) "YES" else "NO")
@@ -104,11 +104,36 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT policy_name FROM point_policies WHERE is_active = 1", String::class.java))
             .containsExactly("new")
         assertThat(columnType(database, "point_policies", "active_key")).isEqualTo("tinyint")
         assertThat(indexes(database)).contains("point_policies|uk_point_policies_active_key|0|active_key")
+    }
+
+    @Test
+    fun UTC_JVM이_9시간_늦게_저장한_쿠폰_기간을_관리자가_넣은_한국_시각으로_되돌린다() {
+        val database = freshDatabase("coupon_validity")
+        runner(database, "docker").withPropertyValues("spring.flyway.target=3").run { context ->
+            assertThat(context).hasNotFailed()
+        }
+        jdbc(database).update(
+            "INSERT INTO coupons (name, code, discount_type, discount_value, min_order_amount, total_quantity, issued_quantity, " +
+                "valid_from, valid_to, status, version, created_at) " +
+                "VALUES ('오늘 0시 시작', 'KST-TODAY', 'FIXED_AMOUNT', 1000, 0, 10, 0, '2026-12-06 09:00:00', '2026-12-07 14:10:10', 'ACTIVE', 3, NOW(6))"
+        )
+
+        runner(database, "docker").run { context ->
+            assertThat(context).hasNotFailed()
+        }
+
+        assertThat(
+            jdbc(database).queryForMap(
+                "SELECT CAST(valid_from AS CHAR) AS valid_from, CAST(valid_to AS CHAR) AS valid_to, version FROM coupons WHERE code = 'KST-TODAY'"
+            )
+        ).containsEntry("valid_from", "2026-12-06 00:00:00.000000")
+            .containsEntry("valid_to", "2026-12-07 05:10:10.000000")
+            .containsEntry("version", 4L)
     }
 
     @Test

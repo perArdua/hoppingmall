@@ -27,12 +27,15 @@ class GrpcPaymentQueryAdapter(
 
     @CircuitBreaker(name = "payment-query")
     @Retry(name = "payment-query-grpc", fallbackMethod = "findByOrderIdFallback")
-    override fun findByOrderId(orderId: Long): PaymentInfo? {
-        val response = stub.findPaymentByOrderId(
-            PaymentOrderIdRequest.newBuilder().setOrderId(orderId).build()
-        )
-        return response.toPaymentInfo()
-    }
+    override fun findByOrderId(orderId: Long): PaymentInfo? =
+        try {
+            stub.findPaymentByOrderId(
+                PaymentOrderIdRequest.newBuilder().setOrderId(orderId).build()
+            ).toPaymentInfo()
+        } catch (e: StatusRuntimeException) {
+            if (e.status.code != Status.Code.NOT_FOUND) throw e
+            null
+        }
 
     @CircuitBreaker(name = "payment-query", fallbackMethod = "findByOrderIdOrThrowIfUnavailableFallback")
     @Retry(name = "payment-query-grpc")
@@ -48,17 +51,19 @@ class GrpcPaymentQueryAdapter(
 
     @CircuitBreaker(name = "payment-query")
     @Retry(name = "payment-query-grpc", fallbackMethod = "findByIdFallback")
-    override fun findById(paymentId: Long): PaymentInfo? {
-        val response = stub.findPaymentById(
-            PaymentIdRequest.newBuilder().setPaymentId(paymentId).build()
-        )
-        return response.toPaymentInfo()
-    }
+    override fun findById(paymentId: Long): PaymentInfo? =
+        try {
+            stub.findPaymentById(
+                PaymentIdRequest.newBuilder().setPaymentId(paymentId).build()
+            ).toPaymentInfo()
+        } catch (e: StatusRuntimeException) {
+            if (e.status.code != Status.Code.NOT_FOUND) throw e
+            null
+        }
 
     private fun findByOrderIdFallback(orderId: Long, e: Exception): PaymentInfo? {
-        if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return null
         log.warn("CB fallback: 결제 조회 실패 orderId=$orderId", e)
-        return null
+        throw PaymentQueryUnavailableException("결제 조회 실패 orderId=$orderId", e)
     }
 
     private fun findByOrderIdOrThrowIfUnavailableFallback(orderId: Long, e: Exception): PaymentInfo? {
@@ -67,9 +72,8 @@ class GrpcPaymentQueryAdapter(
     }
 
     private fun findByIdFallback(paymentId: Long, e: Exception): PaymentInfo? {
-        if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return null
         log.warn("CB fallback: 결제 조회 실패 paymentId=$paymentId", e)
-        return null
+        throw PaymentQueryUnavailableException("결제 조회 실패 paymentId=$paymentId", e)
     }
 
     private fun PaymentResponse.toPaymentInfo() = PaymentInfo(
