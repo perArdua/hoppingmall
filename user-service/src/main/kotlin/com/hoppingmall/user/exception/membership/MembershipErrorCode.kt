@@ -17,5 +17,10 @@ enum class MembershipErrorCode(
         code = "MBR002",
         message = "이미 멤버십이 존재합니다",
         status = HttpStatus.CONFLICT
+    ),
+    MEMBERSHIP_ACCESS_DENIED(
+        code = "MBR003",
+        message = "본인의 멤버십만 조회할 수 있습니다",
+        status = HttpStatus.FORBIDDEN
     )
 }
