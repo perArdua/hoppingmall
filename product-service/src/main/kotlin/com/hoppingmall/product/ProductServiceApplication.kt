@@ -1,5 +1,6 @@
 package com.hoppingmall.product
 
+import com.hoppingmall.common.time.ServiceTimeZone
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 
@@ -7,5 +8,6 @@ import org.springframework.boot.runApplication
 class ProductServiceApplication
 
 fun main(args: Array<String>) {
+    ServiceTimeZone.apply()
     runApplication<ProductServiceApplication>(*args)
 }

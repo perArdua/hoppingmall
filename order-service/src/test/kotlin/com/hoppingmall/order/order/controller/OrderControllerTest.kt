@@ -4,6 +4,7 @@ import com.hoppingmall.common.UserPrincipal
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.order.dto.request.OrderStatusUpdateRequest
 import com.hoppingmall.order.order.dto.response.OrderResponse
+import com.hoppingmall.order.order.dto.response.SellerOrderResponse
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryService
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.SliceImpl
@@ -119,6 +123,26 @@ class OrderControllerTest {
         val result = controller.updateOrderStatus(adminPrincipal, 1L, request)
 
         assertThat(result.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(result.body!!.data!!.status).isEqualTo(OrderStatus.SHIPPED)
+        assertThat(result.body!!.data).isEqualTo(response)
+        verify(shippingCommandService, never()).updateStatusByOrderAsSeller(any(), any(), any())
+    }
+
+    @Test
+    fun 판매자가_주문_상태를_바꾸면_판매자용_응답을_준다() {
+        val request = OrderStatusUpdateRequest(status = OrderStatus.SHIPPED)
+        val response = SellerOrderResponse(
+            id = 1L,
+            status = OrderStatus.SHIPPED,
+            sellerTotalAmount = BigDecimal("10000"),
+            items = emptyList(),
+            createdAt = LocalDateTime.of(2026, 1, 1, 0, 0)
+        )
+        whenever(shippingCommandService.updateStatusByOrderAsSeller(5L, 1L, OrderStatus.SHIPPED)).thenReturn(response)
+
+        val result = controller.updateOrderStatus(UserPrincipal.of(5L, "SELLER"), 1L, request)
+
+        assertThat(result.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(result.body!!.data).isEqualTo(response)
+        verify(shippingCommandService, never()).updateStatusByOrder(any(), any(), any(), any())
     }
 }
