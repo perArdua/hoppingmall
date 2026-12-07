@@ -79,6 +79,7 @@ class InternalOrderControllerTest {
 
         assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
         assertThat(response.body!!.id).isEqualTo(1L)
+        assertThat(response.body!!.buyerId).isNull()
     }
 
     @Test
