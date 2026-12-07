@@ -20,7 +20,8 @@ class NotificationTypeTest {
             NotificationType.PAYMENT_CANCELLED,
             NotificationType.POINT_EARNED,
             NotificationType.SHIPPING_STARTED,
-            NotificationType.SHIPPING_DELIVERED
+            NotificationType.SHIPPING_DELIVERED,
+            NotificationType.ORDER_CANCEL_FAILED
         )
     }
 

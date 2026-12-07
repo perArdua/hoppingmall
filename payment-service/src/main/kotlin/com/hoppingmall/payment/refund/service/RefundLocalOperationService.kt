@@ -35,6 +35,8 @@ class RefundLocalOperationService(
 
     @Transactional
     fun execute(event: RefundCompletedEvent, eventLog: RefundEventLog) {
+        refundEventLogRepository.lockIdByEventId(event.eventId)
+        refundEventLogRepository.findByEventIdWithSteps(event.eventId)?.completedSteps?.toList()?.forEach(eventLog::markStepCompleted)
         if (event.pointRefundAmount > BigDecimal.ZERO) {
             paymentRepository.findByIdForUpdate(event.paymentId)
         }

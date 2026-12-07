@@ -46,7 +46,7 @@ class ShippingOwnerAccessTest {
         ShippingCommandServiceImpl(
             shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
         ),
-        ShippingQueryServiceImpl(shippingRepository, orderItemRepository)
+        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )
 
     private lateinit var order: Order
@@ -141,6 +141,8 @@ class ShippingOwnerAccessTest {
         val result = controller.createShipping(principal(SELLER_ID, "SELLER"), createRequest())
 
         assertThat(result.statusCode).isEqualTo(HttpStatus.CREATED)
+        assertThat(result.body!!.data!!.buyerId).isNull()
+        assertThat(result.body!!.data!!.recipientPhone).isEqualTo("010-1234-5678")
     }
 
     @Test
@@ -150,6 +152,7 @@ class ShippingOwnerAccessTest {
         val result = controller.createShipping(principal(ADMIN_ID, "ADMIN"), createRequest())
 
         assertThat(result.statusCode).isEqualTo(HttpStatus.CREATED)
+        assertThat(result.body!!.data!!.buyerId).isEqualTo(BUYER_ID)
     }
 
     @Test
@@ -172,10 +175,50 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 주문_항목의_판매자는_배송_상태를_바꾸고_주문이_SHIPPED가_된다() {
-        changeShippingStatus(SELLER_ID, "SELLER", ShippingStatus.IN_TRANSIT)
+        val result = changeShippingStatus(SELLER_ID, "SELLER", ShippingStatus.IN_TRANSIT)
 
         assertThat(shipping.status).isEqualTo(ShippingStatus.IN_TRANSIT)
         assertThat(order.status).isEqualTo(OrderStatus.SHIPPED)
+        assertThat(result.body!!.data!!.buyerId).isNull()
+        assertThat(result.body!!.data!!.recipientAddress).isEqualTo("서울시 강남구")
+    }
+
+    @Test
+    fun 판매자가_배송_완료로_바꾸면_응답에_받는_사람_정보와_구매자_id가_없다() {
+        changeShippingStatus(SELLER_ID, "SELLER", ShippingStatus.IN_TRANSIT)
+
+        val result = changeShippingStatus(SELLER_ID, "SELLER", ShippingStatus.DELIVERED)
+
+        assertThat(order.status).isEqualTo(OrderStatus.DELIVERED)
+        val data = result.body!!.data!!
+        assertThat(data.status).isEqualTo(ShippingStatus.DELIVERED)
+        assertThat(data.buyerId).isNull()
+        assertThat(data.recipientName).isNull()
+        assertThat(data.recipientPhone).isNull()
+        assertThat(data.recipientAddress).isNull()
+    }
+
+    @Test
+    fun 관리자가_배송_완료로_바꾸면_응답에_받는_사람_정보가_그대로다() {
+        changeShippingStatus(ADMIN_ID, "ADMIN", ShippingStatus.IN_TRANSIT)
+
+        val data = changeShippingStatus(ADMIN_ID, "ADMIN", ShippingStatus.DELIVERED).body!!.data!!
+
+        assertThat(data.buyerId).isEqualTo(BUYER_ID)
+        assertThat(data.recipientName).isEqualTo("홍길동")
+    }
+
+    @Test
+    fun 판매자가_배송_완료된_주문의_배송을_조회하면_받는_사람_정보가_없다() {
+        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        order.updateStatus(OrderStatus.SHIPPED)
+        order.updateStatus(OrderStatus.DELIVERED)
+
+        val data = controller.getShippingByOrderId(principal(SELLER_ID, "SELLER"), ORDER_ID).body!!.data!!
+
+        assertThat(data.buyerId).isNull()
+        assertThat(data.recipientName).isNull()
+        assertThat(data.trackingNumber).isEqualTo("1234567890")
     }
 
     @Test

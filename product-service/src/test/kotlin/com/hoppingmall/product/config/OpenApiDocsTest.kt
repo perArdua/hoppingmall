@@ -125,6 +125,7 @@ class OpenApiDocsTest {
         val docs = apiDocs()
         listOf(
             "/api/v1/categories" to "post",
+            "/api/v1/products" to "post",
             "/api/v1/inventories" to "post",
             "/api/v1/reviews" to "post",
             "/api/v1/wishlists" to "post",

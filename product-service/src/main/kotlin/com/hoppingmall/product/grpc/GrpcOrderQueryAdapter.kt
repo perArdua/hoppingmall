@@ -77,6 +77,7 @@ class GrpcOrderQueryAdapter(
         productName = productName,
         productPrice = productPrice.toBigDecimalOrNull() ?: BigDecimal.ZERO,
         quantity = quantity,
-        totalPrice = totalPrice.toBigDecimalOrNull() ?: BigDecimal.ZERO
+        totalPrice = totalPrice.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+        buyerId = buyerId.takeIf { it > 0 }
     )
 }

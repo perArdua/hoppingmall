@@ -18,6 +18,7 @@ import jakarta.validation.Valid
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.web.SortDefault
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -82,13 +83,14 @@ class ProductController(
 
     @Idempotent(ttlHours = 24)
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     fun createProduct(
         @Valid @RequestBody request: ProductCreateRequest,
         @AuthenticationPrincipal userPrincipal: UserPrincipal
     ): ResponseEntity<ApiResponse<ProductResponse>> {
         val sellerId = productOwnershipPolicy.sellerIdForCreate(userPrincipal, request.sellerId)
         val productResponse = productCommandService.createProduct(request.copy(sellerId = sellerId))
-        return ResponseEntity.ok(ApiResponse.success(productResponse))
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(productResponse))
     }
 
     @PutMapping("/{productId}")

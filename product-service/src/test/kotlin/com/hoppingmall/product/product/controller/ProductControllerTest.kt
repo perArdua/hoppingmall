@@ -143,7 +143,7 @@ class ProductControllerTest {
 
         val result = controller.createProduct(request, seller)
 
-        assertThat(result.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(result.statusCode).isEqualTo(HttpStatus.CREATED)
         assertThat(result.body!!.data!!.name).isEqualTo("테스트")
     }
 
