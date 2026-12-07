@@ -27,12 +27,15 @@ class HttpPaymentQueryAdapter(
 
     @CircuitBreaker(name = "payment-query")
     @Retry(name = "payment-query", fallbackMethod = "findByOrderIdFallback")
-    override fun findByOrderId(orderId: Long): PaymentInfo? {
-        return restTemplate.getForObject(
-            "$paymentServiceUrl/internal/api/v1/payments/by-order/$orderId",
-            PaymentInfo::class.java
-        )
-    }
+    override fun findByOrderId(orderId: Long): PaymentInfo? =
+        try {
+            restTemplate.getForObject(
+                "$paymentServiceUrl/internal/api/v1/payments/by-order/$orderId",
+                PaymentInfo::class.java
+            )
+        } catch (e: HttpClientErrorException.NotFound) {
+            null
+        }
 
     @CircuitBreaker(name = "payment-query", fallbackMethod = "findByOrderIdOrThrowIfUnavailableFallback")
     @Retry(name = "payment-query")
@@ -48,16 +51,19 @@ class HttpPaymentQueryAdapter(
 
     @CircuitBreaker(name = "payment-query")
     @Retry(name = "payment-query", fallbackMethod = "findByIdFallback")
-    override fun findById(paymentId: Long): PaymentInfo? {
-        return restTemplate.getForObject(
-            "$paymentServiceUrl/internal/api/v1/payments/$paymentId",
-            PaymentInfo::class.java
-        )
-    }
+    override fun findById(paymentId: Long): PaymentInfo? =
+        try {
+            restTemplate.getForObject(
+                "$paymentServiceUrl/internal/api/v1/payments/$paymentId",
+                PaymentInfo::class.java
+            )
+        } catch (e: HttpClientErrorException.NotFound) {
+            null
+        }
 
     private fun findByOrderIdFallback(orderId: Long, e: Exception): PaymentInfo? {
         logger.warn("CB fallback: 주문별 결제 조회 실패 orderId=$orderId", e)
-        return null
+        throw PaymentQueryUnavailableException("주문별 결제 조회 실패 orderId=$orderId", e)
     }
 
     private fun findByOrderIdOrThrowIfUnavailableFallback(orderId: Long, e: Exception): PaymentInfo? {
@@ -67,6 +73,6 @@ class HttpPaymentQueryAdapter(
 
     private fun findByIdFallback(paymentId: Long, e: Exception): PaymentInfo? {
         logger.warn("CB fallback: 결제 조회 실패 paymentId=$paymentId", e)
-        return null
+        throw PaymentQueryUnavailableException("결제 조회 실패 paymentId=$paymentId", e)
     }
 }

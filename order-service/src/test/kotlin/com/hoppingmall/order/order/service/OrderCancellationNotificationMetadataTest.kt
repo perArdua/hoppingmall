@@ -2,8 +2,6 @@ package com.hoppingmall.order.order.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.KafkaTopics
-import com.hoppingmall.common.event.KafkaEventMapper
-import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.SagaEventLog
@@ -89,17 +87,6 @@ class OrderCancellationNotificationMetadataTest {
     }
 
     @Test
-    fun 결제_취소_완료로_취소된_주문의_알림에_주문_id가_있다() {
-        stubOrder(cancelRequestedOrder())
-
-        cancellationResultConsumer().handleCancellationResult(
-            message("eventType" to "PaymentCancellationCompleted", "eventId" to "completed-1", "orderId" to ORDER_ID, "paymentId" to 1L)
-        )
-
-        assertOrderIdMetadata("OrderCancellationNotificationRequested")
-    }
-
-    @Test
     fun 결제_취소_실패_알림에_주문_id가_있다() {
         stubOrder(cancelRequestedOrder())
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("SUCCESS"))
@@ -109,44 +96,6 @@ class OrderCancellationNotificationMetadataTest {
         )
 
         assertOrderIdMetadata("OrderCancellationFailedNotificationRequested")
-    }
-
-    @Test
-    fun 결제_완료_주문의_결제_취소_보상_알림에_주문_id가_있다() {
-        val order = Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("50000"))
-        order.updateStatus(OrderStatus.PAYING)
-        order.updateStatus(OrderStatus.PAID)
-        stubOrder(order)
-        val consumer = OrderSagaConsumer(
-            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
-            transactionalEventPublisher, objectMapper, mock<KafkaEventMapper>(), transactionTemplate, mock<SagaCompensationMetrics>()
-        )
-
-        consumer.handlePaymentCompensation(
-            message(
-                "eventType" to "PaymentCancelled", "eventId" to "payment-cancelled-1", "orderId" to ORDER_ID,
-                "paymentId" to 100, "userId" to BUYER_ID, "amount" to "50000.00"
-            )
-        )
-
-        assertOrderIdMetadata("OrderCancellationNotificationRequested")
-    }
-
-    @Test
-    fun 취소_요청_시간_초과로_취소된_주문의_알림에_주문_id가_있다() {
-        val order = cancelRequestedOrder()
-        stubOrder(order)
-        whenever(orderRepository.findByStatusAndUpdatedAtBefore(eq(OrderStatus.PAYING), any(), any())).thenReturn(emptyList())
-        whenever(orderRepository.findByStatusAndUpdatedAtBefore(eq(OrderStatus.CANCEL_REQUESTED), any(), any())).thenReturn(listOf(order))
-        whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("CANCELLED"))
-        val scheduler = OrderTimeoutScheduler(
-            orderRepository, orderItemRepository, mock<OrderCommandService>(), paymentQueryPort,
-            inventoryCommandPort, transactionalEventPublisher, transactionTemplate
-        )
-
-        scheduler.checkTimedOutOrders()
-
-        assertOrderIdMetadata("OrderCancellationNotificationRequested")
     }
 
     private fun assertOrderIdMetadata(eventType: String) {

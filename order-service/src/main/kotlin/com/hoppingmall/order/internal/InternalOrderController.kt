@@ -85,7 +85,8 @@ class InternalOrderController(
             productName = item.productName,
             productPrice = item.productPrice,
             quantity = item.quantity,
-            totalPrice = item.totalPrice
+            totalPrice = item.totalPrice,
+            buyerId = orderRepository.findByIdOrNull(item.orderId)?.buyerId
         ))
     }
 
@@ -214,7 +215,8 @@ class InternalOrderController(
         val productName: String,
         val productPrice: BigDecimal,
         val quantity: Int,
-        val totalPrice: BigDecimal
+        val totalPrice: BigDecimal,
+        val buyerId: Long? = null
     )
 
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy::class)

@@ -15,8 +15,6 @@ data class SellerOrderResponse(
     val shippingAddress: OrderShippingAddressResponse? = null
 ) {
     companion object {
-        private val SHIPPABLE_STATUSES = setOf(OrderStatus.PAID, OrderStatus.SHIPPED)
-
         fun summary(order: Order, sellerItems: List<OrderItem>): SellerOrderResponse = of(order, sellerItems, null)
 
         fun detail(order: Order, sellerItems: List<OrderItem>): SellerOrderResponse =
@@ -24,7 +22,7 @@ data class SellerOrderResponse(
                 order,
                 sellerItems,
                 order.shippingAddress
-                    ?.takeIf { order.status in SHIPPABLE_STATUSES }
+                    ?.takeIf { order.status.isRecipientVisibleToSeller() }
                     ?.let { OrderShippingAddressResponse.from(it) }
             )
 

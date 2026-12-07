@@ -37,7 +37,7 @@ import org.springframework.web.client.RestTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-@DisplayName("취소 요청 시간 초과로 취소된 주문의 취소 완료 알림")
+@DisplayName("취소 요청 시간 초과로 취소된 주문은 order가 알림을 따로 보내지 않음")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport() {
 
@@ -64,7 +64,7 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
     }
 
     @Test
-    fun 취소_실패를_거쳐_다시_요청한_취소가_시간_초과에서_결제_취소로_확인되면_취소_완료_알림을_보낸다() {
+    fun 취소_실패를_거쳐_다시_요청한_취소가_시간_초과에서_결제_취소로_확인되면_주문을_취소하고_알림은_결제_쪽에_맡긴다() {
         val orderId = saveOrder(
             listOf(
                 OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED,
@@ -76,29 +76,22 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
         scheduler.checkTimedOutOrders()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
-        val notifications = cancellationNotifications(orderId)
-        assertThat(notifications).hasSize(1)
-        val notification = notifications.single()
-        assertThat(notification["eventType"]).isEqualTo("OrderCancellationNotificationRequested")
-        assertThat(notification["userId"]).isEqualTo(BUYER_ID)
-        assertThat(notification["type"]).isEqualTo("PAYMENT_CANCELLED")
-        assertThat(notification["title"]).isEqualTo("주문이 취소되었습니다")
-        assertThat(notification["eventId"].toString()).isNotBlank()
+        assertThat(notifications(orderId)).isEmpty()
     }
 
     @Test
-    fun 취소_실패를_거치지_않은_취소_요청도_시간_초과에서_취소되면_취소_완료_알림을_보낸다() {
+    fun 취소_실패를_거치지_않은_취소_요청도_시간_초과에서_취소되면_order는_알림을_보내지_않는다() {
         val orderId = saveOrder(listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED))
         givenPayment(orderId, "CANCELLED")
 
         scheduler.checkTimedOutOrders()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
-        assertThat(cancellationNotifications(orderId)).hasSize(1)
+        assertThat(notifications(orderId)).isEmpty()
     }
 
     @Test
-    fun 취소된_뒤_다시_돌아도_취소_완료_알림은_한_번이다() {
+    fun 취소된_뒤_다시_돌아도_주문은_CANCELLED로_남고_알림을_보내지_않는다() {
         val orderId = saveOrder(listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED))
         givenPayment(orderId, "CANCELLED")
 
@@ -106,18 +99,19 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
         ageOrder(orderId)
         scheduler.checkTimedOutOrders()
 
-        assertThat(cancellationNotifications(orderId)).hasSize(1)
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(notifications(orderId)).isEmpty()
     }
 
     @Test
-    fun 결제가_아직_취소되지_않았으면_취소_완료_알림을_보내지_않는다() {
+    fun 결제가_아직_취소되지_않았으면_주문을_취소하지_않는다() {
         val orderId = saveOrder(listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED))
         givenPayment(orderId, "SUCCESS")
 
         scheduler.checkTimedOutOrders()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_REQUESTED.name)
-        assertThat(cancellationNotifications(orderId)).isEmpty()
+        assertThat(notifications(orderId)).isEmpty()
     }
 
     private fun newScheduler(): OrderTimeoutScheduler {
@@ -176,10 +170,10 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             )
     }
 
-    private fun cancellationNotifications(orderId: Long): List<Map<*, *>> {
+    private fun notifications(orderId: Long): List<Map<*, *>> {
         val captor = argumentCaptor<Any>()
         verify(transactionalEventPublisher, atLeast(0)).publishEvent(
-            any(), eq(orderId.toString()), eq("OrderCancellationNotificationRequested"), captor.capture(),
+            any(), eq(orderId.toString()), any(), captor.capture(),
             eq(KafkaTopics.NOTIFICATION), any()
         )
         return captor.allValues.map { it as Map<*, *> }

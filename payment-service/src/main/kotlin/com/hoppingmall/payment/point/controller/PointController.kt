@@ -1,12 +1,13 @@
 package com.hoppingmall.payment.point.controller
 
 import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.common.page.CreationOrderSort
 import com.hoppingmall.payment.point.dto.response.PointBalanceResponse
 import com.hoppingmall.payment.point.dto.response.PointHistoryResponse
 import com.hoppingmall.payment.point.service.PointQueryService
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
-import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.data.domain.Slice
 import com.hoppingmall.common.UserPrincipal
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -33,10 +34,11 @@ class PointController(
     fun getMyPointHistory(
         @AuthenticationPrincipal principal: UserPrincipal,
         @RequestParam(defaultValue = "0") @Min(0) page: Int,
-        @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) size: Int
+        @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) size: Int,
+        sort: Sort
     ): ApiResponse<Slice<PointHistoryResponse>> {
         val userId = principal.getUserId()
-        val pageable = PageRequest.of(page, size)
+        val pageable = CreationOrderSort.pageRequest(page, size, sort)
         val history = pointQueryService.getPointHistory(userId, pageable)
         return ApiResponse.success(history)
     }

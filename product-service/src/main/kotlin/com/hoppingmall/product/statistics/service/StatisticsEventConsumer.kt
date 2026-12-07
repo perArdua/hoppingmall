@@ -10,6 +10,7 @@ import com.hoppingmall.product.product.domain.repository.StatisticsEventLogRepos
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
 import com.hoppingmall.product.statistics.dto.PaymentCancelledEvent
 import com.hoppingmall.product.statistics.dto.PaymentCompletedEvent
+import com.hoppingmall.product.statistics.port.OrderItemInfo
 import com.hoppingmall.product.statistics.port.OrderItemQueryPort
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
@@ -124,25 +125,9 @@ class StatisticsEventConsumer(
             logger = logger,
             existsCheck = { statisticsEventLogRepository.existsByEventId(event.eventId) }
         ) {
-            transactionTemplate.executeWithoutResult {
-                orderItems.forEach { item ->
-                    productStatisticsCommandService.decrementSalesStats(
-                        item.productId,
-                        item.quantity.toLong(),
-                        item.totalPrice
-                    )
-                }
-
-                statisticsEventLogRepository.save(
-                    StatisticsEventLog(
-                        eventId = event.eventId,
-                        eventType = CANCELLED_EVENT_TYPE,
-                        orderId = event.orderId
-                    )
-                )
+            if (voidSales(event.eventId, CANCELLED_EVENT_TYPE, event.orderId, orderItems)) {
+                logger.info("결제 취소 통계 반영: orderId=${event.orderId}")
             }
-
-            logger.info("결제 취소 통계 반영: orderId=${event.orderId}")
         }
     }
 
@@ -172,7 +157,20 @@ class StatisticsEventConsumer(
             logger = logger,
             existsCheck = { statisticsEventLogRepository.existsByEventId(eventId) }
         ) {
-            transactionTemplate.executeWithoutResult {
+            if (voidSales(eventId, REVERSAL_EVENT_TYPE, orderId, orderItems)) {
+                logger.info("결제 역보상 통계 반영: orderId=$orderId")
+            }
+        }
+    }
+
+    private fun voidSales(eventId: String, eventType: String, orderId: Long, orderItems: List<OrderItemInfo>): Boolean {
+        var voided = false
+        transactionTemplate.executeWithoutResult {
+            statisticsEventLogRepository.lockIdsByOrderIdAndEventTypeIn(orderId, listOf(COMPLETED_EVENT_TYPE))
+            val alreadyVoided = statisticsEventLogRepository
+                .lockIdsByOrderIdAndEventTypeIn(orderId, VOIDING_EVENT_TYPES)
+                .isNotEmpty()
+            if (!alreadyVoided) {
                 orderItems.forEach { item ->
                     productStatisticsCommandService.decrementSalesStats(
                         item.productId,
@@ -180,18 +178,18 @@ class StatisticsEventConsumer(
                         item.totalPrice
                     )
                 }
-
-                statisticsEventLogRepository.save(
-                    StatisticsEventLog(
-                        eventId = eventId,
-                        eventType = REVERSAL_EVENT_TYPE,
-                        orderId = orderId
-                    )
-                )
+                voided = true
             }
 
-            logger.info("결제 역보상 통계 반영: orderId=$orderId")
+            statisticsEventLogRepository.save(
+                StatisticsEventLog(eventId = eventId, eventType = eventType, orderId = orderId)
+            )
         }
+
+        if (!voided) {
+            logger.info("같은 주문의 판매를 이미 다른 취소·역보상이 뺐음, 기록만 남김: orderId={}, eventId={}", orderId, eventId)
+        }
+        return voided
     }
 
     private fun recordBeforeSales(eventId: String, eventType: String, orderId: Long, eventDescription: String): Boolean {

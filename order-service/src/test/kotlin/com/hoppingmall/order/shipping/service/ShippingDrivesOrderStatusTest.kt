@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.OrderStatusUpdateRequest
+import com.hoppingmall.order.order.dto.response.SellerOrderResponse
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.service.OrderCommandService
@@ -52,7 +53,7 @@ class ShippingDrivesOrderStatusTest {
     private val shippingService = ShippingCommandServiceImpl(
         shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
     )
-    private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository))
+    private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)
 
     private lateinit var order: Order
@@ -89,7 +90,7 @@ class ShippingDrivesOrderStatusTest {
     fun 주문_상태_API로_SHIPPED를_만들면_배송도_IN_TRANSIT이_되고_뒤의_배송_완료가_굳지_않는다() {
         val result = changeOrderStatus(OrderStatus.SHIPPED)
 
-        assertThat(result.body!!.data!!.status).isEqualTo(OrderStatus.SHIPPED)
+        assertThat((result.body!!.data as SellerOrderResponse).status).isEqualTo(OrderStatus.SHIPPED)
         assertThat(shipping.status).isEqualTo(ShippingStatus.IN_TRANSIT)
 
         changeShippingStatus(ShippingStatus.DELIVERED)
