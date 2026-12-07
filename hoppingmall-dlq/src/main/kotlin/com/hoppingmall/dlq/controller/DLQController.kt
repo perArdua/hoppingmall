@@ -1,6 +1,7 @@
 package com.hoppingmall.dlq.controller
 
 import com.hoppingmall.common.ApiResponse
+import com.hoppingmall.common.BusinessException
 import com.hoppingmall.common.page.PageRequestLimits
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
@@ -37,12 +38,8 @@ class DLQController(
 
     @PostMapping("/retry/message/{id}")
     fun retryDLQMessage(@PathVariable id: Long): ApiResponse<String> {
-        val success = dlqCommandService.retryDLQMessage(id)
-        return if (success) {
-            ApiResponse.success("DLQ 메시지 재처리 성공: ID $id")
-        } else {
-            ApiResponse.success("DLQ 메시지 재처리 실패: ID $id")
-        }
+        dlqCommandService.retry(id).errorCode?.let { throw BusinessException(it) }
+        return ApiResponse.success("DLQ 메시지 재처리 성공: ID $id")
     }
 
     @DeleteMapping("/clear/{topic}")
