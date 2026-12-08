@@ -27,6 +27,32 @@ class CsvParsingServiceTest {
     }
 
     @Test
+    fun 엑셀이_붙인_UTF8_BOM이_있어도_머리줄을_읽는다() {
+        val csv = "\uFEFFname,description,categoryId,price,stockQuantity\nA,descA,1,1000,10"
+        val file = MockMultipartFile("file", "test.csv", "text/csv", csv.toByteArray(Charsets.UTF_8))
+
+        val result = service.parse(file)
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.rows).hasSize(1)
+        assertThat(result.rows[0].name).isEqualTo("A")
+    }
+
+    @Test
+    fun 머리줄_이름은_대소문자를_가리지_않는다() {
+        val csv = "Name,DESCRIPTION,CategoryId,Price,stockquantity,ImageUrls\nA,descA,1,1000,10,http://a.jpg"
+        val file = MockMultipartFile("file", "test.csv", "text/csv", csv.toByteArray())
+
+        val result = service.parse(file)
+
+        assertThat(result.errors).isEmpty()
+        assertThat(result.rows).hasSize(1)
+        assertThat(result.rows[0].categoryId).isEqualTo(1L)
+        assertThat(result.rows[0].stockQuantity).isEqualTo(10)
+        assertThat(result.rows[0].imageUrls).containsExactly("http://a.jpg")
+    }
+
+    @Test
     fun 필수_헤더_누락_시_에러를_반환한다() {
         val csv = "name,price\nA,1000"
         val file = MockMultipartFile("file", "test.csv", "text/csv", csv.toByteArray())
