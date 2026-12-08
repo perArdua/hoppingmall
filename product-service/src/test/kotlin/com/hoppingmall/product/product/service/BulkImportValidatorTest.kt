@@ -83,4 +83,28 @@ class BulkImportValidatorTest {
 
         assertThat(result.errors).hasSize(1)
     }
+
+    @Test
+    fun 잘못된_행은_오류_수와_상관없이_한_번만_센다() {
+        val file = MockMultipartFile("file", "test.csv", "text/csv", "data".toByteArray())
+        val rows = listOf(
+            BulkProductRow(1, "상품A", "설명A", 1L, BigDecimal("1000"), 10, emptyList()),
+            BulkProductRow(3, "상품C", "설명C", 999L, BigDecimal("3000"), 30, emptyList())
+        )
+        val errors = listOf(
+            BulkRowError(2, "price", "가격은 0보다 커야 합니다."),
+            BulkRowError(2, "stockQuantity", "재고 수량은 0 이상이어야 합니다.")
+        )
+        val category = Category.create(name = "전자기기", parentCategoryId = null, depth = 0).withId(1L)
+
+        whenever(csvParsingService.parse(any())).thenReturn(CsvParsingService.ParseResult(rows, errors))
+        whenever(categoryRepository.findAllById(listOf(1L, 999L))).thenReturn(listOf(category))
+
+        val result = validator.validate(file)
+
+        assertThat(result.totalRows).isEqualTo(3)
+        assertThat(result.validRows).isEqualTo(1)
+        assertThat(result.invalidRows).isEqualTo(2)
+        assertThat(result.errors).hasSize(3)
+    }
 }
