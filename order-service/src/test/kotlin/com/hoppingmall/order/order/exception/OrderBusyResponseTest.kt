@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 
 @DisplayName("주문 혼잡 응답 검증")
@@ -29,5 +30,14 @@ class OrderBusyResponseTest {
 
         assertThat(response.statusCode).isEqualTo(HttpStatus.CONFLICT)
         assertThat(response.body?.code).isEqualTo("ORD007")
+    }
+
+    @Test
+    fun 주문_혼잡_처리기는_설정한_초를_Retry_After로_준다() {
+        val response = OrderBusyExceptionHandler(retryAfterSeconds = 3).handleOrderBusy(OrderBusyException())
+
+        assertThat(response.statusCode).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+        assertThat(response.headers.getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("3")
+        assertThat(response.body?.code).isEqualTo("ORD008")
     }
 }

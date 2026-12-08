@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.port.PaymentQueryUnavailableException
 import com.hoppingmall.order.refund.config.RefundPolicyProperties
 import com.hoppingmall.order.refund.domain.Refund
 import com.hoppingmall.order.refund.domain.RefundAmountCalculator
@@ -30,6 +31,7 @@ import com.hoppingmall.order.refund.exception.RefundPaymentNotFoundException
 import com.hoppingmall.order.refund.exception.code.RefundErrorCode
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -49,6 +51,8 @@ class RefundCommandServiceImpl(
     private val transactionTemplate: TransactionTemplate
 ) : RefundCommandService {
 
+    private val log = LoggerFactory.getLogger(RefundCommandServiceImpl::class.java)
+
     private val refundableOrderStatuses = setOf(OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED)
 
     private val shippedStatuses = setOf(ShippingStatus.IN_TRANSIT, ShippingStatus.DELIVERED)
@@ -65,7 +69,12 @@ class RefundCommandServiceImpl(
             throw RefundException(RefundErrorCode.REFUND_DUPLICATE_ITEM)
         }
 
-        val payment = paymentQueryPort.findByOrderId(request.orderId)
+        val owned = orderRepository.findByIdOrNull(request.orderId) ?: throw OrderNotFoundException()
+        if (owned.buyerId != buyerId) {
+            throw RefundAccessDeniedException()
+        }
+
+        val payment = queryPayment { paymentQueryPort.findByOrderId(request.orderId) }
             ?: throw RefundPaymentNotFoundException()
 
         if (!payment.isSuccess()) {
@@ -122,6 +131,10 @@ class RefundCommandServiceImpl(
                 if (item.quantity > availableQuantity) {
                     throw RefundException(RefundErrorCode.REFUND_QUANTITY_EXCEEDED)
                 }
+            }
+
+            if (request.items.map { orderItemMap.getValue(it.orderItemId).sellerId }.distinct().size > 1) {
+                throw RefundException(RefundErrorCode.REFUND_MULTIPLE_SELLERS)
             }
 
             val refundAmountCalculator = RefundAmountCalculator(orderItems, order.totalAmount.subtract(payment.amount))
@@ -208,8 +221,12 @@ class RefundCommandServiceImpl(
     }
 
     override fun approveRefund(refundId: Long, approverId: Long): RefundResponse {
-        val paymentId = (refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()).paymentId
-        val payment = paymentQueryPort.findById(paymentId) ?: throw RefundPaymentNotFoundException()
+        val requested = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
+        if (requested.sellerId != approverId) {
+            throw RefundAccessDeniedException()
+        }
+        val payment = queryPayment { paymentQueryPort.findById(requested.paymentId) }
+            ?: throw RefundPaymentNotFoundException()
 
         return transactionTemplate.execute { _ ->
             val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
@@ -244,6 +261,14 @@ class RefundCommandServiceImpl(
         val refundItems = refundItemRepository.findByRefundId(refundId)
         return RefundResponse.from(refund, refundItems)
     }
+
+    private fun queryPayment(query: () -> PaymentInfo?): PaymentInfo? =
+        try {
+            query()
+        } catch (e: PaymentQueryUnavailableException) {
+            log.warn("환불 중 결제 조회 불가: {}", e.message)
+            throw RefundException(RefundErrorCode.REFUND_PAYMENT_UNAVAILABLE)
+        }
 
     private fun publishRefundCompletedEvent(
         refund: Refund,

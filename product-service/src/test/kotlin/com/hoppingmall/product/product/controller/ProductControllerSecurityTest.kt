@@ -64,7 +64,7 @@ class ProductControllerSecurityTest {
                 content = productJson
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
-            }.andExpect { status { isOk() } }
+            }.andExpect { status { isCreated() } }
         }
 
         @Test
@@ -74,7 +74,7 @@ class ProductControllerSecurityTest {
                 content = productJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
-            }.andExpect { status { isOk() } }
+            }.andExpect { status { isCreated() } }
         }
 
         @Test

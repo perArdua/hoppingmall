@@ -34,6 +34,11 @@ class ReviewCommandServiceImpl(
         val orderItemInfo = orderQueryPort.findOrderItemById(request.orderItemId)
             ?: throw ReviewException(ReviewErrorCode.REVIEW_INVALID_ORDER_ITEM)
 
+        val ownerId = orderItemInfo.buyerId
+        if (ownerId != null && ownerId != buyerId) {
+            throw ReviewAccessDeniedException()
+        }
+
         if (!orderQueryPort.isDelivered(orderItemInfo.orderId, buyerId)) {
             throw ReviewException(ReviewErrorCode.REVIEW_ORDER_NOT_DELIVERED)
         }
@@ -72,12 +77,17 @@ class ReviewCommandServiceImpl(
             throw ReviewAccessDeniedException()
         }
 
-        linkImage(buyerId, request.imageUrl, review.imageUrl)
+        val imageUrl = when {
+            request.imageUrl == null -> review.imageUrl
+            request.imageUrl.isBlank() -> null
+            else -> request.imageUrl
+        }
+        linkImage(buyerId, imageUrl, review.imageUrl)
 
         review.update(
             rating = request.rating,
             content = request.content,
-            imageUrl = request.imageUrl
+            imageUrl = imageUrl
         )
 
         updateProductReviewStats(review.productId)

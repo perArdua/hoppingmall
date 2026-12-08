@@ -14,6 +14,7 @@ data class RefundCreateRequest(
     @field:NotNull(message = "환불 사유는 필수입니다.")
     val reason: RefundReason,
 
+    @field:Size(max = 255, message = "환불 사유 상세는 255자 이하여야 합니다.")
     val reasonDetail: String? = null,
 
     @field:NotNull(message = "환불 아이템 목록은 필수입니다.")

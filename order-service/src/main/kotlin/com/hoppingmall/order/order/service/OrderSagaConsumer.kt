@@ -335,7 +335,6 @@ class OrderSagaConsumer(
                 orderRepository.cancelPreparingShipping(orderId)
                 log.markStepCompleted(SagaEventLog.RESTORE_CONFIRMED)
                 sagaEventLogRepository.save(log)
-                publishCancellationNotification(eventId, orderId, order.buyerId)
                 logger.warn("결제가 취소된 결제 완료 주문, 주문 취소 + 확정 재고 복원: orderId=$orderId")
                 return@execute orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
             }
@@ -353,25 +352,6 @@ class OrderSagaConsumer(
 
             orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }
         }
-    }
-
-    private fun publishCancellationNotification(eventId: String, orderId: Long, buyerId: Long) {
-        transactionalEventPublisher.publishEvent(
-            aggregateType = "Order",
-            aggregateId = orderId.toString(),
-            eventType = "OrderCancellationNotificationRequested",
-            eventData = mapOf(
-                "eventType" to "OrderCancellationNotificationRequested",
-                "eventId" to "notif-cancel-$eventId",
-                "userId" to buyerId,
-                "type" to "PAYMENT_CANCELLED",
-                "title" to "주문이 취소되었습니다",
-                "content" to "주문번호 ${orderId}의 결제 취소가 완료되었습니다.",
-                "metadata" to orderNotificationMetadata(orderId)
-            ),
-            topic = KafkaTopics.NOTIFICATION,
-            partitionKey = orderId.toString()
-        )
     }
 
     private fun executeCompensationRemotePhase(eventId: String, orderId: Long, reservationIds: List<String>, startTime: Long) {

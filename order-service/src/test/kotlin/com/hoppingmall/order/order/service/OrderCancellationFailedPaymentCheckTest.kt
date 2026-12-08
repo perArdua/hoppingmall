@@ -104,7 +104,7 @@ class OrderCancellationFailedPaymentCheckTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        verify(transactionalEventPublisher).publishEvent(any(), any(), eq("OrderCancellationNotificationRequested"), any(), any(), any())
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("OrderCancellationNotificationRequested"), any(), any(), any())
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("OrderCancellationFailedNotificationRequested"), any(), any(), any())
         assertThat(logs.getValue(FAILED_EVENT_ID).isFullyCompleted()).isTrue()
     }

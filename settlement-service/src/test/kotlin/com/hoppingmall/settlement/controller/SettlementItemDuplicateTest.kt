@@ -89,7 +89,7 @@ class SettlementItemDuplicateTest {
 
     @Test
     fun 이미_정산된_주문_항목이_맞닿은_다음_기간_정산에_다시_들어가면_409이고_항목은_하나만_남는다() {
-        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isOk() } }
+        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isCreated() } }
 
         create(SELLER_USER_ID, "2026-02-01", "2026-02-28").andExpect {
             status { isConflict() }
@@ -102,7 +102,7 @@ class SettlementItemDuplicateTest {
 
     @Test
     fun 이미_정산된_주문_항목이_다른_판매자의_정산에_들어가면_409이고_항목은_하나만_남는다() {
-        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isOk() } }
+        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isCreated() } }
 
         create(OTHER_SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect {
             status { isConflict() }
@@ -115,7 +115,7 @@ class SettlementItemDuplicateTest {
 
     @Test
     fun 같은_판매자의_겹치는_기간이면_주문_항목_유니크보다_기간_겹침_검사가_먼저_막는다() {
-        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isOk() } }
+        create(SELLER_USER_ID, "2026-01-01", "2026-01-31").andExpect { status { isCreated() } }
 
         create(SELLER_USER_ID, "2026-01-15", "2026-02-15").andExpect {
             status { isConflict() }
