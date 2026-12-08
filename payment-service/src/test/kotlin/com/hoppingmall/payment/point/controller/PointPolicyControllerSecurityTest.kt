@@ -88,7 +88,7 @@ class PointPolicyControllerSecurityTest {
                 content = policyJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
-            }.andExpect { status { isOk() } }
+            }.andExpect { status { isCreated() } }
         }
     }
 

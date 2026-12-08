@@ -125,7 +125,62 @@ class ProductStockVisibilityTest {
         }
     }
 
+    @Test
+    fun 구매자가_재고를_조회하면_403이고_재고_수량을_주지_않는다() {
+        mockMvc.get("/api/v1/inventories/$productId") {
+            header("X-User-Id", BUYER.toString())
+            header("x-user-role", "BUYER")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("A002") }
+            jsonPath("$.data") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun 다른_판매자가_남의_상품_재고를_조회하면_403_P004다() {
+        mockMvc.get("/api/v1/inventories/$productId") {
+            header("X-User-Id", OTHER_SELLER.toString())
+            header("x-user-role", "SELLER")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("P004") }
+            jsonPath("$.data") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun 판매자_본인은_자기_상품_재고_수량을_조회한다() {
+        mockMvc.get("/api/v1/inventories/$productId") {
+            header("X-User-Id", SELLER.toString())
+            header("x-user-role", "SELLER")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.data.product_id") { value(productId) }
+            jsonPath("$.data.stock_quantity") { value(3) }
+        }
+    }
+
+    @Test
+    fun 관리자는_남의_상품_재고_수량을_조회한다() {
+        mockMvc.get("/api/v1/inventories/$productId") {
+            header("X-User-Id", ADMIN.toString())
+            header("x-user-role", "ADMIN")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.data.stock_quantity") { value(3) }
+        }
+    }
+
+    @Test
+    fun 로그인하지_않고_재고를_조회하면_401이다() {
+        mockMvc.get("/api/v1/inventories/$productId").andExpect {
+            status { isUnauthorized() }
+        }
+    }
+
     companion object {
+        private const val BUYER = 7_504L
         private const val SELLER = 7_501L
         private const val OTHER_SELLER = 7_502L
         private const val ADMIN = 7_503L

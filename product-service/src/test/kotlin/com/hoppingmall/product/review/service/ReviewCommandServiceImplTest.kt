@@ -13,6 +13,7 @@ import com.hoppingmall.product.review.exception.ReviewAccessDeniedException
 import com.hoppingmall.product.review.exception.ReviewAlreadyExistsException
 import com.hoppingmall.product.review.exception.ReviewException
 import com.hoppingmall.product.review.exception.ReviewNotFoundException
+import com.hoppingmall.product.review.exception.code.ReviewErrorCode
 import com.hoppingmall.product.review.port.OrderItemInfo
 import com.hoppingmall.product.review.port.OrderQueryPort
 import com.hoppingmall.product.support.withId
@@ -102,6 +103,30 @@ class ReviewCommandServiceImplTest {
 
         assertThatThrownBy { service.createReview(1L, request) }
             .isInstanceOf(ReviewException::class.java)
+    }
+
+    @Test
+    fun 남의_주문_상품이면_배송_여부를_보기_전에_403_REV004로_막는다() {
+        val request = ReviewCreateRequest(orderItemId = 100L, rating = 5, content = "남의 주문에 쓰는 리뷰")
+
+        whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo.copy(buyerId = 2L))
+
+        assertThatThrownBy { service.createReview(1L, request) }
+            .isInstanceOf(ReviewAccessDeniedException::class.java)
+        verify(orderQueryPort, never()).isDelivered(any(), any())
+        verify(reviewRepository, never()).save(any<Review>())
+    }
+
+    @Test
+    fun 내_주문이지만_배송_완료_전이면_400_REV003이다() {
+        val request = ReviewCreateRequest(orderItemId = 100L, rating = 5, content = "아직 받지 못한 상품")
+
+        whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo.copy(buyerId = 1L))
+        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(false)
+
+        assertThatThrownBy { service.createReview(1L, request) }
+            .isInstanceOf(ReviewException::class.java)
+            .extracting("errorCode").isEqualTo(ReviewErrorCode.REVIEW_ORDER_NOT_DELIVERED)
     }
 
     @Test
@@ -310,6 +335,37 @@ class ReviewCommandServiceImplTest {
         service.updateReview(1L, 1L, ReviewUpdateRequest(rating = 4, content = "새로 올린 이미지", imageUrl = IMAGE_URL))
         verify(uploadedImageLinker).attach(1L, listOf(IMAGE_URL))
         assertThat(review.imageUrl).isEqualTo(IMAGE_URL)
+    }
+
+    @Test
+    fun 수정에서_image_url을_보내지_않으면_지금_이미지를_그대로_둔다() {
+        val review = Review.create(
+            buyerId = 1L, orderItemId = 100L, productId = 1L,
+            rating = 5, content = "좋아요", imageUrl = IMAGE_URL
+        ).withId(1L)
+        whenever(reviewRepository.findNullableById(1L)).thenReturn(review)
+
+        val result = service.updateReview(1L, 1L, ReviewUpdateRequest(rating = 4, content = "별점만 바꿉니다"))
+
+        assertThat(review.imageUrl).isEqualTo(IMAGE_URL)
+        assertThat(result.imageUrl).isEqualTo(IMAGE_URL)
+        assertThat(result.rating).isEqualTo(4)
+        verifyNoInteractions(uploadedImageLinker)
+    }
+
+    @Test
+    fun 수정에서_image_url을_빈_문자열로_보내면_이미지를_지운다() {
+        val review = Review.create(
+            buyerId = 1L, orderItemId = 100L, productId = 1L,
+            rating = 5, content = "좋아요", imageUrl = IMAGE_URL
+        ).withId(1L)
+        whenever(reviewRepository.findNullableById(1L)).thenReturn(review)
+
+        val result = service.updateReview(1L, 1L, ReviewUpdateRequest(rating = 4, content = "사진을 내립니다", imageUrl = ""))
+
+        assertThat(review.imageUrl).isNull()
+        assertThat(result.imageUrl).isNull()
+        verifyNoInteractions(uploadedImageLinker)
     }
 
     @Test

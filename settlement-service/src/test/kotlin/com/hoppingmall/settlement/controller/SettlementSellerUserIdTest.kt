@@ -17,6 +17,8 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -144,6 +146,32 @@ class SettlementSellerUserIdTest {
     }
 
     @Test
+    fun 구매자가_판매자_정산_목록을_부르면_403_A002이고_판매자를_찾지_않는다() {
+        mockMvc.get("/api/v1/seller/settlements") {
+            header("X-User-Id", BUYER_USER_ID.toString())
+            header("x-user-role", "BUYER")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("A002") }
+        }
+
+        verify(sellerQueryPort, never()).findByUserId(BUYER_USER_ID)
+    }
+
+    @Test
+    fun 구매자가_판매자_정산_상세를_부르면_403_A002다() {
+        val settlement = saveSettlement(SELLER_A_USER_ID)
+
+        mockMvc.get("/api/v1/seller/settlements/${settlement.id}") {
+            header("X-User-Id", BUYER_USER_ID.toString())
+            header("x-user-role", "BUYER")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("A002") }
+        }
+    }
+
+    @Test
     fun 관리자_정산_생성의_sellerId가_판매자가_아닌_사용자면_400이고_정산을_만들지_않는다() {
         whenever(sellerQueryPort.findByUserId(NOT_SELLER_USER_ID)).thenReturn(null)
 
@@ -171,7 +199,7 @@ class SettlementSellerUserIdTest {
     @Test
     fun 관리자_정산_생성의_sellerId가_승인된_판매자의_사용자_id면_그_값을_판매자로_정산을_만든다() {
         createAsAdmin(SELLER_A_USER_ID).andExpect {
-            status { isOk() }
+            status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A_USER_ID.toInt()) }
         }
 
@@ -215,5 +243,6 @@ class SettlementSellerUserIdTest {
         private const val SELLER_B_ROW_ID = 10L
         private const val NOT_SELLER_USER_ID = 30L
         private const val PENDING_SELLER_USER_ID = 40L
+        private const val BUYER_USER_ID = 50L
     }
 }

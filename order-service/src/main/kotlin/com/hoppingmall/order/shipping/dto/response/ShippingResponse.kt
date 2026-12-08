@@ -1,5 +1,6 @@
 package com.hoppingmall.order.shipping.dto.response
 
+import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import java.time.LocalDateTime
@@ -7,14 +8,14 @@ import java.time.LocalDateTime
 data class ShippingResponse(
     val id: Long,
     val orderId: Long,
-    val buyerId: Long,
+    val buyerId: Long?,
     val status: ShippingStatus,
     val attempt: Int,
     val carrierName: String,
     val trackingNumber: String,
-    val recipientName: String,
-    val recipientPhone: String,
-    val recipientAddress: String,
+    val recipientName: String?,
+    val recipientPhone: String?,
+    val recipientAddress: String?,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime?
 ) {
@@ -34,6 +35,12 @@ data class ShippingResponse(
                 createdAt = shipping.createdAt,
                 updatedAt = shipping.updatedAt
             )
+        }
+
+        fun forSeller(shipping: Shipping, orderStatus: OrderStatus?): ShippingResponse {
+            val full = from(shipping)
+            if (orderStatus?.isRecipientVisibleToSeller() == true) return full.copy(buyerId = null)
+            return full.copy(buyerId = null, recipientName = null, recipientPhone = null, recipientAddress = null)
         }
     }
 }

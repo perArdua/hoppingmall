@@ -170,6 +170,7 @@ class RefundCommandServiceImplTest {
             items = listOf(RefundItemRequest(orderItemId = 1L, quantity = 1))
         )
 
+        whenever(orderRepository.findById(10L)).thenReturn(Optional.of(createOrder()))
         whenever(paymentQueryPort.findByOrderId(10L)).thenReturn(null)
 
         assertThatThrownBy { service.requestRefund(1L, request) }
@@ -187,6 +188,7 @@ class RefundCommandServiceImplTest {
             pointAmount = BigDecimal("500"), couponId = null, status = "FAILED"
         )
 
+        whenever(orderRepository.findById(10L)).thenReturn(Optional.of(createOrder()))
         whenever(paymentQueryPort.findByOrderId(10L)).thenReturn(failedPayment)
 
         assertThatThrownBy { service.requestRefund(1L, request) }
@@ -201,7 +203,6 @@ class RefundCommandServiceImplTest {
         )
         val order = createOrder(buyerId = 99L)
 
-        whenever(paymentQueryPort.findByOrderId(10L)).thenReturn(payment)
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
 
         assertThatThrownBy { service.requestRefund(1L, request) }
@@ -233,7 +234,6 @@ class RefundCommandServiceImplTest {
         val refund = createRefund()
 
         whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
-        whenever(paymentQueryPort.findById(20L)).thenReturn(payment)
 
         assertThatThrownBy { service.approveRefund(1L, 999L) }
             .isInstanceOf(RefundAccessDeniedException::class.java)
@@ -317,7 +317,6 @@ class RefundCommandServiceImplTest {
             items = listOf(RefundItemRequest(orderItemId = 1L, quantity = 1))
         )
 
-        whenever(paymentQueryPort.findByOrderId(10L)).thenReturn(payment)
         whenever(orderRepository.findById(10L)).thenReturn(Optional.empty())
 
         assertThatThrownBy { service.requestRefund(1L, request) }

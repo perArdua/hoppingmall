@@ -46,6 +46,7 @@ class GrpcOrderQueryService(
     override suspend fun findOrderItemById(request: OrderItemIdRequest): OrderItemResponse {
         val item = orderItemRepository.findByIdOrNull(request.orderItemId)
             ?: throw StatusException(Status.NOT_FOUND.withDescription("OrderItem not found: ${request.orderItemId}"))
+        val orderBuyerId = orderRepository.findByIdOrNull(item.orderId)?.buyerId
         return orderItemResponse {
             id = item.id!!
             orderId = item.orderId
@@ -55,6 +56,7 @@ class GrpcOrderQueryService(
             productPrice = item.productPrice.toPlainString()
             quantity = item.quantity
             totalPrice = item.totalPrice.toPlainString()
+            orderBuyerId?.let { buyerId = it }
         }
     }
 }
