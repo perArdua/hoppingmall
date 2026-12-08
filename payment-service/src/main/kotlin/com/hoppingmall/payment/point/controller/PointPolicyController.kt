@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Slice
+import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -20,6 +21,7 @@ class PointPolicyController(
 ) {
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     fun createPolicy(
         @Valid @RequestBody request: PointPolicyRequest
     ): ApiResponse<PointPolicyResponse> {

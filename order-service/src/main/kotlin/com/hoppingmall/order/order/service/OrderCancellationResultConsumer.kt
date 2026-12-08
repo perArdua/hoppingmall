@@ -2,6 +2,7 @@ package com.hoppingmall.order.order.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.order.common.NotificationType
 import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -99,26 +100,7 @@ class OrderCancellationResultConsumer(
                 orderId = orderId
             )
             log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
-            val savedLog = sagaEventLogRepository.save(log)
-
-            transactionalEventPublisher.publishEvent(
-                aggregateType = "Order",
-                aggregateId = orderId.toString(),
-                eventType = "OrderCancellationNotificationRequested",
-                eventData = mapOf(
-                    "eventType" to "OrderCancellationNotificationRequested",
-                    "eventId" to "notif-cancel-$eventId",
-                    "userId" to order.buyerId,
-                    "type" to "PAYMENT_CANCELLED",
-                    "title" to "주문이 취소되었습니다",
-                    "content" to "주문번호 ${orderId}의 결제 취소가 완료되었습니다.",
-                    "metadata" to orderNotificationMetadata(orderId)
-                ),
-                topic = KafkaTopics.NOTIFICATION,
-                partitionKey = orderId.toString()
-            )
-
-            savedLog
+            sagaEventLogRepository.save(log)
         }
     }
 
@@ -183,7 +165,7 @@ class OrderCancellationResultConsumer(
                     "eventType" to "OrderCancellationFailedNotificationRequested",
                     "eventId" to "notif-cancel-fail-$eventId",
                     "userId" to (order.buyerId),
-                    "type" to "PAYMENT_CANCELLED",
+                    "type" to NotificationType.ORDER_CANCEL_FAILED.name,
                     "title" to "취소 처리에 실패했습니다",
                     "content" to "주문번호 ${orderId}의 결제 취소가 실패했습니다. 고객센터로 문의해주세요. 사유: $reason",
                     "metadata" to orderNotificationMetadata(orderId)

@@ -132,7 +132,7 @@ class ProductSellerOwnershipTest {
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
         }.andExpect {
-            status { isOk() }
+            status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A.toInt()) }
         }
     }
@@ -145,7 +145,7 @@ class ProductSellerOwnershipTest {
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
         }.andExpect {
-            status { isOk() }
+            status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A.toInt()) }
         }
     }
@@ -158,7 +158,7 @@ class ProductSellerOwnershipTest {
             header("X-User-Id", ADMIN.toString())
             header("x-user-role", "ADMIN")
         }.andExpect {
-            status { isOk() }
+            status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_B.toInt()) }
         }
     }

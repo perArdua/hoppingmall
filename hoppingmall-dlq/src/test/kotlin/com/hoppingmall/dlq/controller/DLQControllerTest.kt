@@ -1,17 +1,21 @@
 package com.hoppingmall.dlq.controller
 
+import com.hoppingmall.common.BusinessException
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.dto.DLQRetryResultResponse
 import com.hoppingmall.dlq.dto.DLQStatsResponse
+import com.hoppingmall.dlq.exception.DLQErrorCode
 import com.hoppingmall.dlq.service.DLQCommandService
 import com.hoppingmall.dlq.service.DLQQueryService
+import com.hoppingmall.dlq.service.DLQRetryOutcome
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -96,25 +100,24 @@ class DLQControllerTest {
         @Test
         fun 개별_DLQ_메시지_재처리_성공() {
             val messageId = 123L
-            whenever(dlqCommandService.retryDLQMessage(messageId)).thenReturn(true)
+            whenever(dlqCommandService.retry(messageId)).thenReturn(DLQRetryOutcome.SUCCEEDED)
 
             val response = controller.retryDLQMessage(messageId)
 
             assertEquals("SUCCESS", response.code)
             assertEquals("DLQ 메시지 재처리 성공: ID 123", response.data)
-            verify(dlqCommandService).retryDLQMessage(messageId)
+            verify(dlqCommandService).retry(messageId)
         }
 
         @Test
-        fun 개별_DLQ_메시지_재처리_실패() {
+        fun 개별_DLQ_메시지_재처리_실패는_결과에_맞는_오류_코드로_던진다() {
             val messageId = 456L
-            whenever(dlqCommandService.retryDLQMessage(messageId)).thenReturn(false)
+            whenever(dlqCommandService.retry(messageId)).thenReturn(DLQRetryOutcome.NOT_FOUND)
 
-            val response = controller.retryDLQMessage(messageId)
+            val exception = assertThrows<BusinessException> { controller.retryDLQMessage(messageId) }
 
-            assertEquals("SUCCESS", response.code)
-            assertEquals("DLQ 메시지 재처리 실패: ID 456", response.data)
-            verify(dlqCommandService).retryDLQMessage(messageId)
+            assertEquals(DLQErrorCode.DLQ_MESSAGE_NOT_FOUND, exception.errorCode)
+            verify(dlqCommandService).retry(messageId)
         }
     }
 

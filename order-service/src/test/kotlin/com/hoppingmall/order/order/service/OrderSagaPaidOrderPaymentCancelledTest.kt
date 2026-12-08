@@ -24,7 +24,6 @@ import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
-import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -104,7 +103,7 @@ class OrderSagaPaidOrderPaymentCancelledTest {
     }
 
     @Test
-    fun 결제_완료_주문에_결제_취소_보상이_오면_주문을_취소하고_확정_재고까지_돌리고_취소_알림을_낸다() {
+    fun 결제_완료_주문에_결제_취소_보상이_오면_주문을_취소하고_확정_재고까지_돌리고_알림은_결제_쪽에_맡긴다() {
         val order = orderOf(OrderStatus.PAYING, OrderStatus.PAID)
 
         consumer.handlePaymentCompensation(PAYMENT_CANCELLED_MESSAGE)
@@ -112,7 +111,7 @@ class OrderSagaPaidOrderPaymentCancelledTest {
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        assertThat(publishedNotification()["userId"]).isEqualTo(BUYER_ID)
+        verifyNoNotificationPublished()
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }
 
@@ -151,9 +150,7 @@ class OrderSagaPaidOrderPaymentCancelledTest {
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort, times(2)).cancelConfirmedReservations(listOf(RESERVATION_ID))
         verify(inventoryCommandPort, never()).cancelReservation(any())
-        verify(transactionalEventPublisher, times(1)).publishEvent(
-            any(), any(), eq("OrderCancellationNotificationRequested"), any(), any(), any()
-        )
+        verifyNoNotificationPublished()
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }
 
@@ -164,13 +161,8 @@ class OrderSagaPaidOrderPaymentCancelledTest {
         return order
     }
 
-    private fun publishedNotification(): Map<String, Any?> {
-        val captor = argumentCaptor<Any>()
-        verify(transactionalEventPublisher).publishEvent(
-            eq("Order"), eq(ORDER_ID.toString()), eq("OrderCancellationNotificationRequested"), captor.capture(), eq("notification"), eq(ORDER_ID.toString())
-        )
-        @Suppress("UNCHECKED_CAST")
-        return captor.firstValue as Map<String, Any?>
+    private fun verifyNoNotificationPublished() {
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), eq("notification"), any())
     }
 
     companion object {

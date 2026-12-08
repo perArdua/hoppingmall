@@ -11,9 +11,11 @@ data class ShippingCreateRequest(
     val orderId: Long,
 
     @field:NotBlank
+    @field:Size(max = 255, message = "택배사 이름은 255자 이하여야 합니다.")
     val carrierName: String,
 
     @field:NotBlank
+    @field:Size(max = 255, message = "송장 번호는 255자 이하여야 합니다.")
     val trackingNumber: String,
 
     @field:Size(max = 50, message = "받는 사람 이름은 50자 이하여야 합니다.")
