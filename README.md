@@ -16,14 +16,14 @@
 | Language | Kotlin, Java 21 |
 | Framework | Spring Boot 3.5, Spring Cloud Gateway |
 | DB | MySQL 8.0, H2 (테스트) |
-| Messaging | Kafka (EOS, Transactional Outbox) |
+| Messaging | Kafka (트랜잭션 발행·read_committed, Transactional Outbox) |
 | Cache | Redis Cluster (Redisson), Caffeine |
 | Communication | gRPC, REST (Resilience4j Circuit Breaker) |
 | Auth | JWT (Stateless), Role 기반 (BUYER/SELLER/ADMIN) |
 | Infra | Docker Compose, Kind (K8s), Istio, ArgoCD, Argo Rollouts |
 | Monitoring | Prometheus, Grafana, Loki, Zipkin |
 | CI/CD | GitHub Actions, Canary 배포 (20% → 50% → 100%) |
-| Test | JUnit5, Mockito, EmbeddedKafka, Jacoco (80%+) |
+| Test | JUnit5, Mockito, EmbeddedKafka, Jacoco (CI에서 클래스별 라인 커버리지 80% 검증) |
 
 ## 이벤트 흐름
 
@@ -67,10 +67,10 @@ graph LR
 
 ## 주요 패턴
 
-- **Transactional Outbox** : 이벤트 발행 보장 (5초 주기 스케줄러)
-- **Consumer 멱등성** : eventId 기반 중복 처리 방지 + DataIntegrityViolation catch
+- **Transactional Outbox** : 커밋 직후 발행기를 깨워 바로 발행하고, 놓친 신호는 5초 주기 조회로 메움
+- **Consumer 멱등성** : 발행은 at-least-once라 같은 이벤트가 다시 올 수 있어, eventId 처리 기록의 유니크 제약으로 중복 처리 방지
 - **Saga (2-Phase Step Tracking)** : 분산 트랜잭션 보상 + crash recovery
 - **DLQ** : DB 기반 Dead Letter Queue (자동 재시도, 지수 백오프)
 - **CQRS** : 상품 도메인 Command/Query 서비스 분리
-- **Pessimistic Locking** : 포인트 잔액, 재고 조작 시 비관적 락
+- **Pessimistic Locking** : 포인트 잔액 등은 비관적 락. 재고는 상품마다 여러 행(버킷)으로 나눠 서로 다른 행을 동시에 처리하고, 남은 수량을 합쳐 봐야 할 때만 전체 행을 순서대로 잠금
 - **Circuit Breaker + Retry** : Resilience4j 기반 서비스 간 장애 격리
