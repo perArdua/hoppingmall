@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.ProductServiceApplication
+import com.hoppingmall.product.config.CacheConfig
 import com.hoppingmall.product.internal.InternalInventoryController
 import com.hoppingmall.product.internal.InternalInventoryController.ReserveRequest
 import com.hoppingmall.product.inventory.domain.Inventory
@@ -24,8 +25,14 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.context.TypeExcludeFilter
 import org.springframework.boot.env.YamlPropertySourceLoader
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.cache.CacheManager
+import org.springframework.cache.annotation.EnableCaching
+import org.springframework.cache.support.NoOpCacheManager
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
 import org.springframework.core.type.classreading.MetadataReader
@@ -190,8 +197,7 @@ class BucketModeStartupMySqlIntegrationTest {
         DriverManager.getConnection(MySqlContainerSupport.jdbcUrl(DATABASE), MySqlContainerSupport.username, MySqlContainerSupport.password)
 
     private fun boot(switches: Map<String, String>): ConfigurableApplicationContext =
-        SpringApplicationBuilder(ProductServiceApplication::class.java)
-            .profiles("cache-disabled")
+        SpringApplicationBuilder(ProductServiceApplication::class.java, NoOpCacheTestConfig::class.java)
             .initializers(ApplicationContextInitializer<ConfigurableApplicationContext> {
                 it.beanFactory.registerSingleton(TestClassExcludeFilter::class.java.name, TestClassExcludeFilter())
             })
@@ -262,11 +268,21 @@ class BucketModeStartupMySqlIntegrationTest {
         private val testClassesRoot = BucketModeStartupMySqlIntegrationTest::class.java.protectionDomain.codeSource.location.toString()
 
         override fun match(metadataReader: MetadataReader, metadataReaderFactory: MetadataReaderFactory): Boolean =
-            metadataReader.resource.url.toString().startsWith(testClassesRoot)
+            metadataReader.resource.url.toString().startsWith(testClassesRoot) ||
+                metadataReader.classMetadata.className == CacheConfig::class.java.name
 
         override fun equals(other: Any?): Boolean = other is TestClassExcludeFilter
 
         override fun hashCode(): Int = javaClass.hashCode()
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EnableCaching
+    class NoOpCacheTestConfig {
+
+        @Bean
+        @Primary
+        fun cacheManager(): CacheManager = NoOpCacheManager()
     }
 
     private class FakeOrderLinkService : ReservationLinkServiceGrpc.ReservationLinkServiceImplBase() {
