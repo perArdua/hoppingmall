@@ -2,9 +2,9 @@ package com.hoppingmall.product.statistics.service
 
 import com.hoppingmall.common.time.ServiceTimeZone
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.product.domain.repository.ProductStatisticsRepository
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.statistics.port.CartItemQueryPort
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -47,7 +47,7 @@ class DailyStatisticsCloseCronTest {
         .withBean(ProductStatisticsRepository::class.java, { mock<ProductStatisticsRepository>() })
         .withBean(CartItemQueryPort::class.java, { mock<CartItemQueryPort>() })
         .withBean(InventoryRepository::class.java, { mock<InventoryRepository>() })
-        .withBean(BucketStockService::class.java, { mock<BucketStockService>() })
+        .withBean(ProductStockReader::class.java, { mock<ProductStockReader>() })
         .withBean(ProductStatisticsCommandService::class.java, { mock<ProductStatisticsCommandService>() })
         .withBean(TransactionTemplate::class.java, { mock<TransactionTemplate>() })
         .withBean(TaskScheduler::class.java, { mock<TaskScheduler>() })

@@ -9,6 +9,7 @@ import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.dto.request.InventoryAdjustRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.service.InventoryCommandService
+import com.hoppingmall.product.inventory.service.InventoryQueryService
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.service.ProductQueryService
@@ -155,6 +156,9 @@ class BucketProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOt
     @Autowired
     private lateinit var productQueryService: ProductQueryService
 
+    @Autowired
+    private lateinit var inventoryQueryService: InventoryQueryService
+
     @Test
     fun 버킷이_아직_없는_상품은_첫_예약이_버킷을_만들_때_쓰는_재고_행의_수량을_돌려준다() {
         val productId = product()
@@ -176,5 +180,25 @@ class BucketProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOt
         assertThat(listed.id).isEqualTo(productId)
         assertThat(listed.stockQuantity).isEqualTo(10)
         assertThat(listed.inStock).isTrue()
+    }
+
+    @Test
+    fun 버킷이_아직_없는_상품의_재고_조회는_재고_행의_수량을_돌려주고_첫_예약이_버킷을_만들면_캐시가_비워져_줄어든_수량을_돌려준다() {
+        val reservedAlone = product()
+        val reservedInBatch = product()
+        inventoryRepository.saveAndFlush(Inventory.create(productId = reservedAlone, stockQuantity = 10))
+        inventoryRepository.saveAndFlush(Inventory.create(productId = reservedInBatch, stockQuantity = 10))
+        assertThat(inventoryQueryService.getStock(reservedAlone).stockQuantity).isEqualTo(10)
+        assertThat(inventoryQueryService.getStock(reservedInBatch).stockQuantity).isEqualTo(10)
+
+        inventoryCommandService.reserveStock(reservedAlone, 4)
+        inventoryCommandService.batchReserveStock(listOf(reservedInBatch to 3))
+
+        assertThat(inventoryQueryService.getStock(reservedAlone).stockQuantity).isEqualTo(6)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (inventoryQueryService.getStock(reservedInBatch).stockQuantity != 7 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        assertThat(inventoryQueryService.getStock(reservedInBatch).stockQuantity).isEqualTo(7)
     }
 }

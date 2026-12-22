@@ -2,12 +2,12 @@ package com.hoppingmall.product.statistics.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryQueryService
 import com.hoppingmall.product.product.domain.ProductStatistics
 import com.hoppingmall.product.product.domain.repository.ProductStatisticsRepository
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.statistics.port.CartAggregation
 import com.hoppingmall.product.statistics.port.CartItemQueryPort
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -37,7 +37,7 @@ abstract class ProductStatisticsStockSyncScenarios : MySqlIntegrationTestSupport
     private lateinit var productStatisticsRepository: ProductStatisticsRepository
 
     @Autowired
-    private lateinit var bucketStockService: BucketStockService
+    private lateinit var productStockReader: ProductStockReader
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -83,6 +83,17 @@ abstract class ProductStatisticsStockSyncScenarios : MySqlIntegrationTestSupport
     }
 
     @Test
+    fun 재고_행만_있는_상품의_통계_재고는_재고_행의_수량이다() {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_A, stockQuantity = 12))
+        statistics(PRODUCT_A)
+
+        scheduler().syncCartAndInventory()
+
+        assertThat(statisticsStock(PRODUCT_A)).isEqualTo(12)
+        assertThat(statisticsStock(PRODUCT_A)).isEqualTo(inventoryQueryService.getStock(PRODUCT_A).stockQuantity)
+    }
+
+    @Test
     fun 재고_정보가_없는_상품의_통계_재고는_0이다() {
         statistics(PRODUCT_A)
 
@@ -94,7 +105,7 @@ abstract class ProductStatisticsStockSyncScenarios : MySqlIntegrationTestSupport
     private fun scheduler(): ProductStatisticsScheduler {
         val candidates = listOf(
             productStatisticsRepository, cartPort, inventoryRepository,
-            mock<ProductStatisticsCommandService>(), transactionTemplate, bucketStockService
+            mock<ProductStatisticsCommandService>(), transactionTemplate, productStockReader
         )
         val constructor = ProductStatisticsScheduler::class.java.constructors.single()
         val arguments = constructor.parameterTypes.map { type -> candidates.first { type.isInstance(it) } }

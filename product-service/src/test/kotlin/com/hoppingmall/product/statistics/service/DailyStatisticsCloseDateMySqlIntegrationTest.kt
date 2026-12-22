@@ -1,10 +1,10 @@
 package com.hoppingmall.product.statistics.service
 
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.product.domain.ProductStatistics
 import com.hoppingmall.product.product.domain.repository.ProductStatisticsRepository
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.statistics.port.CartAggregation
 import com.hoppingmall.product.statistics.port.CartItemQueryPort
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -34,7 +34,7 @@ class DailyStatisticsCloseDateMySqlIntegrationTest : MySqlIntegrationTestSupport
     private lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
-    private lateinit var bucketStockService: BucketStockService
+    private lateinit var productStockReader: ProductStockReader
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -70,7 +70,7 @@ class DailyStatisticsCloseDateMySqlIntegrationTest : MySqlIntegrationTestSupport
     private fun scheduler(): ProductStatisticsScheduler {
         val candidates = listOf(
             productStatisticsRepository, cartPort, inventoryRepository,
-            productStatisticsCommandService, transactionTemplate, bucketStockService
+            productStatisticsCommandService, transactionTemplate, productStockReader
         )
         val constructor = ProductStatisticsScheduler::class.java.constructors.single()
         val arguments = constructor.parameterTypes.map { type -> candidates.first { type.isInstance(it) } }
