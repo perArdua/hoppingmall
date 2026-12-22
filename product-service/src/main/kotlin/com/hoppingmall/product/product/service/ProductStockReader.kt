@@ -18,9 +18,11 @@ class ProductStockReader(
         val active = inventoryRepository.findAllByProductIdIn(productIds.distinct()).filter { it.deletedAt == null }
         if (!bucketStockService.enabled) return active.associate { it.productId to it.stockQuantity }
         val totals = bucketStockService.totalStocks(active.map { it.productId })
-        return active.associate { it.productId to (totals[it.productId] ?: 0) }
+        return active.associate { it.productId to (totals[it.productId] ?: it.stockQuantity) }
     }
 
+    fun stock(productId: Long): Int = stocks(listOf(productId))[productId] ?: 0
+
     fun withInStock(response: ProductResponse): ProductResponse =
-        response.copy(inStock = (stocks(listOf(response.id))[response.id] ?: 0) > 0)
+        response.copy(inStock = stock(response.id) > 0)
 }
