@@ -134,6 +134,41 @@ class InventoryCommandServiceBucketModeTest {
     }
 
     @Test
+    fun 단건_예약은_자기_트랜잭션_하나를_열어_커밋한다() {
+        val reservationId = service.reserveStock(1L, 3)
+
+        assertThat(reservationId).isNotBlank()
+        verify(bucketStockService).reserve(eq(1L), eq(3), eq(reservationId))
+        verify(transactionManager).getTransaction(any())
+        verify(transactionManager).commit(any())
+        verify(transactionManager, never()).rollback(any())
+    }
+
+    @Test
+    fun 배치_예약이_실패하면_재고_캐시를_지우지_않는다() {
+        lenient().`when`(bucketStockService.reserve(eq(2L), eq(5), any())).thenThrow(BucketWalkExhaustedException(2L))
+        lenient().`when`(bucketStockService.reserveLockingAll(2L, 5)).thenThrow(InventoryInsufficientStockException())
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
+            .isInstanceOf(InventoryInsufficientStockException::class.java)
+
+        verify(cacheManagerProvider, never()).getIfAvailable()
+        verify(transactionManager, times(2)).rollback(any())
+        verify(transactionManager, never()).commit(any())
+    }
+
+    @Test
+    fun 캐시_매니저가_없어도_배치_예약은_성공한다() {
+        whenever(cacheManagerProvider.getIfAvailable()).thenReturn(null)
+
+        val result = service.batchReserveStock(listOf(1L to 3))
+
+        assertThat(result).containsOnlyKeys(1L)
+        verify(cacheManagerProvider).getIfAvailable()
+        verify(transactionManager).commit(any())
+    }
+
+    @Test
     fun 탐색이_소진되면_트랜잭션을_롤백하고_전체_잠금으로_한_번_다시_실행한다() {
         whenever(bucketStockService.reserve(eq(1L), eq(1), any())).thenThrow(BucketWalkExhaustedException(1L))
 
@@ -326,6 +361,17 @@ class InventoryCommandServiceBucketModeTest {
         verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L, 12L)), any())
         verify(bucketStockService).restore(1L, 7)
         verify(bucketStockService, times(1)).restore(any(), any())
+    }
+
+    @Test
+    fun 잠글_수_있는_예약이_없으면_취소를_건너뛰고_버킷을_복구하지_않는다() {
+        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1", "rsv-2"))).thenReturn(listOf(10L, 11L))
+        whenever(inventoryReservationRepository.lockCancellable(listOf(10L, 11L))).thenReturn(emptyList())
+
+        service.cancelReservations(listOf("rsv-1", "rsv-2"))
+
+        verify(inventoryReservationRepository, never()).cancelByIds(any(), any())
+        verify(bucketStockService, never()).restore(any(), any())
     }
 
     @Test
