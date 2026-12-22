@@ -62,6 +62,18 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
+    fun 방식_값이_대문자_BUCKET이어도_헤더가_있으면_기한이_설정된다() = inMode("BUCKET") { mockMvc ->
+        captureDeadlineOnBatchReserve()
+        val before = System.currentTimeMillis()
+
+        mockMvc.batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
+
+        val after = System.currentTimeMillis()
+        assertThat(seenDeadline.get()).isNotNull()
+        assertThat(seenDeadline.get()!!).isBetween(before + 5000, after + 5000)
+    }
+
+    @Test
     fun single_모드의_기본_설정이면_헤더가_와도_기한이_없다() = inSingleModeByDefault { mockMvc ->
         captureDeadlineOnBatchReserve()
 
@@ -138,8 +150,10 @@ class InternalInventoryReserveBudgetTest {
         }
     }
 
-    private fun inBucketMode(test: (MockMvc) -> Unit) =
-        withController(contextRunner.withPropertyValues("inventory.mode=bucket", "inventory.link-check.enabled=true"), test)
+    private fun inBucketMode(test: (MockMvc) -> Unit) = inMode("bucket", test)
+
+    private fun inMode(mode: String, test: (MockMvc) -> Unit) =
+        withController(contextRunner.withPropertyValues("inventory.mode=$mode", "inventory.link-check.enabled=true"), test)
 
     private fun inSingleModeByDefault(test: (MockMvc) -> Unit) = withController(contextRunner, test)
 
