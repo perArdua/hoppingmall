@@ -23,6 +23,8 @@ class BucketStockService(
 ) {
     val enabled: Boolean = mode.equals(MODE_BUCKET, ignoreCase = true)
 
+    private val bucketNos: List<Int> = (0 until bucketCount).toList()
+
     private val bucketAttempts = DistributionSummary.builder("inventory.reserve.bucket_attempts")
         .description("Bucket lock attempts per reserve before success or fallback")
         .register(meterRegistry)
@@ -112,11 +114,11 @@ class BucketStockService(
         return true
     }
 
-    fun totalStock(productId: Long): Int = inventoryBucketRepository.sumStock(productId).toInt()
+    fun totalStock(productId: Long): Int = inventoryBucketRepository.sumStock(productId, bucketNos).toInt()
 
     fun totalStocks(productIds: List<Long>): Map<Long, Int> {
         if (productIds.isEmpty()) return emptyMap()
-        return inventoryBucketRepository.sumStockByProductIds(productIds)
+        return inventoryBucketRepository.sumStockByProductIds(productIds, bucketNos)
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toInt() }
     }
 

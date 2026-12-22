@@ -62,6 +62,9 @@ class ProductWithdrawalRestrictionTest {
     @Mock
     private lateinit var inventoryRepository: InventoryRepository
 
+    @Mock
+    private lateinit var productStockReader: ProductStockReader
+
     private val objectMapper = ObjectMapper()
         .registerKotlinModule()
         .registerModule(JavaTimeModule())
@@ -150,7 +153,7 @@ class ProductWithdrawalRestrictionTest {
         whenever(productRepository.findNullableById(PRODUCT_ID)).thenReturn(product)
         whenever(productRepository.findAllById(listOf(PRODUCT_ID))).thenReturn(listOf(product))
         whenever(productImageRepository.findByProductIdOrderBySortOrder(PRODUCT_ID)).thenReturn(emptyList())
-        val controller = InternalProductController(productRepository, productImageRepository, inventoryRepository)
+        val controller = InternalProductController(productRepository, productImageRepository, productStockReader)
 
         val single = json(controller.getProduct(PRODUCT_ID).body!!)
         val many = json(controller.getProductsByIds(listOf(PRODUCT_ID)).body!!.single())
@@ -167,7 +170,7 @@ class ProductWithdrawalRestrictionTest {
         whenever(productRepository.findNullableById(PRODUCT_ID)).thenReturn(product)
         whenever(productRepository.findAllById(listOf(PRODUCT_ID))).thenReturn(listOf(product))
         whenever(productImageRepository.findByProductIdOrderBySortOrder(PRODUCT_ID)).thenReturn(emptyList())
-        val grpc = GrpcProductQueryService(productRepository, productImageRepository, inventoryRepository)
+        val grpc = GrpcProductQueryService(productRepository, productImageRepository, productStockReader)
 
         val single = runBlocking { grpc.findProductById(ProductIdRequest.newBuilder().setProductId(PRODUCT_ID).build()) }
         val many = runBlocking {

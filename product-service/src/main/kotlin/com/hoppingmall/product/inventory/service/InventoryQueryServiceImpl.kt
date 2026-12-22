@@ -3,6 +3,7 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.dto.response.InventoryResponse
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
+import com.hoppingmall.product.product.service.ProductStockReader
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -11,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional
 @Transactional(readOnly = true)
 class InventoryQueryServiceImpl(
     private val inventoryRepository: InventoryRepository,
-    private val bucketStockService: BucketStockService
+    private val productStockReader: ProductStockReader
 ) : InventoryQueryService {
 
     @Cacheable(cacheNames = ["inventory"], key = "#productId", sync = true)
@@ -20,8 +21,6 @@ class InventoryQueryServiceImpl(
             ?.takeIf { it.deletedAt == null }
             ?: throw InventoryNotFoundException()
 
-        val response = InventoryResponse.from(inventory)
-        if (!bucketStockService.enabled) return response
-        return response.copy(stockQuantity = bucketStockService.totalStock(productId))
+        return InventoryResponse.from(inventory).copy(stockQuantity = productStockReader.stockOf(inventory))
     }
 }

@@ -1,12 +1,11 @@
 package com.hoppingmall.product.internal
 
 import com.hoppingmall.product.common.enums.ProductStatus
-import com.hoppingmall.product.inventory.domain.Inventory
-import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.ProductImage
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.support.withId
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -33,7 +32,7 @@ class InternalProductControllerTest {
     private lateinit var productImageRepository: ProductImageRepository
 
     @Mock
-    private lateinit var inventoryRepository: InventoryRepository
+    private lateinit var productStockReader: ProductStockReader
 
     @InjectMocks
     private lateinit var controller: InternalProductController
@@ -94,7 +93,7 @@ class InternalProductControllerTest {
         ).withId(1L)
         whenever(productRepository.findNullableById(1L)).thenReturn(product)
         whenever(productImageRepository.findByProductIdOrderBySortOrder(1L)).thenReturn(emptyList())
-        whenever(inventoryRepository.findByProductId(1L)).thenReturn(Inventory.create(productId = 1L, stockQuantity = 7))
+        whenever(productStockReader.stock(1L)).thenReturn(7)
 
         val body = controller.getProduct(1L).body!!
 
@@ -115,8 +114,7 @@ class InternalProductControllerTest {
             ).withId(2L)
         )
         whenever(productRepository.findAllById(listOf(1L, 2L))).thenReturn(products)
-        whenever(inventoryRepository.findAllByProductIdIn(listOf(1L, 2L)))
-            .thenReturn(listOf(Inventory.create(productId = 1L, stockQuantity = 3)))
+        whenever(productStockReader.stocks(listOf(1L, 2L))).thenReturn(mapOf(1L to 3))
 
         val body = controller.getProductsByIds(listOf(1L, 2L)).body!!
 

@@ -7,7 +7,6 @@ import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.common.event.AvroJsonDeserializer
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.repository.OutboxEventRepository
-import com.hoppingmall.outbox.scheduler.OutboxEventPublisher
 import com.hoppingmall.outbox.scheduler.OutboxPublishWaker
 import com.hoppingmall.outbox.service.OutboxEventWriter
 import com.hoppingmall.payment.outbox.service.TransactionalEventPublisherImpl
@@ -55,7 +54,7 @@ class PaymentCompensationEventReadTest {
     private lateinit var outboxEventRepository: OutboxEventRepository
 
     @Mock
-    private lateinit var outboxEventPublisher: OutboxEventPublisher
+    private lateinit var outboxPublishWaker: OutboxPublishWaker
 
     @Mock
     private lateinit var compensationEventLogService: CompensationEventLogService
@@ -170,7 +169,7 @@ class PaymentCompensationEventReadTest {
     }
 
     private fun outboxEventWriter() =
-        OutboxEventWriter(outboxEventRepository, productionObjectMapper, OutboxPublishWaker(outboxEventPublisher, false))
+        OutboxEventWriter(outboxEventRepository, productionObjectMapper, outboxPublishWaker)
 
     private fun paymentEventService() = PaymentEventService(
         KafkaPaymentEventPublisher(TransactionalEventPublisherImpl(outboxEventWriter()))
