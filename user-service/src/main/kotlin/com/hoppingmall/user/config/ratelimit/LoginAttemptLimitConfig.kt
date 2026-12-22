@@ -13,13 +13,13 @@ import java.time.Clock
 class LoginAttemptLimitConfig {
 
     @Bean
-    @Profile("!test & !loadtest")
+    @Profile("!test")
     fun loginAttemptLimiter(redissonClient: RedissonClient, properties: LoginAttemptLimitProperties): LoginAttemptLimiter {
         return RedisLoginAttemptLimiter(redissonClient, Clock.systemUTC(), properties)
     }
 
     @Bean
-    @Profile("test | loadtest")
+    @Profile("test")
     fun noOpLoginAttemptLimiter(): LoginAttemptLimiter {
         return NoOpLoginAttemptLimiter()
     }
