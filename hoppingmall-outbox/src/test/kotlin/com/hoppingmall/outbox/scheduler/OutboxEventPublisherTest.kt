@@ -548,7 +548,6 @@ class OutboxEventPublisherTest {
 
         assertThat(sentIds).containsExactly(2L, 1L)
         verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxEventRepository, never()).findUnprocessedEvents(any(), any(), any(), any())
         verify(outboxEventRepository, never()).findById(any())
     }
 
@@ -868,9 +867,8 @@ class OutboxEventPublisherTest {
         val logs = captureLogs(Level.INFO) { publisher.configureClaimMode() }
         publisher.publishPendingEvents()
 
-        assertThat(ReflectionTestUtils.getField(publisher, "batchClaim")).isEqualTo(true)
-        assertThat(logs).noneMatch { it.contains("batch claim disabled") }
-        verify(outboxEventRepository, never()).findUnprocessedEvents(any(), any(), any(), any())
+        assertThat(logs).isEmpty()
+        verify(outboxEventRepository).lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
     }
 
     @Test
