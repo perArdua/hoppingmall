@@ -12,7 +12,9 @@ import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryQueryService
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.dto.response.ProductResponse
 import com.hoppingmall.product.product.service.ProductQueryService
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -42,6 +44,11 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
 
     @Autowired
     private lateinit var productRepository: ProductRepository
+
+    @Autowired
+    private lateinit var productStockReader: ProductStockReader
+
+    protected abstract val stockSelectsPerRead: Long
 
     @AfterEach
     fun deleteProducts() {
@@ -107,6 +114,29 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
         assertThat(stockReads(productId)).isEqualTo(StockReads.all(0))
     }
 
+    @Test
+    fun 재고_읽기는_트랜잭션을_열지_않고_재고_SELECT만_보낸다() {
+        val productId = productWithStock(8)
+        val otherProductId = productWithStock(5)
+
+        assertThat(statementsSentBy { productStockReader.stock(productId) })
+            .isEqualTo(mapOf(STOCK_SELECT to stockSelectsPerRead))
+        assertThat(statementsSentBy { productStockReader.stocks(listOf(productId, otherProductId)) })
+            .isEqualTo(mapOf(STOCK_SELECT to stockSelectsPerRead))
+    }
+
+    @Test
+    fun 상품_상세의_재고_여부는_읽기_전용_트랜잭션_하나_안에서_읽는다() {
+        val productId = productWithStock(8)
+        val response = ProductResponse.from(productRepository.findById(productId).orElseThrow(), emptyList(), null)
+
+        assertThat(statementsSentBy { productStockReader.withInStock(response) })
+            .containsEntry(STOCK_SELECT, stockSelectsPerRead)
+            .containsEntry("SET SESSION TRANSACTION READ ONLY", 1L)
+            .containsEntry("COMMIT", 1L)
+            .doesNotContainKey("ROLLBACK")
+    }
+
     protected fun stockReads(productId: Long) = StockReads(
         grpcSingle = runBlocking {
             grpcProductQueryService.findProductById(ProductIdRequest.newBuilder().setProductId(productId).build())
@@ -132,6 +162,33 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
     private fun httpStocks(productIds: List<Long>): Map<Long, Int> =
         internalProductController.getProductsByIds(productIds).body!!.associate { it.id to it.stockQuantity }
 
+    private fun statementsSentBy(read: () -> Unit): Map<String, Long> =
+        (1..MEASURE_ROUNDS)
+            .map {
+                val before = statementCounts()
+                read()
+                statementCounts().mapValues { (kind, count) -> count - (before[kind] ?: 0L) }
+            }
+            .reduce { fewest, sent -> fewest.mapValues { (kind, count) -> minOf(count, sent[kind] ?: 0L) } }
+            .filterValues { it > 0L }
+
+    private fun statementCounts(): Map<String, Long> =
+        jdbcTemplate.query(
+            """
+            SELECT DIGEST_TEXT, COUNT_STAR FROM performance_schema.events_statements_summary_by_digest
+            WHERE SCHEMA_NAME = DATABASE() AND DIGEST_TEXT IS NOT NULL
+            """.trimIndent()
+        ) { rs, _ -> rs.getString(1) to rs.getLong(2) }
+            .mapNotNull { (digest, count) -> statementKind(digest)?.let { it to count } }
+            .groupingBy { it.first }
+            .fold(0L) { total, (_, count) -> total + count }
+
+    private fun statementKind(digest: String): String? = when {
+        TRANSACTION_STATEMENT.containsMatchIn(digest) -> digest
+        digest.startsWith("SELECT") && STOCK_TABLES.any { it in digest } -> STOCK_SELECT
+        else -> null
+    }
+
     protected data class StockReads(val grpcSingle: Int, val grpcList: Int, val httpSingle: Int, val httpList: Int) {
         companion object {
             fun all(stock: Int) = StockReads(stock, stock, stock, stock)
@@ -141,17 +198,26 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
     protected companion object {
         const val SELLER_ID = 97_600L
         const val CATEGORY_ID = 1L
+        const val STOCK_SELECT = "재고 SELECT"
+        const val MEASURE_ROUNDS = 3
+        val STOCK_TABLES = listOf("`inventories`", "`inventory_buckets`")
+        val TRANSACTION_STATEMENT = Regex("^(COMMIT|ROLLBACK|BEGIN|START TRANSACTION|SET SESSION TRANSACTION|SET `autocommit`)")
     }
 }
 
 @DisplayName("다른 서비스가 받는 상품 재고 수량 MySQL 통합 테스트 (single 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOtherServicesScenarios()
+class SingleProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOtherServicesScenarios() {
+
+    override val stockSelectsPerRead = 1L
+}
 
 @DisplayName("다른 서비스가 받는 상품 재고 수량 MySQL 통합 테스트 (bucket 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class BucketProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOtherServicesScenarios() {
+
+    override val stockSelectsPerRead = 2L
 
     @Autowired
     private lateinit var productQueryService: ProductQueryService
