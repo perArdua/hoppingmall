@@ -13,6 +13,8 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.timeout
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -22,9 +24,9 @@ import java.sql.Connection
 import java.sql.DatabaseMetaData
 import javax.sql.DataSource
 
-@DisplayName("MySQL에 연결된 outbox 발행기의 기동")
+@DisplayName("제품 이름만 MySQL로 답하는 목 DataSource로 띄운 outbox 발행기와 깨우기의 기본 기동")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OutboxPublisherStartupTest {
+class OutboxPublisherMockMySqlStartupTest {
 
     private val contextRunner = ApplicationContextRunner()
         .withBean(OutboxEventRepository::class.java, { mock<OutboxEventRepository>() })
@@ -34,18 +36,35 @@ class OutboxPublisherStartupTest {
         .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withBean(OutboxBrokerBackoff::class.java)
         .withBean(OutboxEventPublisher::class.java)
-        .withBean(DataSource::class.java, { mySqlDataSource() })
+        .withBean(DataSource::class.java, { dataSourceReportingMySql() })
 
     @Test
-    fun 기본_설정이면_컨텍스트가_뜨고_경고를_남기지_않는다() {
+    fun 기본_설정이면_컨텍스트가_경고_없이_뜨고_발행기는_잠금_조회로_일괄_선점한다() {
         val problems = captureProblems {
             contextRunner.run { context ->
                 assertThat(context).hasNotFailed()
                 assertThat(context).hasSingleBean(OutboxEventPublisher::class.java)
+
+                context.getBean(OutboxEventPublisher::class.java).publishPendingEvents()
+
+                verify(context.getBean(OutboxEventRepository::class.java))
+                    .lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
             }
         }
 
         assertThat(problems).isEmpty()
+    }
+
+    @Test
+    fun 기본_설정이면_커밋_뒤_깨우기_요청이_발행기를_깨워_잠금_조회로_일괄_선점한다() {
+        contextRunner.withBean(OutboxPublishWaker::class.java).run { context ->
+            assertThat(context).hasNotFailed()
+
+            context.getBean(OutboxPublishWaker::class.java).requestAfterCommit()
+
+            verify(context.getBean(OutboxEventRepository::class.java), timeout(5_000))
+                .lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
+        }
     }
 
     @Test
@@ -65,7 +84,7 @@ class OutboxPublisherStartupTest {
         )
     }
 
-    private fun mySqlDataSource(): DataSource {
+    private fun dataSourceReportingMySql(): DataSource {
         val metaData = mock<DatabaseMetaData>()
         whenever(metaData.databaseProductName).thenReturn("MySQL")
         val connection = mock<Connection>()
