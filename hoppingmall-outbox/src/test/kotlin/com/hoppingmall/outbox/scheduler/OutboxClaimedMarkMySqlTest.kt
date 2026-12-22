@@ -323,6 +323,64 @@ class OutboxClaimedMarkMySqlTest {
     }
 
     @Test
+    fun 정상_완료_뒤_행은_PUBLISHED로_처리가_끝나고_완료_시각과_갱신_시각만_새로_찍힌다() {
+        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+        val (published, window) = runAndSnapshot(Seed("done", "PENDING", 0, createdAt)) {
+            batchPublisher(fakeKafka().template).publishPendingEvents()
+        }
+
+        assertThat(published["status"]).isEqualTo("PUBLISHED")
+        assertThat(published["processed"]).isEqualTo(true)
+        assertThat(published["retry_count"]).isEqualTo(0)
+        assertThat(published["error_message"]).isNull()
+        assertThat(time(published["created_at"])).isEqualTo(createdAt)
+        assertTimeRule(published, window)
+    }
+
+    @Test
+    fun 메시지_쪽_실패_뒤_행은_재시도_횟수가_늘고_한도에_닿으면_처리가_끝난_것으로_멈춘다() {
+        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+        val (retryable, _) = runAndSnapshot(Seed("fail", "PENDING", 0, createdAt)) {
+            batchPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
+                .publishPendingEvents()
+        }
+        val (exhausted, window) = runAndSnapshot(Seed("fail", "FAILED", 2, createdAt)) {
+            batchPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
+                .publishPendingEvents()
+        }
+
+        assertThat(retryable["status"]).isEqualTo("FAILED")
+        assertThat(retryable["retry_count"]).isEqualTo(1)
+        assertThat(retryable["error_message"]).isEqualTo("record too large")
+        assertThat(retryable["processed"]).isEqualTo(false)
+        assertThat(retryable["processed_at"]).isNull()
+        assertThat(exhausted["status"]).isEqualTo("FAILED")
+        assertThat(exhausted["retry_count"]).isEqualTo(3)
+        assertThat(exhausted["error_message"]).isEqualTo("Max retries exceeded: record too large")
+        assertThat(exhausted["processed"]).isEqualTo(true)
+        assertThat(time(exhausted["processed_at"])).isBetween(window.first, window.second)
+    }
+
+    @Test
+    fun 브로커_실패_뒤_행은_재시도_횟수와_오류_문구를_건드리지_않고_PENDING으로_돌아간다() {
+        listOf("PENDING" to 0, "FAILED" to 2).forEach { (status, retry) ->
+            val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+            val (released, _) = runAndSnapshot(Seed("released", status, retry, createdAt)) {
+                batchPublisher(fakeKafka(failWith = TimeoutException("broker down")).template).publishPendingEvents()
+            }
+
+            assertThat(released["status"]).describedAs(status).isEqualTo("PENDING")
+            assertThat(released["retry_count"]).describedAs(status).isEqualTo(retry)
+            assertThat(released["error_message"]).describedAs(status).isNull()
+            assertThat(released["processed"]).describedAs(status).isEqualTo(false)
+            assertThat(released["processed_at"]).describedAs(status).isNull()
+        }
+    }
+
+    @Test
     fun 멈춘_행은_parked로_세고_수동으로_다시_넣으면_다음_발행에_나간다() {
         val at = LocalDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.MICROS)
         jdbcTemplate.batchUpdate(
