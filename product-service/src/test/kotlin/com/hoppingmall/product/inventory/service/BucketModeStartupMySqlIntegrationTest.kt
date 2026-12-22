@@ -66,13 +66,17 @@ class BucketModeStartupMySqlIntegrationTest {
     }
 
     @Test
-    fun docker와_k8s_프로필은_버킷_모드와_링크_확인을_함께_켠다() {
+    fun docker와_k8s_프로필은_버킷_모드를_켜고_재고_설정이_서로_같다() {
         val docker = inventorySwitches("application-docker.yml")
 
-        assertThat(docker)
-            .containsEntry("inventory.mode", "bucket")
-            .containsEntry("inventory.link-check.enabled", "true")
+        assertThat(docker).containsEntry("inventory.mode", "bucket")
         assertThat(inventorySwitches("application-k8s.yml")).isEqualTo(docker)
+    }
+
+    @Test
+    fun docker와_k8s_프로필은_링크_확인을_켠다() {
+        assertThat(inventorySwitches("application-docker.yml")).containsEntry("inventory.link-check.enabled", "true")
+        assertThat(inventorySwitches("application-k8s.yml")).containsEntry("inventory.link-check.enabled", "true")
     }
 
     @Test
