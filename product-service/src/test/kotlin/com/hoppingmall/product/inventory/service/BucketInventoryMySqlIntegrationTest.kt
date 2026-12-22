@@ -9,6 +9,7 @@ import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
+import com.hoppingmall.product.inventory.exception.code.InventoryErrorCode
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -366,6 +367,69 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(reservationRows(second)).containsExactly(Triple(reservations.getValue(second), 4, "CONFIRMED"))
         assertThat(bucketStocks(first).sum()).isEqualTo(7)
         assertThat(bucketStocks(second).sum()).isEqualTo(6)
+    }
+
+    @Test
+    fun 배치_예약에서_가운데_상품의_재고가_부족하면_재고_부족_예외와_INV002로_끝나고_아무것도_남지_않는다() {
+        val first = 10_671L
+        val short = 10_672L
+        val third = 10_673L
+        seedWithInventory(first, split(10))
+        seedWithInventory(short, split(1))
+        seedWithInventory(third, split(30))
+
+        val thrown = catchThrowable {
+            commandService.batchReserveStock(listOf(first to 1, short to 2, third to 3))
+        }
+
+        assertThat(thrown).isExactlyInstanceOf(InventoryInsufficientStockException::class.java)
+        assertThat((thrown as InventoryInsufficientStockException).errorCode).isEqualTo(InventoryErrorCode.INVENTORY_INSUFFICIENT_STOCK)
+        assertThat(thrown.errorCode.code).isEqualTo("INV002")
+        assertThat(bucketStocks(first)).isEqualTo(split(10))
+        assertThat(bucketStocks(short)).isEqualTo(split(1))
+        assertThat(bucketStocks(third)).isEqualTo(split(30))
+        assertThat(reservationCount()).isZero()
+    }
+
+    @Test
+    fun 여러_상품_배치_취소는_상품마다_버킷_합을_되돌리고_예약은_모두_CANCELLED가_된다() {
+        val first = 10_681L
+        val second = 10_682L
+        val third = 10_683L
+        seedWithInventory(first, split(80))
+        seedWithInventory(second, split(40))
+        seedWithInventory(third, split(60))
+        val reservations = commandService.batchReserveStock(listOf(first to 3, second to 5, third to 7))
+        assertThat(listOf(first, second, third).map { bucketStocks(it).sum() }).containsExactly(77, 35, 53)
+
+        commandService.cancelReservations(reservations.values.toList())
+
+        listOf(first to 3, second to 5, third to 7).forEach { (productId, quantity) ->
+            assertThat(reservationRows(productId)).containsExactly(Triple(reservations.getValue(productId), quantity, "CANCELLED"))
+        }
+        assertThat(listOf(first, second, third).map { bucketStocks(it).sum() }).containsExactly(80, 40, 60)
+        listOf(first, second, third).forEach { assertThat(bucketStocks(it)).allMatch { stock -> stock >= 0 } }
+    }
+
+    @Test
+    fun 재고_행과_버킷이_모두_없어진_상품의_예약_취소는_재고_없음_예외로_끝나고_같이_묶인_예약까지_RESERVED로_남는다() {
+        val kept = 10_691L
+        val orphan = 10_692L
+        seedWithInventory(kept, split(10))
+        seedWithInventory(orphan, split(10))
+        val reservations = commandService.batchReserveStock(listOf(kept to 3, orphan to 2))
+        jdbcTemplate.update("DELETE FROM inventory_buckets WHERE product_id = ?", orphan)
+        jdbcTemplate.update("DELETE FROM inventories WHERE product_id = ?", orphan)
+
+        val single = catchThrowable { commandService.cancelReservation(reservations.getValue(orphan)) }
+        val batch = catchThrowable { commandService.cancelReservations(reservations.values.toList()) }
+
+        assertThat(single).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        assertThat(batch).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        assertThat(reservationRows(kept)).containsExactly(Triple(reservations.getValue(kept), 3, "RESERVED"))
+        assertThat(reservationRows(orphan)).containsExactly(Triple(reservations.getValue(orphan), 2, "RESERVED"))
+        assertThat(bucketStocks(kept).sum()).isEqualTo(7)
+        assertThat(bucketStocks(orphan)).isEmpty()
     }
 
     @Test
