@@ -29,7 +29,7 @@ import org.springframework.web.context.request.ServletRequestAttributes
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 
-@DisplayName("IdempotencyAspect 트랜잭션 안 기록·커밋 선점 경로")
+@DisplayName("IdempotencyAspect 커밋 선점 경로")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 @ExtendWith(MockitoExtension::class)
 class IdempotencyAspectCommitPathTest {
@@ -82,32 +82,7 @@ class IdempotencyAspectCommitPathTest {
     )
 
     @Nested
-    @DisplayName("기본값")
-    inner class Defaults {
-
-        @Test
-        fun 커밋_선점으로_표시된_엔드포인트는_락_없이_선점_보관함을_연다() {
-            whenever(idempotent.claimByCommit).thenReturn(true)
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            var claimKey: String? = null
-            whenever(joinPoint.proceed()).thenAnswer {
-                claimKey = IdempotencyRequestContext.claimKey()
-                IdempotencyRequestContext.current()!!.savedInTransaction = true
-                ResponseEntity.status(HttpStatus.CREATED).body(mapOf("id" to 1))
-            }
-
-            aspect.handleIdempotency(joinPoint, idempotent)
-
-            assertThat(claimKey).hasSize(64)
-            assertThat(IdempotencyRequestContext.current()).isNull()
-            verify(redissonClient, never()).getLock(any<String>())
-            verify(idempotencyService, never()).save(any(), any(), any(), any(), any(), any(), any())
-        }
-    }
-
-    @Nested
-    @DisplayName("claim-by-commit 켬")
+    @DisplayName("커밋 선점 표시에 따른 길")
     inner class ClaimByCommit {
 
         @Test
