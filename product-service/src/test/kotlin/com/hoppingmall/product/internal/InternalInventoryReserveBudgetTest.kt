@@ -22,14 +22,19 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import java.util.concurrent.atomic.AtomicReference
 
 @DisplayName("내부 재고 예약 예산 헤더 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
+@SpringBootTest(
+    properties = [
+        "spring.main.allow-bean-definition-overriding=true",
+        "inventory.mode=bucket",
+        "inventory.link-check.enabled=true"
+    ]
+)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestCacheConfig::class)
@@ -37,9 +42,6 @@ class InternalInventoryReserveBudgetTest {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var controller: InternalInventoryController
 
     @MockitoBean
     private lateinit var inventoryCommandService: InventoryCommandService
@@ -54,13 +56,11 @@ class InternalInventoryReserveBudgetTest {
 
     @AfterEach
     fun tearDown() {
-        setBudgetEnabled(false)
         ReserveDeadline.clear()
     }
 
     @Test
-    fun 플래그가_켜지고_헤더가_있으면_받은_시각에_예산을_더한_기한이_설정된다() {
-        setBudgetEnabled(true)
+    fun 헤더가_있으면_받은_시각에_예산을_더한_기한이_설정된다() {
         captureDeadlineOnBatchReserve()
         val before = System.currentTimeMillis()
 
@@ -72,17 +72,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 플래그가_꺼져_있으면_헤더가_와도_기한이_없다() {
-        captureDeadlineOnBatchReserve()
-
-        batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
-
-        assertThat(seenDeadline.get()).isNull()
-    }
-
-    @Test
-    fun 플래그가_켜져도_헤더가_없거나_0_이하이면_기한이_없다() {
-        setBudgetEnabled(true)
+    fun 헤더가_없거나_0_이하이면_기한이_없다() {
         captureDeadlineOnBatchReserve()
 
         listOf(null, "0", "-5").forEach { header ->
@@ -96,7 +86,6 @@ class InternalInventoryReserveBudgetTest {
 
     @Test
     fun 요청이_예외로_끝나도_기한은_정리되어_다음_요청에_남지_않는다() {
-        setBudgetEnabled(true)
         whenever(inventoryCommandService.batchReserveStock(any())).thenAnswer {
             seenDeadline.set(ReserveDeadline.current())
             throw InventoryBusyException()
@@ -117,7 +106,6 @@ class InternalInventoryReserveBudgetTest {
 
     @Test
     fun 요청이_정상으로_끝나도_기한은_정리된다() {
-        setBudgetEnabled(true)
         captureDeadlineOnBatchReserve()
 
         batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
@@ -128,7 +116,6 @@ class InternalInventoryReserveBudgetTest {
 
     @Test
     fun 단건_예약_엔드포인트는_예산_헤더를_읽지_않는다() {
-        setBudgetEnabled(true)
         whenever(inventoryCommandService.reserveStock(1L, 2)).thenAnswer {
             seenDeadline.set(ReserveDeadline.current())
             "rsv-1"
@@ -145,7 +132,6 @@ class InternalInventoryReserveBudgetTest {
 
     @Test
     fun 예산_초과로_거절되면_429와_INV006을_응답한다() {
-        setBudgetEnabled(true)
         whenever(inventoryCommandService.batchReserveStock(any())).thenThrow(InventoryBudgetExceededException())
 
         batchReserve(budgetHeader = "5000").andExpect {
@@ -167,10 +153,6 @@ class InternalInventoryReserveBudgetTest {
             seenDeadline.set(ReserveDeadline.current())
             mapOf(1L to "rsv-1")
         }
-    }
-
-    private fun setBudgetEnabled(enabled: Boolean) {
-        ReflectionTestUtils.setField(controller, "budgetEnabled", enabled)
     }
 
     companion object {
