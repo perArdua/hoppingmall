@@ -1,9 +1,9 @@
 package com.hoppingmall.product.statistics.service
 
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.product.domain.repository.ProductStatisticsRepository
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.statistics.port.CartItemQueryPort
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Profile
@@ -18,7 +18,7 @@ class ProductStatisticsScheduler(
     private val productStatisticsRepository: ProductStatisticsRepository,
     private val cartItemQueryPort: CartItemQueryPort,
     private val inventoryRepository: InventoryRepository,
-    private val bucketStockService: BucketStockService,
+    private val productStockReader: ProductStockReader,
     private val productStatisticsCommandService: ProductStatisticsCommandService,
     private val transactionTemplate: TransactionTemplate
 ) {
@@ -45,7 +45,8 @@ class ProductStatisticsScheduler(
                     productStatisticsRepository.findAllByIdInForUpdate(ids)
                 }
                 val productIds = lockedStats.map { it.productId }
-                val stockMap = currentStocks(productIds)
+                val inventories = if (productIds.isEmpty()) emptyList() else inventoryRepository.findAllByProductIdIn(productIds)
+                val stockMap = productStockReader.stocksOf(inventories)
 
                 for (stats in lockedStats) {
                     val cart = cartMap[stats.productId]
@@ -71,13 +72,6 @@ class ProductStatisticsScheduler(
         productStatisticsCommandService.flushDailySnapshot()
         logger.info("일별 통계 마감 완료")
     }
-
-    private fun currentStocks(productIds: List<Long>): Map<Long, Int> =
-        if (bucketStockService.enabled) {
-            bucketStockService.totalStocks(productIds)
-        } else {
-            inventoryRepository.findAllByProductIdIn(productIds).associate { it.productId to it.stockQuantity }
-        }
 
     companion object {
         private const val SYNC_BATCH_SIZE = 500

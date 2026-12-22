@@ -1,8 +1,8 @@
 package com.hoppingmall.product.grpc
 
-import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStockReader
 import io.grpc.Status
 import io.grpc.StatusException
 import net.devh.boot.grpc.server.service.GrpcService
@@ -11,7 +11,7 @@ import net.devh.boot.grpc.server.service.GrpcService
 class GrpcProductQueryService(
     private val productRepository: ProductRepository,
     private val productImageRepository: ProductImageRepository,
-    private val inventoryRepository: InventoryRepository
+    private val productStockReader: ProductStockReader
 ) : ProductQueryServiceGrpcKt.ProductQueryServiceCoroutineImplBase() {
 
     override suspend fun findProductById(request: ProductIdRequest): ProductResponse {
@@ -26,7 +26,7 @@ class GrpcProductQueryService(
             sellerId = product.sellerId
             imageUrl = firstImageUrl
             status = product.status.name
-            stockQuantity = inventoryRepository.findByProductId(request.productId)?.stockQuantity ?: 0
+            stockQuantity = productStockReader.stock(request.productId)
             withdrawalRestricted = product.withdrawalRestricted
             withdrawalRestrictionReason = product.withdrawalRestrictionReason?.name ?: ""
         }
@@ -34,7 +34,7 @@ class GrpcProductQueryService(
 
     override suspend fun findProductsByIds(request: ProductIdsRequest): ProductListResponse {
         val found = productRepository.findAllById(request.productIdsList)
-        val stocks = inventoryRepository.findAllByProductIdIn(request.productIdsList).associate { it.productId to it.stockQuantity }
+        val stocks = productStockReader.stocks(request.productIdsList)
         return productListResponse {
             products.addAll(
                 found.map { product ->
