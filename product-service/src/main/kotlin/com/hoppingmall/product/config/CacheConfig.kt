@@ -25,7 +25,7 @@ import java.time.Duration
 
 @Configuration
 @EnableCaching
-@Profile("!test & !cache-disabled")
+@Profile("!test")
 class CacheConfig {
 
     @Bean

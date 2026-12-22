@@ -25,7 +25,7 @@ class SecurityConfig(
     override fun configureServiceEndpoints(
         auth: org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
     ) {
-        auth.requestMatchers("/ops/**", "/api/v1/admin/**").hasRole("ADMIN")
+        auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
         auth.requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasAnyRole("SELLER", "ADMIN")
         auth.requestMatchers(HttpMethod.GET, "/api/v1/orders/seller", "/api/v1/orders/seller/*").hasRole("SELLER")
     }

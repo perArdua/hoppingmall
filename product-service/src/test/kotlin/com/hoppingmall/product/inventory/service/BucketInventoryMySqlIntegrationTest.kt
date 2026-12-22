@@ -2,11 +2,14 @@ package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.inventory.domain.Inventory
+import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
+import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
+import com.hoppingmall.product.inventory.exception.code.InventoryErrorCode
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -14,12 +17,14 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.HttpStatus
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
@@ -264,6 +269,170 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
+    fun 배치_예약이_성공하면_상품마다_버킷_합이_줄고_예약이_하나씩_생긴다() {
+        val first = 10_611L
+        val second = 10_612L
+        val third = 10_613L
+        seedWithInventory(first, split(10))
+        seedWithInventory(second, split(20))
+        seedWithInventory(third, split(30))
+
+        val reservations = commandService.batchReserveStock(listOf(third to 3, first to 1, second to 2))
+
+        assertThat(reservations.keys).containsExactlyInAnyOrder(first, second, third)
+        assertThat(reservations.values.toSet()).hasSize(3)
+        assertThat(bucketStocks(first).sum()).isEqualTo(9)
+        assertThat(bucketStocks(second).sum()).isEqualTo(18)
+        assertThat(bucketStocks(third).sum()).isEqualTo(27)
+        listOf(first, second, third).forEach { assertThat(bucketStocks(it)).allMatch { stock -> stock >= 0 } }
+        listOf(first to 1, second to 2, third to 3).forEach { (productId, quantity) ->
+            assertThat(reservationRows(productId)).containsExactly(Triple(reservations.getValue(productId), quantity, "RESERVED"))
+        }
+    }
+
+    @Test
+    fun 배치_예약에서_한_상품의_재고_행이_없으면_재고_없음_예외로_끝나고_아무것도_남지_않는다() {
+        val first = 10_621L
+        val missing = 10_622L
+        val third = 10_623L
+        seedWithInventory(first, split(10))
+        seedWithInventory(third, split(30))
+
+        val thrown = catchThrowable {
+            commandService.batchReserveStock(listOf(first to 1, missing to 2, third to 3))
+        }
+
+        assertThat(thrown).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        assertThat((thrown as InventoryNotFoundException).errorCode.code).isEqualTo("INV001")
+        assertThat(bucketStocks(first)).isEqualTo(split(10))
+        assertThat(bucketStocks(third)).isEqualTo(split(30))
+        assertThat(bucketStocks(missing)).isEmpty()
+        assertThat(reservationCount()).isZero()
+    }
+
+    @Test
+    fun 단건_예약에서_재고가_부족하면_재고_부족_예외와_INV002를_받는다() {
+        val productId = 10_631L
+        seedWithInventory(productId, split(2))
+
+        val thrown = catchThrowable { commandService.reserveStock(productId, 3) }
+
+        assertThat(thrown).isExactlyInstanceOf(InventoryInsufficientStockException::class.java)
+        val errorCode = (thrown as InventoryInsufficientStockException).errorCode
+        assertThat(errorCode.code).isEqualTo("INV002")
+        assertThat(errorCode.status).isEqualTo(HttpStatus.BAD_REQUEST)
+        assertThat(bucketStocks(productId)).isEqualTo(split(2))
+        assertThat(reservationCount()).isZero()
+    }
+
+    @Test
+    fun 단건_예약에서_재고_행이_없으면_재고_없음_예외와_INV001을_받는다() {
+        val productId = 10_641L
+
+        val thrown = catchThrowable { commandService.reserveStock(productId, 1) }
+
+        assertThat(thrown).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        val errorCode = (thrown as InventoryNotFoundException).errorCode
+        assertThat(errorCode.code).isEqualTo("INV001")
+        assertThat(errorCode.status).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(bucketStocks(productId)).isEmpty()
+        assertThat(reservationCount()).isZero()
+    }
+
+    @Test
+    fun 확정된_예약은_단건_취소로_취소되지_않고_버킷_합이_그대로다() {
+        val productId = 10_651L
+        seedWithInventory(productId, split(10))
+        val reservationId = commandService.reserveStock(productId, 3)
+        assertThat(commandService.confirmReservations(listOf(reservationId))).isTrue()
+
+        commandService.cancelReservation(reservationId)
+
+        assertThat(reservationRows(productId)).containsExactly(Triple(reservationId, 3, "CONFIRMED"))
+        assertThat(bucketStocks(productId).sum()).isEqualTo(7)
+    }
+
+    @Test
+    fun 확정된_예약은_배치_취소로_취소되지_않고_버킷_합이_그대로다() {
+        val first = 10_661L
+        val second = 10_662L
+        seedWithInventory(first, split(10))
+        seedWithInventory(second, split(10))
+        val reservations = commandService.batchReserveStock(listOf(first to 3, second to 4))
+        assertThat(commandService.confirmReservations(reservations.values.toList())).isTrue()
+
+        commandService.cancelReservations(reservations.values.toList())
+
+        assertThat(reservationRows(first)).containsExactly(Triple(reservations.getValue(first), 3, "CONFIRMED"))
+        assertThat(reservationRows(second)).containsExactly(Triple(reservations.getValue(second), 4, "CONFIRMED"))
+        assertThat(bucketStocks(first).sum()).isEqualTo(7)
+        assertThat(bucketStocks(second).sum()).isEqualTo(6)
+    }
+
+    @Test
+    fun 배치_예약에서_가운데_상품의_재고가_부족하면_재고_부족_예외와_INV002로_끝나고_아무것도_남지_않는다() {
+        val first = 10_671L
+        val short = 10_672L
+        val third = 10_673L
+        seedWithInventory(first, split(10))
+        seedWithInventory(short, split(1))
+        seedWithInventory(third, split(30))
+
+        val thrown = catchThrowable {
+            commandService.batchReserveStock(listOf(first to 1, short to 2, third to 3))
+        }
+
+        assertThat(thrown).isExactlyInstanceOf(InventoryInsufficientStockException::class.java)
+        assertThat((thrown as InventoryInsufficientStockException).errorCode).isEqualTo(InventoryErrorCode.INVENTORY_INSUFFICIENT_STOCK)
+        assertThat(thrown.errorCode.code).isEqualTo("INV002")
+        assertThat(bucketStocks(first)).isEqualTo(split(10))
+        assertThat(bucketStocks(short)).isEqualTo(split(1))
+        assertThat(bucketStocks(third)).isEqualTo(split(30))
+        assertThat(reservationCount()).isZero()
+    }
+
+    @Test
+    fun 여러_상품_배치_취소는_상품마다_버킷_합을_되돌리고_예약은_모두_CANCELLED가_된다() {
+        val first = 10_681L
+        val second = 10_682L
+        val third = 10_683L
+        seedWithInventory(first, split(80))
+        seedWithInventory(second, split(40))
+        seedWithInventory(third, split(60))
+        val reservations = commandService.batchReserveStock(listOf(first to 3, second to 5, third to 7))
+        assertThat(listOf(first, second, third).map { bucketStocks(it).sum() }).containsExactly(77, 35, 53)
+
+        commandService.cancelReservations(reservations.values.toList())
+
+        listOf(first to 3, second to 5, third to 7).forEach { (productId, quantity) ->
+            assertThat(reservationRows(productId)).containsExactly(Triple(reservations.getValue(productId), quantity, "CANCELLED"))
+        }
+        assertThat(listOf(first, second, third).map { bucketStocks(it).sum() }).containsExactly(80, 40, 60)
+        listOf(first, second, third).forEach { assertThat(bucketStocks(it)).allMatch { stock -> stock >= 0 } }
+    }
+
+    @Test
+    fun 재고_행과_버킷이_모두_없어진_상품의_예약_취소는_재고_없음_예외로_끝나고_같이_묶인_예약까지_RESERVED로_남는다() {
+        val kept = 10_691L
+        val orphan = 10_692L
+        seedWithInventory(kept, split(10))
+        seedWithInventory(orphan, split(10))
+        val reservations = commandService.batchReserveStock(listOf(kept to 3, orphan to 2))
+        jdbcTemplate.update("DELETE FROM inventory_buckets WHERE product_id = ?", orphan)
+        jdbcTemplate.update("DELETE FROM inventories WHERE product_id = ?", orphan)
+
+        val single = catchThrowable { commandService.cancelReservation(reservations.getValue(orphan)) }
+        val batch = catchThrowable { commandService.cancelReservations(reservations.values.toList()) }
+
+        assertThat(single).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        assertThat(batch).isExactlyInstanceOf(InventoryNotFoundException::class.java)
+        assertThat(reservationRows(kept)).containsExactly(Triple(reservations.getValue(kept), 3, "RESERVED"))
+        assertThat(reservationRows(orphan)).containsExactly(Triple(reservations.getValue(orphan), 2, "RESERVED"))
+        assertThat(bucketStocks(kept).sum()).isEqualTo(7)
+        assertThat(bucketStocks(orphan)).isEmpty()
+    }
+
+    @Test
     fun 예약이_만료되면_만료_잡_한_주기_뒤_버킷_합이_원래대로_돌아오고_예약은_EXPIRED가_된다() {
         val productId = 10_701L
         seed(productId, List(8) { 10 })
@@ -349,6 +518,15 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = buckets.sum()))
         seed(productId, buckets)
     }
+
+    private fun split(total: Int): List<Int> = List(8) { InventoryBucket.shareOf(total, 8, it) }
+
+    private fun reservationRows(productId: Long): List<Triple<String, Int, String>> =
+        jdbcTemplate.query(
+            "SELECT reservation_id, quantity, status FROM inventory_reservations WHERE product_id = ? ORDER BY id",
+            { rs, _ -> Triple(rs.getString("reservation_id"), rs.getInt("quantity"), rs.getString("status")) },
+            productId
+        )
 
     private fun bucketStocks(productId: Long): List<Int> =
         jdbcTemplate.queryForList(
