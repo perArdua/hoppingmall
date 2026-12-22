@@ -41,7 +41,6 @@ import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
-import kotlin.random.Random
 
 @Service
 @Transactional
@@ -84,15 +83,6 @@ class InventoryCommandServiceImpl(
 
     @Value("\${inventory.semaphore.same-key-wait-ms:2000}")
     private var sameKeyWaitMs: Long = 2000
-
-    @Value("\${chaos.inventory.failure-rate:0.0}")
-    private var chaosFailureRate: Float = 0.0f
-
-    private fun maybeInjectChaos(operation: String) {
-        if (chaosFailureRate > 0 && Random.nextFloat() < chaosFailureRate) {
-            throw RuntimeException("Chaos injection: inventory $operation failed")
-        }
-    }
 
     override fun initStock(request: InventoryInitRequest): InventoryResponse {
         val productId = requireNotNull(request.productId)
@@ -184,7 +174,6 @@ class InventoryCommandServiceImpl(
     }
 
     override fun confirmReservations(reservationIds: List<String>): Boolean {
-        maybeInjectChaos("confirmReservations")
         if (reservationIds.isEmpty()) return true
 
         val ids = inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)
@@ -203,7 +192,6 @@ class InventoryCommandServiceImpl(
     }
 
     override fun cancelReservation(reservationId: String) {
-        maybeInjectChaos("cancelReservation")
         cancelLocked(listOf(reservationId))
     }
 
@@ -398,7 +386,6 @@ class InventoryCommandServiceImpl(
     }
 
     private fun reserveOne(productId: Long, quantity: Int, lockAll: Boolean, requestKey: String? = null): String {
-        maybeInjectChaos("reserveStock")
         val deadline = ReserveDeadline.current()
         val reservation = if (deadline != null) {
             InventoryReservation.create(

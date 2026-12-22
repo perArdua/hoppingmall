@@ -3,6 +3,7 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
+import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.support.withId
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -28,7 +29,7 @@ class InventoryQueryServiceImplTest {
     private lateinit var inventoryRepository: InventoryRepository
 
     @Mock
-    private lateinit var bucketStockService: BucketStockService
+    private lateinit var productStockReader: ProductStockReader
 
     @InjectMocks
     private lateinit var service: InventoryQueryServiceImpl
@@ -38,6 +39,7 @@ class InventoryQueryServiceImplTest {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
 
         whenever(inventoryRepository.findByProductId(1L)).thenReturn(inventory)
+        whenever(productStockReader.stockOf(inventory)).thenReturn(100)
 
         val result = service.getStock(1L)
 
@@ -45,12 +47,11 @@ class InventoryQueryServiceImplTest {
     }
 
     @Test
-    fun bucket_모드에서는_버킷_합을_재고_수량으로_돌려준다() {
+    fun 재고_행의_수량이_아니라_재고_읽기가_돌려준_수량을_재고_수량으로_돌려준다() {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
 
         whenever(inventoryRepository.findByProductId(1L)).thenReturn(inventory)
-        whenever(bucketStockService.enabled).thenReturn(true)
-        whenever(bucketStockService.totalStock(1L)).thenReturn(93)
+        whenever(productStockReader.stockOf(inventory)).thenReturn(93)
 
         val result = service.getStock(1L)
 
@@ -60,21 +61,21 @@ class InventoryQueryServiceImplTest {
     }
 
     @Test
-    fun single_모드에서는_버킷을_읽지_않는다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
-
-        whenever(inventoryRepository.findByProductId(1L)).thenReturn(inventory)
-
-        service.getStock(1L)
-
-        verify(bucketStockService, never()).totalStock(any())
-    }
-
-    @Test
     fun 존재하지_않는_재고_조회_시_예외를_발생시킨다() {
         whenever(inventoryRepository.findByProductId(999L)).thenReturn(null)
 
         assertThatThrownBy { service.getStock(999L) }
             .isInstanceOf(InventoryNotFoundException::class.java)
+        verify(productStockReader, never()).stockOf(any())
+    }
+
+    @Test
+    fun 지워진_재고_조회_시_예외를_발생시킨다() {
+        val deleted = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L).apply { softDelete() }
+        whenever(inventoryRepository.findByProductId(1L)).thenReturn(deleted)
+
+        assertThatThrownBy { service.getStock(1L) }
+            .isInstanceOf(InventoryNotFoundException::class.java)
+        verify(productStockReader, never()).stockOf(any())
     }
 }

@@ -220,14 +220,16 @@ class OutboxMaintenanceSchedulerTest {
     @Test
     fun 클레임_실패한_지연_이벤트는_발행하지_않는다() {
         val staleEvent = createStaleEvent(id = 1L, retryCount = 0)
+        val claimedAt = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
 
         whenever(outboxEventRepository.findStaleEvents(any<LocalDateTime>(), eq(50)))
             .thenReturn(listOf(staleEvent))
+        whenever(outboxEventPublisher.staleClaimTimestamp()).thenReturn(claimedAt)
         whenever(
             outboxEventRepository.claimStaleEvent(
                 id = eq(1L),
                 nextStatus = eq(OutboxStatus.RETRYING),
-                updatedAt = any(),
+                updatedAt = eq(claimedAt),
                 cutoffDate = any(),
                 maxRetries = eq(3),
                 statuses = eq(listOf(OutboxStatus.PENDING, OutboxStatus.FAILED, OutboxStatus.RETRYING))
@@ -258,29 +260,33 @@ class OutboxMaintenanceSchedulerTest {
     fun 복구_중_브로커_백오프가_걸리면_남은_지연_이벤트는_다음_실행으로_미룬다() {
         val first = createStaleEvent(id = 1L)
         val second = createStaleEvent(id = 2L)
+        val claimedAt = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
 
         whenever(outboxEventRepository.findStaleEvents(any<LocalDateTime>(), eq(50)))
             .thenReturn(listOf(first, second))
+        whenever(outboxEventPublisher.staleClaimTimestamp()).thenReturn(claimedAt)
         whenever(outboxEventPublisher.isBrokerBackingOff()).thenReturn(false, true)
         whenever(outboxEventRepository.claimStaleEvent(any(), any(), any(), any(), any(), any())).thenReturn(1)
 
         outboxMaintenanceScheduler.handleStaleEvents()
 
-        verify(outboxEventPublisher).publishEvent(1L, null)
+        verify(outboxEventPublisher).publishEvent(1L, claimedAt)
         verify(outboxEventPublisher, never()).publishEvent(eq(2L), anyOrNull())
     }
 
     @Test
     fun 브로커_실패로_PENDING에_돌아간_행은_재시도_소진으로_보지_않고_다시_발행한다() {
         val released = createStaleEvent(id = 1L, retryCount = 2, status = OutboxStatus.PENDING)
+        val claimedAt = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
 
         whenever(outboxEventRepository.findStaleEvents(any<LocalDateTime>(), eq(50)))
             .thenReturn(listOf(released))
+        whenever(outboxEventPublisher.staleClaimTimestamp()).thenReturn(claimedAt)
         whenever(
             outboxEventRepository.claimStaleEvent(
                 id = eq(1L),
                 nextStatus = eq(OutboxStatus.RETRYING),
-                updatedAt = any(),
+                updatedAt = eq(claimedAt),
                 cutoffDate = any(),
                 maxRetries = eq(3),
                 statuses = eq(listOf(OutboxStatus.PENDING, OutboxStatus.FAILED, OutboxStatus.RETRYING))
@@ -292,6 +298,6 @@ class OutboxMaintenanceSchedulerTest {
         assertThat(released.processed).isFalse()
         assertThat(released.retryCount).isEqualTo(2)
         verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxEventPublisher).publishEvent(1L, null)
+        verify(outboxEventPublisher).publishEvent(1L, claimedAt)
     }
 }

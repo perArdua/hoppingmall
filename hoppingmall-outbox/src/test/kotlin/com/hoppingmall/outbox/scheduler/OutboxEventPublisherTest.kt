@@ -37,6 +37,8 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.core.KafkaOperations
@@ -189,37 +191,44 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 이미_처리된_이벤트는_건너뛴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(status = OutboxStatus.RETRYING)
         ReflectionTestUtils.setField(event, "processed", true)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L)
+        publisher.publishEvent(1L, claimedAt)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(1L)
     }
 
     @Test
     fun RETRYING_상태가_아닌_이벤트는_건너뛴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(status = OutboxStatus.PENDING)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L)
+        publisher.publishEvent(1L, claimedAt)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(1L)
     }
 
     @Test
     fun 존재하지_않는_이벤트ID는_무시한다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+
         whenever(outboxEventRepository.findById(999L)).thenReturn(Optional.empty())
 
-        outboxEventPublisher.publishEvent(999L)
+        publisher.publishEvent(999L, claimedAt)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(999L)
     }
 
     @Test
@@ -297,17 +306,33 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 발행_실패_시_에러_메시지가_null이면_Unknown_error를_사용한다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(retryCount = 0)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
         whenever(avroEventConverter.convertJsonToAvro(event.eventType, event.eventData))
             .thenThrow(RuntimeException())
-        whenever(outboxEventRepository.save(any<OutboxEvent>())).thenAnswer { it.arguments[0] as OutboxEvent }
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
 
-        outboxEventPublisher.publishEvent(1L)
+        publisher.publishEvent(1L, claimedAt)
 
         assertThat(event.errorMessage).isEqualTo("Unknown error")
         assertThat(event.status).isEqualTo(OutboxStatus.FAILED)
+        verify(outboxEventRepository).markClaimedEventFailed(
+            id = eq(1L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("Unknown error"),
+            retryCount = eq(1),
+            processed = eq(false),
+            processedAt = eq(null),
+            updatedAt = eq(event.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
         verify(outboxMetrics).recordOutboxFailed("payment")
     }
 
@@ -1969,6 +1994,14 @@ class OutboxEventPublisherTest {
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }
+
+    private fun verifySkippedAfterRead(eventId: Long) {
+        verify(outboxEventRepository).findById(eventId)
+        verifyNoMoreInteractions(outboxEventRepository)
+        verifyNoInteractions(avroEventConverter, kafkaTemplate)
+        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+    }
 
     private fun verifyReleased(ids: List<Long>, claimedAt: LocalDateTime) {
         verify(outboxEventRepository).releaseClaimedEvents(

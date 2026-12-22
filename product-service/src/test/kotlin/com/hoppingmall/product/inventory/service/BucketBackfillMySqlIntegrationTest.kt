@@ -90,11 +90,13 @@ class BucketBackfillMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     @Test
     fun 채운_뒤_재고_조회는_캐시가_비워져_지금_재고를_돌려준다() {
         inventory(FIRST, 10)
-        assertThat(queryService.getStock(FIRST).stockQuantity).isZero()
+        assertThat(queryService.getStock(FIRST).stockQuantity).isEqualTo(10)
+        jdbcTemplate.update("UPDATE inventories SET stock_quantity = 14 WHERE product_id = ?", FIRST)
+        assertThat(queryService.getStock(FIRST).stockQuantity).isEqualTo(10)
 
         bucketBackfillService.backfill()
 
-        assertThat(queryService.getStock(FIRST).stockQuantity).isEqualTo(10)
+        assertThat(queryService.getStock(FIRST).stockQuantity).isEqualTo(14)
     }
 
     @Test
