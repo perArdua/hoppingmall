@@ -75,5 +75,3 @@ grpc:
 
 inventory:
   mode: bucket
-  link-check:
-    enabled: true

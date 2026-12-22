@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
 @Component
-@ConditionalOnProperty(name = ["inventory.link-check.enabled"], havingValue = "true")
+@ConditionalOnProperty(name = ["inventory.mode"], havingValue = "bucket")
 class GrpcReservationLinkAdapter(
     @GrpcClient("order-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: ReservationLinkServiceGrpc.ReservationLinkServiceBlockingStub,
     @Value("\${inventory.link-check.deadline-ms:2000}") private val deadlineMs: Long

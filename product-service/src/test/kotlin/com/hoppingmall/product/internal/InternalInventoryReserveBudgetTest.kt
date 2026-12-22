@@ -139,7 +139,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     private fun inBucketMode(test: (MockMvc) -> Unit) =
-        withController(contextRunner.withPropertyValues("inventory.mode=bucket", "inventory.link-check.enabled=true"), test)
+        withController(contextRunner.withPropertyValues("inventory.mode=bucket"), test)
 
     private fun inSingleModeByDefault(test: (MockMvc) -> Unit) = withController(contextRunner, test)
 

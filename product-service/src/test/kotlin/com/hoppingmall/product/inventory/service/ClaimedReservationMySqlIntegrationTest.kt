@@ -4,7 +4,6 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
@@ -142,26 +140,6 @@ class SingleClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class BucketClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios() {
 
-    @Autowired
-    private lateinit var bucketStockService: BucketStockService
-
-    @Autowired
-    private lateinit var transactionManager: PlatformTransactionManager
-
-    @Test
-    fun 만료_시각이_지난_CLAIMED_예약은_만료_처리_대상이_아니다() {
-        val claimed = claimedReservation()
-        val reserved = inventoryCommandService.reserveStock(PRODUCT_ID, 2)
-        expireNow(claimed)
-        expireNow(reserved)
-
-        runExpiry()
-
-        assertThat(status(claimed)).isEqualTo("CLAIMED")
-        assertThat(status(reserved)).isEqualTo("EXPIRED")
-        assertThat(stock(PRODUCT_ID)).isEqualTo(77)
-    }
-
     override fun seedStock(productId: Long, total: Int) {
         inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
         (0 until 8).forEach { bucketNo ->
@@ -174,10 +152,4 @@ class BucketClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
 
     override fun stock(productId: Long): Int =
         jdbcTemplate.queryForObject("SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?", Int::class.java, productId)!!
-
-    private fun runExpiry() {
-        BucketReservationExpiryJob(
-            inventoryReservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000
-        ).expireReservations()
-    }
 }
