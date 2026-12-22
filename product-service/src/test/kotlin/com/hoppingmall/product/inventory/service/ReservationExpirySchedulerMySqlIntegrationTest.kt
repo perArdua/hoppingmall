@@ -48,6 +48,19 @@ class ReservationExpirySchedulerMySqlIntegrationTest : MySqlIntegrationTestSuppo
         assertThat(singleStock(PRODUCT_ID)).isEqualTo(15)
     }
 
+    @Test
+    fun single_모드_만료_스케줄러는_선점_기한이_지난_CLAIMED_예약을_건드리지_않는다() {
+        inventoryRepository.save(Inventory.create(productId = SINGLE_PRODUCT_ID, stockQuantity = 7))
+        val reservationId = insertClaimedPastDeadline(SINGLE_PRODUCT_ID, 3)
+
+        ReservationExpiryScheduler(inventoryReservationRepository, inventoryRepository).expireReservations()
+
+        assertThat(status(reservationId)).isEqualTo("CLAIMED")
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, SINGLE_PRODUCT_ID)
+        ).isEqualTo(7)
+    }
+
     private fun reservation(productId: Long, quantity: Int, status: ReservationStatus, expiresAt: LocalDateTime): String =
         inventoryReservationRepository.saveAndFlush(
             InventoryReservation(
@@ -59,6 +72,19 @@ class ReservationExpirySchedulerMySqlIntegrationTest : MySqlIntegrationTestSuppo
             )
         ).reservationId
 
+    private fun insertClaimedPastDeadline(productId: Long, quantity: Int): String {
+        val reservationId = "claimed-$productId"
+        val now = LocalDateTime.now()
+        jdbcTemplate.update(
+            """
+            INSERT INTO inventory_reservations (reservation_id, product_id, quantity, status, expires_at, created_at, updated_at)
+            VALUES (?, ?, ?, 'CLAIMED', ?, ?, ?)
+            """.trimIndent(),
+            reservationId, productId, quantity, now.minusHours(1), now.minusHours(26), now.minusHours(25)
+        )
+        return reservationId
+    }
+
     private fun past(): LocalDateTime = LocalDateTime.now().minusMinutes(5)
 
     private fun status(reservationId: String): String =
@@ -69,5 +95,6 @@ class ReservationExpirySchedulerMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     companion object {
         private const val PRODUCT_ID = 4001L
+        private const val SINGLE_PRODUCT_ID = 15_102L
     }
 }
