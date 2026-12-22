@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
+import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
@@ -20,16 +21,14 @@ import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-@DisplayName("재고 예약의 자기 트랜잭션 실행 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.cache.evict-async=false"])
-class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestSupport() {
+abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var inventoryCommandService: InventoryCommandService
+    protected lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
@@ -39,6 +38,10 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     private var originalCaches: List<Cache>? = null
 
+    protected abstract fun seedStock(productId: Long, total: Int)
+
+    protected abstract fun committedStockSql(): String
+
     @AfterEach
     fun restoreCaches() {
         originalCaches?.let { replaceCaches(it) }
@@ -47,7 +50,7 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_단건_예약한_뒤_호출자가_롤백해도_예약은_남는다() {
-        seed(PRODUCT_A, 10)
+        seedStock(PRODUCT_A, 10)
 
         callerTransaction().executeWithoutResult { status ->
             inventoryCommandService.reserveStock(PRODUCT_A, 3)
@@ -60,8 +63,8 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_배치_예약한_뒤_호출자가_롤백해도_예약은_남는다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 20)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
 
         callerTransaction().executeWithoutResult { status ->
             inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
@@ -76,7 +79,7 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_단건_예약한_뒤_호출자가_커밋하면_예약이_남는다() {
-        seed(PRODUCT_A, 10)
+        seedStock(PRODUCT_A, 10)
 
         callerTransaction().executeWithoutResult {
             inventoryCommandService.reserveStock(PRODUCT_A, 3)
@@ -88,8 +91,8 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_배치_예약한_뒤_호출자가_커밋하면_예약이_남는다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 20)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
 
         callerTransaction().executeWithoutResult {
             inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
@@ -103,7 +106,7 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 단건_예약의_캐시_삭제는_예약이_커밋된_뒤에_실행된다() {
-        seed(PRODUCT_A, 10)
+        seedStock(PRODUCT_A, 10)
         val evictions = recordInventoryEvictions()
 
         inventoryCommandService.reserveStock(PRODUCT_A, 3)
@@ -113,7 +116,7 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_부른_단건_예약의_캐시_삭제도_예약이_커밋된_뒤에_실행된다() {
-        seed(PRODUCT_A, 10)
+        seedStock(PRODUCT_A, 10)
         val evictions = recordInventoryEvictions()
 
         callerTransaction().executeWithoutResult {
@@ -125,8 +128,8 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     @Test
     fun 호출자_트랜잭션_안에서_부른_배치_예약의_캐시_삭제도_예약이_커밋된_뒤에_실행된다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 20)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
         val evictions = recordInventoryEvictions()
 
         callerTransaction().executeWithoutResult {
@@ -138,12 +141,8 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
 
     private fun callerTransaction(): TransactionTemplate = TransactionTemplate(transactionManager)
 
-    private fun seed(productId: Long, stockQuantity: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
-    }
-
     private fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
+        jdbcTemplate.queryForObject(committedStockSql(), Int::class.java, productId)!!
 
     private fun reservationStatuses(productId: Long): List<String> =
         jdbcTemplate.queryForList("SELECT status FROM inventory_reservations WHERE product_id = ?", String::class.java, productId)
@@ -191,4 +190,33 @@ class InventoryReserveOwnTransactionMySqlIntegrationTest : MySqlIntegrationTestS
         private const val PRODUCT_A = 6101L
         private const val PRODUCT_B = 6102L
     }
+}
+
+@DisplayName("single 모드 재고 예약의 자기 트랜잭션 실행 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleInventoryReserveOwnTransactionMySqlIntegrationTest : InventoryReserveOwnTransactionScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+    }
+
+    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
+}
+
+@DisplayName("bucket 모드 재고 예약의 자기 트랜잭션 실행 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
+class BucketInventoryReserveOwnTransactionMySqlIntegrationTest : InventoryReserveOwnTransactionScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+        (0 until 8).forEach { bucketNo ->
+            jdbcTemplate.update(
+                "INSERT INTO inventory_buckets (product_id, bucket_no, stock_quantity) VALUES (?, ?, ?)",
+                productId, bucketNo, InventoryBucket.shareOf(total, 8, bucketNo)
+            )
+        }
+    }
+
+    override fun committedStockSql(): String = "SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?"
 }

@@ -46,13 +46,11 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.sql.SQLException
 
-@DisplayName("InventoryCommandServiceImpl 예약 요청 키")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @ExtendWith(MockitoExtension::class)
-class InventoryReservationRequestKeyTest {
+abstract class InventoryReservationRequestKeyScenarios {
 
     @Mock
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Mock
     private lateinit var inventoryReservationRepository: InventoryReservationRepository
@@ -61,10 +59,10 @@ class InventoryReservationRequestKeyTest {
     private lateinit var productRepository: ProductRepository
 
     @Mock
-    private lateinit var bucketStockService: BucketStockService
+    protected lateinit var bucketStockService: BucketStockService
 
     @Mock
-    private lateinit var reservationGate: InventoryReservationGate
+    protected lateinit var reservationGate: InventoryReservationGate
 
     @Mock
     private lateinit var cacheManagerProvider: ObjectProvider<CacheManager>
@@ -83,6 +81,10 @@ class InventoryReservationRequestKeyTest {
 
     private val logs = ListAppender<ILoggingEvent>()
     private val serviceLogger = LoggerFactory.getLogger(InventoryCommandServiceImpl::class.java) as Logger
+
+    protected abstract fun stubReservable(productId: Long, stockQuantity: Int)
+
+    protected abstract fun assertStockTaken(productId: Long, quantity: Int)
 
     @AfterEach
     fun tearDown() {
@@ -124,14 +126,13 @@ class InventoryReservationRequestKeyTest {
     fun 같은_요청_키의_예약이_확정됐으면_키를_풀고_새로_예약한다() {
         val confirmed = InventoryReservation.create(1L, 2, 600L, KEY).apply { status = ReservationStatus.CONFIRMED }
         ReflectionTestUtils.setField(confirmed, "id", 7L)
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 10)
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(listOf(confirmed))
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
+        stubReservable(1L, 10)
 
         val result = service.batchReserveStock(listOf(1L to 2), KEY)
 
         assertThat(result.getValue(1L)).isNotEqualTo(confirmed.reservationId)
-        assertThat(inventory.stockQuantity).isEqualTo(8)
+        assertStockTaken(1L, 2)
         verify(keyedReservationInserter).insert(any())
         verify(inventoryReservationRepository, never()).save(any<InventoryReservation>())
         verify(inventoryReservationRepository).releaseRequestKey(eq(listOf(7L)), eq(KEY), any())
@@ -194,7 +195,7 @@ class InventoryReservationRequestKeyTest {
     fun 요청_키_예약이_교착으로_롤백되면_트랜잭션을_다시_해_먼저_커밋된_예약을_돌려주고_재시도로_센다() {
         val winner = InventoryReservation.create(1L, 1, 600L, KEY)
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), listOf(winner))
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(Inventory.create(productId = 1L, stockQuantity = 10))
+        stubReservable(1L, 10)
         whenever(keyedReservationInserter.insert(any())).thenThrow(deadlock())
 
         val result = service.batchReserveStock(listOf(1L to 1), KEY)
@@ -209,7 +210,7 @@ class InventoryReservationRequestKeyTest {
     fun 교착이_세_번_이어지면_더_하지_않고_교착_오류를_던진다() {
         val failure = deadlock()
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(Inventory.create(productId = 1L, stockQuantity = 10))
+        stubReservable(1L, 10)
         whenever(keyedReservationInserter.insert(any())).thenThrow(failure)
 
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 1), KEY) }.isSameAs(failure)
@@ -221,7 +222,7 @@ class InventoryReservationRequestKeyTest {
     fun 교착이_아닌_잠금_실패는_다시_하지_않는다() {
         val failure = CannotAcquireLockException("insert", SQLException("Lock wait timeout exceeded", "40001", 1205))
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(Inventory.create(productId = 1L, stockQuantity = 10))
+        stubReservable(1L, 10)
         whenever(keyedReservationInserter.insert(any())).thenThrow(failure)
 
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 1), KEY) }.isSameAs(failure)
@@ -237,7 +238,7 @@ class InventoryReservationRequestKeyTest {
 
     private fun failInsert(failure: DataIntegrityViolationException, afterwards: List<InventoryReservation>) {
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), afterwards)
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(Inventory.create(productId = 1L, stockQuantity = 10))
+        stubReservable(1L, 10)
         whenever(keyedReservationInserter.insert(any())).thenThrow(failure)
     }
 
@@ -251,5 +252,44 @@ class InventoryReservationRequestKeyTest {
 
     companion object {
         private const val KEY = "order-attempt-1"
+    }
+}
+
+@DisplayName("single 모드 InventoryCommandServiceImpl 예약 요청 키")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
+
+    private val seeded = mutableMapOf<Long, Pair<Inventory, Int>>()
+
+    override fun stubReservable(productId: Long, stockQuantity: Int) {
+        val inventory = Inventory.create(productId = productId, stockQuantity = stockQuantity)
+        seeded[productId] = inventory to stockQuantity
+        whenever(inventoryRepository.findByProductIdForUpdate(productId)).thenReturn(inventory)
+    }
+
+    override fun assertStockTaken(productId: Long, quantity: Int) {
+        val (inventory, initial) = seeded.getValue(productId)
+        assertThat(initial - inventory.stockQuantity).isEqualTo(quantity)
+    }
+}
+
+@DisplayName("bucket 모드 InventoryCommandServiceImpl 예약 요청 키")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class BucketInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
+
+    @BeforeEach
+    fun bucketMode() {
+        lenient().`when`(bucketStockService.enabled).thenReturn(true)
+        lenient().`when`(reservationGate.withPermits<Any>(any(), any(), any())).thenAnswer {
+            @Suppress("UNCHECKED_CAST")
+            (it.arguments[2] as () -> Any).invoke()
+        }
+    }
+
+    override fun stubReservable(productId: Long, stockQuantity: Int) = Unit
+
+    override fun assertStockTaken(productId: Long, quantity: Int) {
+        verify(bucketStockService).reserve(eq(productId), eq(quantity), any())
+        verify(inventoryRepository, never()).findByProductIdForUpdate(any())
     }
 }

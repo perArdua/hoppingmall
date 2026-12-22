@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
+import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
@@ -18,18 +20,20 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-@DisplayName("없는 예약 id가 섞인 취소·확정의 갭 잠금 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class ReservationMissingIdGapLockMySqlIntegrationTest : MySqlIntegrationTestSupport() {
+abstract class ReservationMissingIdGapLockScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var inventoryCommandService: InventoryCommandService
+    protected lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
+
+    protected abstract fun seedStock(productId: Long, total: Int)
+
+    protected abstract fun committedStockSql(): String
 
     @Test
     fun 없는_예약_id가_섞인_취소가_진행_중이어도_새_예약_INSERT는_기다리지_않는다() {
@@ -66,8 +70,8 @@ class ReservationMissingIdGapLockMySqlIntegrationTest : MySqlIntegrationTestSupp
     }
 
     private fun seed() {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 7))
-        inventoryRepository.saveAndFlush(Inventory.create(productId = OTHER_PRODUCT_ID, stockQuantity = 10))
+        seedStock(PRODUCT_ID, 7)
+        seedStock(OTHER_PRODUCT_ID, 10)
         val now = LocalDateTime.now()
         jdbcTemplate.update(
             """
@@ -131,7 +135,7 @@ class ReservationMissingIdGapLockMySqlIntegrationTest : MySqlIntegrationTestSupp
         jdbcTemplate.queryForObject("SELECT status FROM inventory_reservations WHERE reservation_id = ?", String::class.java, reservationId)!!
 
     private fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
+        jdbcTemplate.queryForObject(committedStockSql(), Int::class.java, productId)!!
 
     private data class Outcome(val lockWaits: Long, val reservedBeforeRelease: Boolean, val diagnostics: String)
 
@@ -142,4 +146,33 @@ class ReservationMissingIdGapLockMySqlIntegrationTest : MySqlIntegrationTestSupp
         private const val MISSING_ID = "ffffffff-ffff-ffff-ffff-ffffffffffff"
         private const val WAIT_LIMIT_MS = 15_000L
     }
+}
+
+@DisplayName("single 모드 없는 예약 id가 섞인 취소·확정의 갭 잠금 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleReservationMissingIdGapLockMySqlIntegrationTest : ReservationMissingIdGapLockScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+    }
+
+    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
+}
+
+@DisplayName("bucket 모드 없는 예약 id가 섞인 취소·확정의 갭 잠금 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
+class BucketReservationMissingIdGapLockMySqlIntegrationTest : ReservationMissingIdGapLockScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+        (0 until 8).forEach { bucketNo ->
+            jdbcTemplate.update(
+                "INSERT INTO inventory_buckets (product_id, bucket_no, stock_quantity) VALUES (?, ?, ?)",
+                productId, bucketNo, InventoryBucket.shareOf(total, 8, bucketNo)
+            )
+        }
+    }
+
+    override fun committedStockSql(): String = "SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?"
 }
