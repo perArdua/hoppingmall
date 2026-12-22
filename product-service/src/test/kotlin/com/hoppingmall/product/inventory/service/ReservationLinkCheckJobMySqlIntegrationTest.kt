@@ -19,6 +19,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @DisplayName("예약 링크 확인 잡 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -187,6 +188,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         val last = reserve(PRODUCT_ID, 4)
         makeExpired(first, cancelling, last)
         val job = job()
+        val cycle = AtomicReference<ReservationLinkCheckJob.CycleResult>()
 
         val result = runWhileHolding(
             { connection ->
@@ -200,10 +202,12 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
             "링크 확인 잡",
             "inventory_reservations"
         ) {
-            job.runCycle(LocalDateTime.now())
+            cycle.set(job.runCycle(LocalDateTime.now()))
         }
 
         assertThat(result.isSuccess).isTrue()
+        assertThat(cycle.get().aborted).isEqualTo(2)
+        assertThat(cycle.get().floor).isZero()
         assertThat(port.askedIds()).containsExactlyInAnyOrder(first, cancelling, last)
         assertThat(status(first)).isEqualTo("EXPIRED")
         assertThat(status(cancelling)).isEqualTo("CANCELLED")
@@ -326,6 +330,54 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
     }
 
     @Test
+    fun 포트가_실패하는_동안_바닥_시간이_지난_예약은_한_주기에_오래된_것부터_묶음_크기만큼만_만료되고_나머지는_다음_주기에_만료된다() {
+        seed(PRODUCT_ID)
+        val reservations = (1..5).map { reserve(PRODUCT_ID, 1) }
+        makeExpired(*reservations.toTypedArray())
+        reservations.forEachIndexed { index, reservationId -> makeCreatedBefore(reservationId, FLOOR_SECONDS + 100 - index * 10) }
+        port.failure = IllegalStateException("연결 조회 실패")
+        val job = job(batchSize = 3)
+
+        val first = job.runCycle(LocalDateTime.now())
+
+        assertThat(first.floor).isEqualTo(3)
+        assertThat(reservations.take(3).map { status(it) }).containsOnly("EXPIRED")
+        assertThat(reservations.drop(3).map { status(it) }).containsOnly("RESERVED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(78)
+
+        val second = job.runCycle(LocalDateTime.now())
+
+        assertThat(second.floor).isEqualTo(2)
+        assertThat(reservations.map { status(it) }).containsOnly("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 한_묶음을_묻는_동안_주기_예산을_넘기면_그_주기는_거기서_끝내고_남은_예약은_다음_주기에_처리한다() {
+        seed(PRODUCT_ID)
+        val reservations = (1..8).map { reserve(PRODUCT_ID, 1) }
+        makeExpired(*reservations.toTypedArray())
+        port.delayMs = 1200
+
+        val first = job(batchSize = 3, budgetMs = 1000).runCycle(LocalDateTime.now())
+
+        assertThat(first.batches).isEqualTo(1)
+        assertThat(first.aborted).isEqualTo(3)
+        assertThat(reservations.count { status(it) == "RESERVED" }).isEqualTo(5)
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(75)
+
+        port.delayMs = 0
+        val second = job(batchSize = 3).runCycle(LocalDateTime.now())
+
+        assertThat(second.batches).isEqualTo(2)
+        assertThat(second.aborted).isEqualTo(5)
+        assertThat(reservations.map { status(it) }).containsOnly("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
     fun 링크_확인이_켜져_있으면_버킷_만료_잡은_아무것도_하지_않는다() {
         seed(PRODUCT_ID)
         val reservationId = reserve(PRODUCT_ID, 3)
@@ -341,9 +393,9 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
     }
 
-    private fun job(batchSize: Int = 500) = ReservationLinkCheckJob(
+    private fun job(batchSize: Int = 500, budgetMs: Long = 2500) = ReservationLinkCheckJob(
         reservationRepository, bucketStockService, port, transactionManager, SimpleMeterRegistry(),
-        batchSize, 2500, FLOOR_SECONDS, 24
+        batchSize, budgetMs, FLOOR_SECONDS, 24
     )
 
     private fun seed(productId: Long) {
@@ -424,10 +476,14 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         @Volatile
         var failure: RuntimeException? = null
 
+        @Volatile
+        var delayMs: Long = 0
+
         fun askedIds(): List<String> = asked.flatten()
 
         override fun check(reservationIds: List<String>): ReservationLinkPort.LinkResult {
             asked.add(reservationIds.toList())
+            if (delayMs > 0) Thread.sleep(delayMs)
             failure?.let { throw it }
             return ReservationLinkPort.LinkResult(
                 reservationIds.filter { it in linked },
