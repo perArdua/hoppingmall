@@ -31,8 +31,6 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
 
     protected abstract fun stock(productId: Long): Int
 
-    protected abstract fun runExpiry()
-
     @Test
     fun CLAIMED_예약을_확정하면_CONFIRMED가_되고_재고는_그대로다() {
         val reservationId = claimedReservation()
@@ -80,21 +78,7 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
         assertThat(stock(PRODUCT_ID)).isEqualTo(80)
     }
 
-    @Test
-    fun 만료_시각이_지난_CLAIMED_예약은_만료_처리_대상이_아니다() {
-        val claimed = claimedReservation()
-        val reserved = inventoryCommandService.reserveStock(PRODUCT_ID, 2)
-        expireNow(claimed)
-        expireNow(reserved)
-
-        runExpiry()
-
-        assertThat(status(claimed)).isEqualTo("CLAIMED")
-        assertThat(status(reserved)).isEqualTo("EXPIRED")
-        assertThat(stock(PRODUCT_ID)).isEqualTo(77)
-    }
-
-    private fun claimedReservation(): String {
+    protected fun claimedReservation(): String {
         seedStock(PRODUCT_ID, 80)
         val reservationId = inventoryCommandService.reserveStock(PRODUCT_ID, 3)
         assertThat(
@@ -104,14 +88,14 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
         return reservationId
     }
 
-    private fun expireNow(reservationId: String) {
+    protected fun expireNow(reservationId: String) {
         jdbcTemplate.update(
             "UPDATE inventory_reservations SET expires_at = ? WHERE reservation_id = ?",
             LocalDateTime.now().minusMinutes(5), reservationId
         )
     }
 
-    private fun status(reservationId: String): String =
+    protected fun status(reservationId: String): String =
         jdbcTemplate.queryForObject("SELECT status FROM inventory_reservations WHERE reservation_id = ?", String::class.java, reservationId)!!
 
     companion object {
@@ -126,6 +110,20 @@ class SingleClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
 
+    @Test
+    fun 만료_시각이_지난_CLAIMED_예약은_만료_처리_대상이_아니다() {
+        val claimed = claimedReservation()
+        val reserved = inventoryCommandService.reserveStock(PRODUCT_ID, 2)
+        expireNow(claimed)
+        expireNow(reserved)
+
+        runExpiry()
+
+        assertThat(status(claimed)).isEqualTo("CLAIMED")
+        assertThat(status(reserved)).isEqualTo("EXPIRED")
+        assertThat(stock(PRODUCT_ID)).isEqualTo(77)
+    }
+
     override fun seedStock(productId: Long, total: Int) {
         inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
     }
@@ -133,7 +131,7 @@ class SingleClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
     override fun stock(productId: Long): Int =
         jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
 
-    override fun runExpiry() {
+    private fun runExpiry() {
         val scheduler = ReservationExpiryScheduler(inventoryReservationRepository, inventoryRepository)
         transactionTemplate.execute { scheduler.expireReservations() }
     }
@@ -150,6 +148,20 @@ class BucketClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
 
+    @Test
+    fun 만료_시각이_지난_CLAIMED_예약은_만료_처리_대상이_아니다() {
+        val claimed = claimedReservation()
+        val reserved = inventoryCommandService.reserveStock(PRODUCT_ID, 2)
+        expireNow(claimed)
+        expireNow(reserved)
+
+        runExpiry()
+
+        assertThat(status(claimed)).isEqualTo("CLAIMED")
+        assertThat(status(reserved)).isEqualTo("EXPIRED")
+        assertThat(stock(PRODUCT_ID)).isEqualTo(77)
+    }
+
     override fun seedStock(productId: Long, total: Int) {
         inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
         (0 until 8).forEach { bucketNo ->
@@ -163,7 +175,7 @@ class BucketClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios
     override fun stock(productId: Long): Int =
         jdbcTemplate.queryForObject("SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?", Int::class.java, productId)!!
 
-    override fun runExpiry() {
+    private fun runExpiry() {
         BucketReservationExpiryJob(
             inventoryReservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000
         ).expireReservations()

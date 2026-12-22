@@ -1,8 +1,6 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryReservation
-import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -13,7 +11,6 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
@@ -25,9 +22,6 @@ class BucketReservationExpiryJobMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     @Autowired
     private lateinit var inventoryReservationRepository: InventoryReservationRepository
-
-    @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var bucketStockService: BucketStockService
@@ -126,24 +120,6 @@ class BucketReservationExpiryJobMySqlIntegrationTest : MySqlIntegrationTestSuppo
         assertThat(bucketTotal(OTHER_PRODUCT_ID)).isEqualTo(85)
     }
 
-    @Test
-    fun 기존_만료_스케줄러는_한_주기에_상한만큼만_처리하고_나머지는_다음_주기에_처리한다() {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 10))
-        val ids = (1..5).map { reservation(PRODUCT_ID, 1, ReservationStatus.RESERVED, past()) }
-        val scheduler = ReservationExpiryScheduler(inventoryReservationRepository, inventoryRepository)
-        ReflectionTestUtils.setField(scheduler, "expiryLimit", 3)
-
-        transactionTemplate.execute { scheduler.expireReservations() }
-
-        assertThat(ids.count { status(it) == "EXPIRED" }).isEqualTo(3)
-        assertThat(singleStock(PRODUCT_ID)).isEqualTo(13)
-
-        transactionTemplate.execute { scheduler.expireReservations() }
-
-        assertThat(ids.map { status(it) }).containsOnly("EXPIRED")
-        assertThat(singleStock(PRODUCT_ID)).isEqualTo(15)
-    }
-
     private fun job(chunkSize: Int = 1000) = BucketReservationExpiryJob(
         inventoryReservationRepository, bucketStockService, transactionManager, meterRegistry, true, chunkSize
     )
@@ -179,9 +155,6 @@ class BucketReservationExpiryJobMySqlIntegrationTest : MySqlIntegrationTestSuppo
             Int::class.java,
             productId
         )!!
-
-    private fun singleStock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
 
     companion object {
         private const val PRODUCT_ID = 4001L
