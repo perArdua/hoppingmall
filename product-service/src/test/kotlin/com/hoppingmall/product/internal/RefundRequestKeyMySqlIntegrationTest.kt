@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
@@ -21,15 +22,13 @@ import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicLong
 
 @AutoConfigureMockMvc
-@DisplayName("환불 항목 요청 키 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class RefundRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
+abstract class RefundRequestKeyScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
 
     @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var productStatisticsRepository: ProductStatisticsRepository
@@ -38,6 +37,10 @@ class RefundRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     private lateinit var internalToken: String
 
     private val refundId = REFUND_SEQUENCE.incrementAndGet()
+
+    protected abstract fun seedInventory(productId: Long, stockQuantity: Int)
+
+    protected abstract fun stock(productId: Long): Int
 
     @BeforeEach
     fun cleanStatistics() {
@@ -169,18 +172,11 @@ class RefundRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
             if (requestKey != null) header(REQUEST_KEY_HEADER, requestKey)
         }
 
-    private fun seedInventory(productId: Long, stockQuantity: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
-    }
-
     private fun seedStatistics(productId: Long) {
         productStatisticsRepository.saveAndFlush(
             ProductStatistics.create(productId = productId, productName = "환불 통계 상품", sellerId = 1L, categoryId = 1L)
         )
     }
-
-    private fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
 
     private fun refundQuantity(productId: Long): Long =
         jdbcTemplate.queryForObject(
@@ -203,4 +199,39 @@ class RefundRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         private const val REQUEST_KEY_HEADER = "X-Request-Key"
         private val REFUND_SEQUENCE = AtomicLong(900_000L)
     }
+}
+
+@DisplayName("single 모드 환불 항목 요청 키 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleRefundRequestKeyMySqlIntegrationTest : RefundRequestKeyScenarios() {
+
+    override fun seedInventory(productId: Long, stockQuantity: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
+    }
+
+    override fun stock(productId: Long): Int =
+        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
+}
+
+@DisplayName("bucket 모드 환불 항목 요청 키 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=2", "inventory.semaphore.permits=64"])
+class BucketRefundRequestKeyMySqlIntegrationTest : RefundRequestKeyScenarios() {
+
+    override fun seedInventory(productId: Long, stockQuantity: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
+        listOf(stockQuantity / 2, stockQuantity - stockQuantity / 2).forEachIndexed { bucketNo, stock ->
+            jdbcTemplate.update(
+                "INSERT INTO inventory_buckets (product_id, bucket_no, stock_quantity) VALUES (?, ?, ?)",
+                productId, bucketNo, stock
+            )
+        }
+    }
+
+    override fun stock(productId: Long): Int =
+        jdbcTemplate.queryForObject(
+            "SELECT COALESCE(SUM(stock_quantity), 0) FROM inventory_buckets WHERE product_id = ?",
+            Int::class.java,
+            productId
+        )!!
 }
