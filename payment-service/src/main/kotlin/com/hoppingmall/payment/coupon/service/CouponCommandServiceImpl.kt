@@ -19,7 +19,6 @@ import com.hoppingmall.payment.coupon.metrics.CouponCompensationMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Caching
-import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -27,7 +26,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 
 @Service
-@Profile("!coupon-naive")
 @Transactional
 class CouponCommandServiceImpl(
     private val couponRepository: CouponRepository,
