@@ -323,6 +323,68 @@ class OutboxClaimedMarkMySqlTest {
     }
 
     @Test
+    fun 정상_완료_뒤_행은_PUBLISHED로_처리가_끝나고_완료_시각과_갱신_시각만_새로_찍힌다() {
+        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+        val published = runAndTrack(Seed("done", "PENDING", 0, createdAt)) {
+            batchPublisher(fakeKafka().template).publishPendingEvents()
+        }
+
+        assertOnlyChanged(published, "status", "processed", "processed_at", "updated_at")
+        assertThat(published.after["status"]).isEqualTo("PUBLISHED")
+        assertThat(published.after["processed"]).isEqualTo(true)
+        assertTimeRule(published.after, published.window)
+    }
+
+    @Test
+    fun 메시지_쪽_실패_뒤_행은_재시도_횟수가_늘고_한도에_닿으면_처리가_끝난_것으로_멈춘다() {
+        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+        val retryable = runAndTrack(Seed("fail", "PENDING", 0, createdAt)) {
+            batchPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
+                .publishPendingEvents()
+        }
+        val exhausted = runAndTrack(Seed("fail", "FAILED", 2, createdAt), errorMessage = "earlier failure") {
+            batchPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
+                .publishPendingEvents()
+        }
+
+        assertOnlyChanged(retryable, "status", "retry_count", "error_message", "updated_at")
+        assertThat(retryable.after["status"]).isEqualTo("FAILED")
+        assertThat(retryable.after["retry_count"]).isEqualTo(1)
+        assertThat(retryable.after["error_message"]).isEqualTo("record too large")
+        assertThat(time(retryable.after["updated_at"])).isBetween(retryable.window.first, retryable.window.second)
+        assertOnlyChanged(exhausted, "retry_count", "error_message", "processed", "processed_at", "updated_at")
+        assertThat(exhausted.after["status"]).isEqualTo("FAILED")
+        assertThat(exhausted.after["retry_count"]).isEqualTo(3)
+        assertThat(exhausted.after["error_message"]).isEqualTo("Max retries exceeded: record too large")
+        assertThat(exhausted.after["processed"]).isEqualTo(true)
+        assertThat(time(exhausted.after["processed_at"])).isBetween(exhausted.window.first, exhausted.window.second)
+        assertThat(time(exhausted.after["updated_at"])).isBetween(exhausted.window.first, exhausted.window.second)
+    }
+
+    @Test
+    fun 브로커_실패_뒤_행은_재시도_횟수와_오류_문구를_건드리지_않고_PENDING으로_돌아간다() {
+        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
+
+        val fresh = runAndTrack(Seed("released", "PENDING", 0, createdAt)) {
+            batchPublisher(fakeKafka(failWith = TimeoutException("broker down")).template).publishPendingEvents()
+        }
+        val retried = runAndTrack(Seed("released", "FAILED", 2, createdAt), errorMessage = "earlier failure") {
+            batchPublisher(fakeKafka(failWith = TimeoutException("broker down")).template).publishPendingEvents()
+        }
+
+        assertOnlyChanged(fresh, "updated_at")
+        assertThat(fresh.after["status"]).isEqualTo("PENDING")
+        assertThat(time(fresh.after["updated_at"])).isBetween(fresh.window.first, fresh.window.second)
+        assertOnlyChanged(retried, "status", "updated_at")
+        assertThat(retried.after["status"]).isEqualTo("PENDING")
+        assertThat(retried.after["retry_count"]).isEqualTo(2)
+        assertThat(retried.after["error_message"]).isEqualTo("earlier failure")
+        assertThat(time(retried.after["updated_at"])).isBetween(retried.window.first, retried.window.second)
+    }
+
+    @Test
     fun 멈춘_행은_parked로_세고_수동으로_다시_넣으면_다음_발행에_나간다() {
         val at = LocalDateTime.now().minusMinutes(5).truncatedTo(ChronoUnit.MICROS)
         jdbcTemplate.batchUpdate(
@@ -497,6 +559,35 @@ class OutboxClaimedMarkMySqlTest {
         val snapshot = row(seed.key)
         jdbcTemplate.update("DELETE FROM outbox_events")
         return snapshot to (start to end)
+    }
+
+    private class Tracked(
+        val before: Map<String, Any?>,
+        val after: Map<String, Any?>,
+        val window: Pair<LocalDateTime, LocalDateTime>
+    )
+
+    private fun runAndTrack(seed: Seed, errorMessage: String? = null, action: () -> Unit): Tracked {
+        insert(listOf(seed))
+        if (errorMessage != null) {
+            jdbcTemplate.update("UPDATE outbox_events SET error_message = ? WHERE partition_key = ?", errorMessage, seed.key)
+        }
+        val before = row(seed.key)
+        val start = LocalDateTime.now().minusSeconds(1)
+        action()
+        val end = LocalDateTime.now().plusSeconds(1)
+        val after = row(seed.key)
+        jdbcTemplate.update("DELETE FROM outbox_events")
+        return Tracked(before, after, start to end)
+    }
+
+    private fun assertOnlyChanged(tracked: Tracked, vararg changed: String) {
+        assertThat(tracked.before.keys).contains(*changed)
+        assertThat(tracked.after.keys).isEqualTo(tracked.before.keys)
+        assertThat(tracked.after.filterKeys { it !in changed }).isEqualTo(tracked.before.filterKeys { it !in changed })
+        changed.forEach { column ->
+            assertThat(tracked.after[column]).describedAs(column).isNotEqualTo(tracked.before[column])
+        }
     }
 
     private fun assertSameExceptTimes(old: Map<String, Any?>, new: Map<String, Any?>) {
