@@ -22,7 +22,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
@@ -31,8 +30,7 @@ import org.springframework.test.web.servlet.post
 
 @DisplayName("주문 서비스 운영·관리자 엔드포인트 권한")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@WebMvcTest(controllers = [CircuitBreakerAdminController::class, DLQController::class])
-@ActiveProfiles("loadtest")
+@WebMvcTest(controllers = [DLQController::class])
 @Import(SecurityConfig::class, AdminEndpointSecurityTest.TestConfig::class)
 class AdminEndpointSecurityTest {
 
@@ -148,6 +146,10 @@ class AdminEndpointSecurityTest {
     class TestConfig {
         @Bean
         fun circuitBreakerRegistry(): CircuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
+
+        @Bean
+        fun circuitBreakerAdminController(circuitBreakerRegistry: CircuitBreakerRegistry): CircuitBreakerAdminController =
+            CircuitBreakerAdminController(circuitBreakerRegistry)
     }
 
     companion object {
