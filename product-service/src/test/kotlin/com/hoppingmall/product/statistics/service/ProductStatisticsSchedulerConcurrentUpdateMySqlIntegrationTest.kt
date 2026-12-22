@@ -1,6 +1,7 @@
 package com.hoppingmall.product.statistics.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
+import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.product.domain.ProductStatistics
@@ -18,18 +19,17 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 
-@DisplayName("장바구니·재고 집계 스케줄러 동시 갱신 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class ProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : MySqlIntegrationTestSupport() {
+abstract class ProductStatisticsSchedulerConcurrentUpdateScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var productStatisticsRepository: ProductStatisticsRepository
 
     @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var bucketStockService: BucketStockService
@@ -41,6 +41,8 @@ class ProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : MySqlInte
         override fun aggregateCartByProduct(): List<CartAggregation> = listOf(CartAggregation(PRODUCT_ID, 4L))
     }
 
+    protected abstract fun seedStock(productId: Long, total: Int)
+
     @BeforeEach
     @AfterEach
     fun cleanStatistics() {
@@ -49,7 +51,7 @@ class ProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : MySqlInte
 
     @Test
     fun 집계가_읽은_뒤_커밋된_판매_가산을_덮어쓰지_않는다() {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 30))
+        seedStock(PRODUCT_ID, 30)
         productStatisticsRepository.saveAndFlush(
             ProductStatistics.create(
                 productId = PRODUCT_ID,
@@ -109,5 +111,34 @@ class ProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : MySqlInte
 
     companion object {
         private const val PRODUCT_ID = 7301L
+    }
+}
+
+@DisplayName("single 모드 장바구니·재고 집계 스케줄러 동시 갱신 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : ProductStatisticsSchedulerConcurrentUpdateScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+    }
+}
+
+@DisplayName("bucket 모드 장바구니·재고 집계 스케줄러 동시 갱신 MySQL 통합 테스트")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
+class BucketProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : ProductStatisticsSchedulerConcurrentUpdateScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total + RESERVED_SINCE_STOCK_EDIT))
+        (0 until 8).forEach { bucketNo ->
+            jdbcTemplate.update(
+                "INSERT INTO inventory_buckets (product_id, bucket_no, stock_quantity) VALUES (?, ?, ?)",
+                productId, bucketNo, InventoryBucket.shareOf(total, 8, bucketNo)
+            )
+        }
+    }
+
+    companion object {
+        private const val RESERVED_SINCE_STOCK_EDIT = 5
     }
 }
