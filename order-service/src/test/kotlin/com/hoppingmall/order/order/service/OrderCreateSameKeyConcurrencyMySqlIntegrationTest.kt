@@ -242,10 +242,7 @@ class OrderCreateSameKeyClaimByCommitMySqlIntegrationTest : OrderCreateSameKeySc
 
     override fun redissonClient(): RedissonClient = redisson
 
-    override fun configure(aspect: IdempotencyAspect) {
-        ReflectionTestUtils.setField(aspect, "saveInTx", true)
-        ReflectionTestUtils.setField(aspect, "claimByCommit", true)
-    }
+    override fun configure(aspect: IdempotencyAspect) = Unit
 
     @ParameterizedTest(name = "동시 {0}건")
     @ValueSource(ints = [2, 5, REQUESTS])
