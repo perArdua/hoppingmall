@@ -191,32 +191,42 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 이미_처리된_이벤트는_건너뛴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(status = OutboxStatus.RETRYING)
         ReflectionTestUtils.setField(event, "processed", true)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
+        publisher.publishEvent(1L, claimedAt)
 
         verifySkippedAfterRead(1L)
     }
 
     @Test
     fun RETRYING_상태가_아닌_이벤트는_건너뛴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(status = OutboxStatus.PENDING)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
+        publisher.publishEvent(1L, claimedAt)
 
         verifySkippedAfterRead(1L)
     }
 
     @Test
     fun 존재하지_않는_이벤트ID는_무시한다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+
         whenever(outboxEventRepository.findById(999L)).thenReturn(Optional.empty())
 
-        outboxEventPublisher.publishEvent(999L, CLAIMED_AT)
+        publisher.publishEvent(999L, claimedAt)
 
         verifySkippedAfterRead(999L)
     }
@@ -296,6 +306,9 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 발행_실패_시_에러_메시지가_null이면_Unknown_error를_사용한다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         val event = createOutboxEvent(retryCount = 0)
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
@@ -304,7 +317,7 @@ class OutboxEventPublisherTest {
         whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
             .thenReturn(1)
 
-        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
+        publisher.publishEvent(1L, claimedAt)
 
         assertThat(event.errorMessage).isEqualTo("Unknown error")
         assertThat(event.status).isEqualTo(OutboxStatus.FAILED)
@@ -317,7 +330,7 @@ class OutboxEventPublisherTest {
             processedAt = eq(null),
             updatedAt = eq(event.updatedAt),
             claimedStatus = eq(OutboxStatus.RETRYING),
-            claimedAt = eq(CLAIMED_AT)
+            claimedAt = eq(claimedAt)
         )
         verify(outboxEventRepository, never()).save(any<OutboxEvent>())
         verify(outboxMetrics).recordOutboxFailed("payment")
@@ -2107,6 +2120,5 @@ class OutboxEventPublisherTest {
     companion object {
         private const val MAX_CLAIM_AGE_MS = 1_000L
         private val START: Instant = Instant.parse("2026-11-20T00:00:00Z")
-        private val CLAIMED_AT: LocalDateTime = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
     }
 }
