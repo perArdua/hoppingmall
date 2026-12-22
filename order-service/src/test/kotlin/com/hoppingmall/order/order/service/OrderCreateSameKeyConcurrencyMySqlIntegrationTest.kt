@@ -219,7 +219,7 @@ abstract class OrderCreateSameKeyScenarios : MySqlJpaTestSupport() {
     }
 }
 
-@DisplayName("같은 멱등 키 주문 동시 20건, 커밋 선점 켬 (MySQL)")
+@DisplayName("같은 멱등 키 주문 동시 20건, 커밋 선점 (MySQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class OrderCreateSameKeyClaimByCommitMySqlIntegrationTest : OrderCreateSameKeyScenarios() {
 

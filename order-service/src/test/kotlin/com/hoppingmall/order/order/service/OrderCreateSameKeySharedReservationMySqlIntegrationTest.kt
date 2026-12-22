@@ -63,7 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-@DisplayName("같은 멱등 키 요청이 함께 쓰는 예약, 커밋 선점 켬 (MySQL)")
+@DisplayName("같은 멱등 키 요청이 함께 쓰는 예약, 커밋 선점 (MySQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     JpaConfig::class,

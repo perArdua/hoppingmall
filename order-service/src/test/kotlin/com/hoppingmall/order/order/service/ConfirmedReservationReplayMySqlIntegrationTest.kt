@@ -133,7 +133,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 커밋_선점_켬_멱등_기록이_정리된_뒤_같은_키로_다시_주문하면_새_예약으로_재고를_한번_더_뺀다() {
+    fun 멱등_기록이_정리된_뒤_같은_키로_다시_주문하면_새_예약으로_재고를_한번_더_뺀다() {
         val result = runScenario()
 
         assertThat(result.firstOutcome).startsWith("201:")
@@ -182,7 +182,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 커밋_선점_켬_멱등_기록이_만료됐지만_아직_지워지지_않았으면_두번째_주문은_만들어지지_않는다() {
+    fun 멱등_기록이_만료됐지만_아직_지워지지_않았으면_두번째_주문은_만들어지지_않는다() {
         val result = runScenario(deleteRecord = false)
 
         assertThat(result.secondOutcome).doesNotStartWith("201:")
