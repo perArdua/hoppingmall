@@ -20,9 +20,9 @@ import java.sql.Connection
 import java.sql.DatabaseMetaData
 import javax.sql.DataSource
 
-@DisplayName("outbox 발행기 플래그 기본값")
+@DisplayName("outbox.publish.batch-claim 스위치와 MySQL 판별로 일괄 선점이 꺼지는 경우")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OutboxPublishDefaultsTest {
+class OutboxPublishBatchClaimSwitchTest {
 
     private val contextRunner = ApplicationContextRunner()
         .withBean(OutboxEventRepository::class.java, { mock<OutboxEventRepository>() })
@@ -32,25 +32,12 @@ class OutboxPublishDefaultsTest {
         .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withBean(OutboxBrokerBackoff::class.java)
         .withBean(OutboxEventPublisher::class.java)
-        .withBean(OutboxPublishWaker::class.java)
 
     @Test
-    fun 설정이_없으면_MySQL에서_일괄_선점과_커밋_뒤_깨우기가_켜진다() {
-        contextRunner.withBean(DataSource::class.java, { dataSource("MySQL") }).run { context ->
-            assertThat(ReflectionTestUtils.getField(context.getBean(OutboxEventPublisher::class.java), "batchClaim"))
-                .isEqualTo(true)
-            assertThat(ReflectionTestUtils.getField(context.getBean(OutboxPublishWaker::class.java), "enabled"))
-                .isEqualTo(true)
-        }
-    }
-
-    @Test
-    fun 설정이_없어도_MySQL이_아닌_DB에서는_일괄_선점이_꺼지고_커밋_뒤_깨우기는_켜진다() {
+    fun 설정이_없어도_MySQL이_아닌_DB에서는_일괄_선점이_꺼진다() {
         contextRunner.withBean(DataSource::class.java, { dataSource("H2") }).run { context ->
             assertThat(ReflectionTestUtils.getField(context.getBean(OutboxEventPublisher::class.java), "batchClaim"))
                 .isEqualTo(false)
-            assertThat(ReflectionTestUtils.getField(context.getBean(OutboxPublishWaker::class.java), "enabled"))
-                .isEqualTo(true)
         }
     }
 
@@ -63,15 +50,13 @@ class OutboxPublishDefaultsTest {
     }
 
     @Test
-    fun 설정으로_일괄_선점과_커밋_뒤_깨우기를_끌_수_있다() {
+    fun 설정으로_일괄_선점을_끌_수_있고_끄면_DB에_연결하지_않는다() {
         val mySql = dataSource("MySQL")
         contextRunner
             .withBean(DataSource::class.java, { mySql })
-            .withPropertyValues("outbox.publish.batch-claim=false", "outbox.publish.wake-on-commit=false")
+            .withPropertyValues("outbox.publish.batch-claim=false")
             .run { context ->
                 assertThat(ReflectionTestUtils.getField(context.getBean(OutboxEventPublisher::class.java), "batchClaim"))
-                    .isEqualTo(false)
-                assertThat(ReflectionTestUtils.getField(context.getBean(OutboxPublishWaker::class.java), "enabled"))
                     .isEqualTo(false)
                 verify(mySql, never()).connection
             }
