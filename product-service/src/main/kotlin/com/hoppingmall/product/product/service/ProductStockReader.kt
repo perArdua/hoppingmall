@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-@Transactional(readOnly = true)
 class ProductStockReader(
     private val inventoryRepository: InventoryRepository,
     private val bucketStockService: BucketStockService
@@ -29,6 +28,7 @@ class ProductStockReader(
 
     fun stockOf(inventory: Inventory): Int = stocksOf(listOf(inventory)).getValue(inventory.productId)
 
+    @Transactional(readOnly = true)
     fun withInStock(response: ProductResponse): ProductResponse =
         response.copy(inStock = stock(response.id) > 0)
 }
