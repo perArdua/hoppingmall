@@ -37,6 +37,8 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.core.KafkaOperations
@@ -194,10 +196,9 @@ class OutboxEventPublisherTest {
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L)
+        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(1L)
     }
 
     @Test
@@ -206,20 +207,18 @@ class OutboxEventPublisherTest {
 
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
 
-        outboxEventPublisher.publishEvent(1L)
+        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(1L)
     }
 
     @Test
     fun 존재하지_않는_이벤트ID는_무시한다() {
         whenever(outboxEventRepository.findById(999L)).thenReturn(Optional.empty())
 
-        outboxEventPublisher.publishEvent(999L)
+        outboxEventPublisher.publishEvent(999L, CLAIMED_AT)
 
-        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
-        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verifySkippedAfterRead(999L)
     }
 
     @Test
@@ -302,12 +301,25 @@ class OutboxEventPublisherTest {
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
         whenever(avroEventConverter.convertJsonToAvro(event.eventType, event.eventData))
             .thenThrow(RuntimeException())
-        whenever(outboxEventRepository.save(any<OutboxEvent>())).thenAnswer { it.arguments[0] as OutboxEvent }
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
 
-        outboxEventPublisher.publishEvent(1L)
+        outboxEventPublisher.publishEvent(1L, CLAIMED_AT)
 
         assertThat(event.errorMessage).isEqualTo("Unknown error")
         assertThat(event.status).isEqualTo(OutboxStatus.FAILED)
+        verify(outboxEventRepository).markClaimedEventFailed(
+            id = eq(1L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("Unknown error"),
+            retryCount = eq(1),
+            processed = eq(false),
+            processedAt = eq(null),
+            updatedAt = eq(event.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(CLAIMED_AT)
+        )
+        verify(outboxEventRepository, never()).save(any<OutboxEvent>())
         verify(outboxMetrics).recordOutboxFailed("payment")
     }
 
@@ -1970,6 +1982,14 @@ class OutboxEventPublisherTest {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }
 
+    private fun verifySkippedAfterRead(eventId: Long) {
+        verify(outboxEventRepository).findById(eventId)
+        verifyNoMoreInteractions(outboxEventRepository)
+        verifyNoInteractions(avroEventConverter, kafkaTemplate)
+        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+    }
+
     private fun verifyReleased(ids: List<Long>, claimedAt: LocalDateTime) {
         verify(outboxEventRepository).releaseClaimedEvents(
             ids = eq(ids),
@@ -2087,5 +2107,6 @@ class OutboxEventPublisherTest {
     companion object {
         private const val MAX_CLAIM_AGE_MS = 1_000L
         private val START: Instant = Instant.parse("2026-11-20T00:00:00Z")
+        private val CLAIMED_AT: LocalDateTime = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
     }
 }
