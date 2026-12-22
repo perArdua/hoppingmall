@@ -46,6 +46,11 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
 
+    private val abortingPort = object : ReservationLinkPort {
+        override fun check(reservationIds: List<String>): ReservationLinkPort.LinkResult =
+            ReservationLinkPort.LinkResult(emptyList(), reservationIds)
+    }
+
     @Test
     fun 버킷이_없는_상품의_만료_예약은_지금_재고로_버킷을_만든_뒤_수량을_돌려준다() {
         singleModeInventory(PRODUCT_ID, 10)
@@ -56,6 +61,21 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(status(expired)).isEqualTo("EXPIRED")
         assertThat(bucketRows(PRODUCT_ID)).isEqualTo(8)
         assertThat(bucketTotal(PRODUCT_ID)).isEqualTo(13)
+    }
+
+    @Test
+    fun 버킷이_없는_상품의_연결되지_않은_만료_예약은_링크_확인_잡이_지금_재고로_버킷을_만든_뒤_수량을_돌려준다() {
+        singleModeInventory(PRODUCT_ID, 10)
+        val expired = reservation(PRODUCT_ID, 3, LocalDateTime.now().minusMinutes(5))
+
+        val result = linkCheckJob().runCycle(LocalDateTime.now())
+
+        assertThat(result.aborted).isEqualTo(1)
+        assertThat(result.floor).isZero()
+        assertThat(status(expired)).isEqualTo("EXPIRED")
+        assertThat(bucketRows(PRODUCT_ID)).isEqualTo(8)
+        assertThat(bucketTotal(PRODUCT_ID)).isEqualTo(13)
+        assertThat(inventoryRowStock(PRODUCT_ID)).isEqualTo(10)
     }
 
     @Test
@@ -145,6 +165,11 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     private fun expiryJob() = BucketReservationExpiryJob(
         reservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000
+    )
+
+    private fun linkCheckJob() = ReservationLinkCheckJob(
+        reservationRepository, bucketStockService, abortingPort, transactionManager, SimpleMeterRegistry(),
+        500, 2500, 600, 24
     )
 
     private fun singleModeInventory(productId: Long, stock: Int) {
