@@ -226,7 +226,7 @@ class PaymentPointUseMySqlIntegrationTest : MySqlJpaTestSupport() {
     private fun givenPg(succeeds: Boolean) {
         whenever(paymentService.processPayment(any())).thenAnswer { invocation ->
             val payment = invocation.arguments[0] as Payment
-            if (succeeds) PaymentResult.success(payment, "tx-point-${payment.id}") else PaymentResult(payment = payment, isSuccess = false, errorMessage = "카드 한도 초과")
+            if (succeeds) PaymentResult.success(payment, "tx-point-${payment.id}") else PaymentResult.failed(payment, "카드 한도 초과")
         }
     }
 

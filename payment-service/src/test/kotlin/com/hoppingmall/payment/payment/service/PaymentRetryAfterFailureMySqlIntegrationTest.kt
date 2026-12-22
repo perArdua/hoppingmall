@@ -62,7 +62,7 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
         val paymentService = mock<PaymentService>()
         whenever(paymentService.processPayment(any())).thenAnswer { invocation ->
             val payment = invocation.arguments[0] as Payment
-            if (succeeds) PaymentResult.success(payment, "tx-retry-${payment.id}") else PaymentResult(payment = payment, isSuccess = false, errorMessage = "카드 한도 초과")
+            if (succeeds) PaymentResult.success(payment, "tx-retry-${payment.id}") else PaymentResult.failed(payment, "카드 한도 초과")
         }
         val pointEarnRateStrategy = mock<PointEarnRateStrategy>()
         whenever(pointEarnRateStrategy.getEarnRate(any())).thenReturn(BigDecimal("0.01"))
