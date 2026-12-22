@@ -46,7 +46,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
@@ -330,8 +329,6 @@ class OrderCreateSameKeySharedReservationMySqlIntegrationTest : MySqlJpaTestSupp
 
     private fun controllerWithClaimByCommit(): OrderController {
         val aspect = IdempotencyAspect(idempotencyService, mock<RedissonClient>(), objectMapper)
-        ReflectionTestUtils.setField(aspect, "saveInTx", true)
-        ReflectionTestUtils.setField(aspect, "claimByCommit", true)
         val factory = AspectJProxyFactory(OrderController(orderCommandService, mock(), mock<ShippingCommandService>()))
         factory.isProxyTargetClass = true
         factory.addAspect(aspect)

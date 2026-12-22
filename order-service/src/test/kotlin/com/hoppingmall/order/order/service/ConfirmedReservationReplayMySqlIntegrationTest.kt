@@ -270,8 +270,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         val redisson = mock<RedissonClient>()
         whenever(redisson.getLock(anyOrNull<String>())).thenReturn(lock)
         val aspect = IdempotencyAspect(idempotencyService, redisson, objectMapper)
-        ReflectionTestUtils.setField(aspect, "saveInTx", true)
-        ReflectionTestUtils.setField(aspect, "claimByCommit", claimByCommit)
+        if (!claimByCommit) ReflectionTestUtils.setField(aspect, "claimByCommit", false)
         val factory = AspectJProxyFactory(OrderController(orderCommandService, mock(), mock<ShippingCommandService>()))
         factory.isProxyTargetClass = true
         factory.addAspect(aspect)
