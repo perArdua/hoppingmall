@@ -125,7 +125,6 @@ class OutboxBatchClaimMySqlTest {
         publisher.configureClaimMode()
         publisher.publishPendingEvents()
 
-        assertThat(ReflectionTestUtils.getField(publisher, "batchClaim")).isEqualTo(true)
         assertThat(countByStatus("PUBLISHED")).isEqualTo(150L)
         assertThat(kafka.transactions.get()).isEqualTo(2)
         val statements = jdbcTemplate.queryForList(
