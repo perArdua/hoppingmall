@@ -222,12 +222,6 @@ class IdempotencyAspectCommitPathTest {
     @DisplayName("claim-by-commit 켬")
     inner class ClaimByCommit {
 
-        @BeforeEach
-        fun enable() {
-            ReflectionTestUtils.setField(aspect, "saveInTx", false)
-            ReflectionTestUtils.setField(aspect, "claimByCommit", true)
-        }
-
         @Test
         fun 표시된_엔드포인트는_락_없이_진행하고_선점_보관함을_연다() {
             whenever(idempotent.claimByCommit).thenReturn(true)
@@ -298,6 +292,7 @@ class IdempotencyAspectCommitPathTest {
 
         @Test
         fun 표시되지_않은_엔드포인트는_락_경로를_그대로_탄다() {
+            ReflectionTestUtils.setField(aspect, "saveInTx", false)
             stubLock()
             whenever(idempotent.claimByCommit).thenReturn(false)
             whenever(idempotent.ttlHours).thenReturn(24L)
