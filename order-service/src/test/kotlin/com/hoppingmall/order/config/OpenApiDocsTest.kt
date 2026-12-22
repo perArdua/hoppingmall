@@ -176,8 +176,8 @@ class OpenApiDocsTest {
         @BeforeAll
         fun startApplication() {
             context = SpringApplicationBuilder(OrderServiceApplication::class.java)
-                .properties(
-                    mapOf(
+                .run(
+                    *mapOf(
                         "server.port" to "0",
                         "spring.autoconfigure.exclude" to "org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
                         "spring.kafka.consumer.bootstrap-servers" to "localhost:1",
@@ -188,9 +188,8 @@ class OpenApiDocsTest {
                         "spring.datasource.password" to MySqlContainerSupport.password,
                         "spring.datasource.driver-class-name" to "com.mysql.cj.jdbc.Driver",
                         "spring.jpa.database-platform" to "org.hibernate.dialect.MySQLDialect"
-                    )
+                    ).map { (key, value) -> "--$key=$value" }.toTypedArray()
                 )
-                .run()
             port = context.environment.getRequiredProperty("local.server.port", Int::class.java)
         }
 
