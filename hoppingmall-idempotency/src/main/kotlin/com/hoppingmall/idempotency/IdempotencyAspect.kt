@@ -42,12 +42,6 @@ class IdempotencyAspect(
     @Value("\${idempotency.lock-timeout-seconds:0}")
     private var lockTimeoutOverrideSeconds: Long = 0
 
-    @Value("\${idempotency.save-in-tx:true}")
-    private var saveInTx: Boolean = true
-
-    @Value("\${idempotency.claim-by-commit:true}")
-    private var claimByCommit: Boolean = true
-
     @Around("@annotation(idempotent)")
     fun handleIdempotency(joinPoint: ProceedingJoinPoint, idempotent: Idempotent): Any? {
         val requestAttributes = RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes
@@ -65,7 +59,7 @@ class IdempotencyAspect(
             return buildCachedResponse(existing, fingerprint)
         }
 
-        if (claimByCommit && idempotent.claimByCommit) {
+        if (idempotent.claimByCommit) {
             return proceedClaimingByCommit(joinPoint, idempotent, request, key, scopedKey, fingerprint)
         }
 
@@ -83,23 +77,7 @@ class IdempotencyAspect(
                 return buildCachedResponse(existingAfterLock, fingerprint)
             }
 
-            val pending = if (saveInTx) {
-                PendingIdempotency(scopedKey, request.method, request.requestURI, fingerprint, idempotent.ttlHours)
-                    .also { IdempotencyRequestContext.open(it) }
-            } else {
-                null
-            }
-            val result = try {
-                joinPoint.proceed()
-            } finally {
-                if (pending != null) IdempotencyRequestContext.clear()
-            }
-
-            if (pending?.savedInTransaction == true) {
-                log.info("멱등성 레코드 트랜잭션 내 저장: key={}, endpoint={}", key, request.requestURI)
-                return result
-            }
-
+            val result = joinPoint.proceed()
             saveIfSuccessful(result, request, key, scopedKey, fingerprint, idempotent)
             return result
         } finally {

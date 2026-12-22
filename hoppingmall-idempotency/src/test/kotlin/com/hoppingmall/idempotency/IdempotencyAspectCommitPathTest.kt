@@ -24,7 +24,6 @@ import org.redisson.api.RedissonClient
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockHttpServletRequest
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import java.time.LocalDateTime
@@ -87,29 +86,6 @@ class IdempotencyAspectCommitPathTest {
     inner class Defaults {
 
         @Test
-        fun 보관함을_열되_선점_보관함은_아니고_락을_잡는다() {
-            stubLock()
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            var opened: PendingIdempotency? = null
-            var claimKey: String? = "unset"
-            whenever(joinPoint.proceed()).thenAnswer {
-                opened = IdempotencyRequestContext.current()
-                claimKey = IdempotencyRequestContext.claimKey()
-                ResponseEntity.status(HttpStatus.CREATED).body(mapOf("id" to 1))
-            }
-
-            aspect.handleIdempotency(joinPoint, idempotent)
-
-            assertThat(opened).isNotNull
-            assertThat(opened!!.claimByCommit).isFalse()
-            assertThat(claimKey).isNull()
-            assertThat(IdempotencyRequestContext.current()).isNull()
-            verify(lock).unlock()
-            verify(idempotencyService).save(any(), eq("POST"), eq("/api/v1/orders"), eq(201), any(), any(), eq(24L))
-        }
-
-        @Test
         fun 커밋_선점으로_표시된_엔드포인트는_락_없이_선점_보관함을_연다() {
             whenever(idempotent.claimByCommit).thenReturn(true)
             whenever(idempotent.ttlHours).thenReturn(24L)
@@ -127,94 +103,6 @@ class IdempotencyAspectCommitPathTest {
             assertThat(IdempotencyRequestContext.current()).isNull()
             verify(redissonClient, never()).getLock(any<String>())
             verify(idempotencyService, never()).save(any(), any(), any(), any(), any(), any(), any())
-        }
-    }
-
-    @Nested
-    @DisplayName("플래그가 모두 꺼짐")
-    inner class FlagsOff {
-
-        @BeforeEach
-        fun disable() {
-            ReflectionTestUtils.setField(aspect, "saveInTx", false)
-            ReflectionTestUtils.setField(aspect, "claimByCommit", false)
-        }
-
-        @Test
-        fun 표시된_엔드포인트도_보관함을_열지_않고_락을_잡은_뒤_별도_트랜잭션으로_저장한다() {
-            stubLock()
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            var opened: PendingIdempotency? = null
-            whenever(joinPoint.proceed()).thenAnswer {
-                opened = IdempotencyRequestContext.current()
-                ResponseEntity.status(HttpStatus.CREATED).body(mapOf("id" to 1))
-            }
-
-            aspect.handleIdempotency(joinPoint, idempotent)
-
-            assertThat(opened).isNull()
-            verify(idempotencyService).save(any(), eq("POST"), eq("/api/v1/orders"), eq(201), any(), any(), eq(24L))
-            verify(lock).unlock()
-        }
-    }
-
-    @Nested
-    @DisplayName("save-in-tx 켬")
-    inner class SaveInTx {
-
-        @BeforeEach
-        fun enable() {
-            ReflectionTestUtils.setField(aspect, "saveInTx", true)
-        }
-
-        @Test
-        fun 진행_중_트랜잭션_안에서_저장했으면_다시_저장하지_않고_보관함을_닫는다() {
-            stubLock()
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            val response = ResponseEntity.status(HttpStatus.CREATED).body(mapOf("id" to 1))
-            var opened: PendingIdempotency? = null
-            whenever(joinPoint.proceed()).thenAnswer {
-                opened = IdempotencyRequestContext.current()
-                opened!!.savedInTransaction = true
-                response
-            }
-
-            val result = aspect.handleIdempotency(joinPoint, idempotent)
-
-            assertThat(result).isEqualTo(response)
-            assertThat(opened!!.claimByCommit).isFalse()
-            assertThat(opened!!.ttlHours).isEqualTo(24L)
-            assertThat(IdempotencyRequestContext.current()).isNull()
-            verify(idempotencyService, never()).save(any(), any(), any(), any(), any(), any(), any())
-            verify(lock).unlock()
-        }
-
-        @Test
-        fun 진행_중_저장하지_않았으면_예전처럼_별도_트랜잭션으로_저장한다() {
-            stubLock()
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            whenever(joinPoint.proceed()).thenReturn(ResponseEntity.ok(mapOf("id" to 2)))
-
-            aspect.handleIdempotency(joinPoint, idempotent)
-
-            verify(idempotencyService).save(any(), eq("POST"), eq("/api/v1/orders"), eq(200), any(), any(), eq(24L))
-            assertThat(IdempotencyRequestContext.current()).isNull()
-        }
-
-        @Test
-        fun 진행_중_예외가_나도_보관함을_닫고_락을_푼다() {
-            stubLock()
-            whenever(idempotent.ttlHours).thenReturn(24L)
-            whenever(idempotencyService.findByKey(any())).thenReturn(null)
-            whenever(joinPoint.proceed()).thenThrow(IllegalStateException("boom"))
-
-            assertThatThrownBy { aspect.handleIdempotency(joinPoint, idempotent) }.hasMessage("boom")
-
-            assertThat(IdempotencyRequestContext.current()).isNull()
-            verify(lock).unlock()
         }
     }
 
@@ -292,7 +180,6 @@ class IdempotencyAspectCommitPathTest {
 
         @Test
         fun 표시되지_않은_엔드포인트는_락_경로를_그대로_탄다() {
-            ReflectionTestUtils.setField(aspect, "saveInTx", false)
             stubLock()
             whenever(idempotent.claimByCommit).thenReturn(false)
             whenever(idempotent.ttlHours).thenReturn(24L)

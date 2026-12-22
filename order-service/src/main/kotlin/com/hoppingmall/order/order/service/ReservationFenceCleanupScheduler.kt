@@ -17,7 +17,7 @@ import java.time.LocalDateTime
 class ReservationFenceCleanupScheduler(
     private val jdbcTemplate: JdbcTemplate,
     @Qualifier("transactionManager") transactionManager: PlatformTransactionManager,
-    @Value("#{\${order.reservation.fence.enabled:false} or \${idempotency.claim-by-commit:true}}") private val enabled: Boolean,
+    @Value("#{\${order.reservation.fence.enabled:false} or true}") private val enabled: Boolean,
     @Value("\${order.reservation.fence.cleanup.retention-hours:24}") private val retentionHours: Long,
     @Value("\${order.reservation.fence.cleanup.batch-size:1000}") private val batchSize: Int,
     @Value("\${order.reservation.fence.cleanup.max-run-ms:60000}") private val maxRunMs: Long

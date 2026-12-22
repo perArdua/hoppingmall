@@ -30,11 +30,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.any
-import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import org.redisson.api.RLock
 import org.redisson.api.RedissonClient
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -53,7 +50,6 @@ import org.springframework.http.client.ClientHttpResponse
 import org.springframework.mock.http.client.MockClientHttpRequest
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.client.ExpectedCount
 import org.springframework.test.web.client.ResponseCreator
 import org.springframework.test.web.client.UnorderedRequestExpectationManager
@@ -138,7 +134,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Test
     fun 커밋_선점_켬_멱등_기록이_정리된_뒤_같은_키로_다시_주문하면_새_예약으로_재고를_한번_더_뺀다() {
-        val result = runScenario(claimByCommit = true)
+        val result = runScenario()
 
         assertThat(result.firstOutcome).startsWith("201:")
         assertThat(result.secondOutcome).startsWith("201:")
@@ -186,20 +182,8 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 커밋_선점_끔_멱등_기록이_정리된_뒤_같은_키로_다시_주문하면_새_예약으로_재고를_한번_더_뺀다() {
-        val result = runScenario(claimByCommit = false)
-
-        assertThat(result.secondOutcome).startsWith("201:")
-        assertThat(result.orderCount).isEqualTo(2)
-        assertThat(result.secondReservation).isNotEqualTo(result.firstReservation)
-        assertThat(product.decrements).isEqualTo(2)
-        assertThat(product.stock(PRODUCT_ID)).isEqualTo(INITIAL_STOCK - 2 * QUANTITY)
-        assertThat(result.secondStatus).isEqualTo("PAID")
-    }
-
-    @Test
     fun 커밋_선점_켬_멱등_기록이_만료됐지만_아직_지워지지_않았으면_두번째_주문은_만들어지지_않는다() {
-        val result = runScenario(claimByCommit = true, deleteRecord = false)
+        val result = runScenario(deleteRecord = false)
 
         assertThat(result.secondOutcome).doesNotStartWith("201:")
         assertThat(result.orderCount).isEqualTo(1)
@@ -209,7 +193,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun assertLateRequestCancelsOnlyItsOwnReservation(lateArrived: CountDownLatch, releaseLate: CountDownLatch) {
-        val controller = controller(claimByCommit = true)
+        val controller = controller()
         val key = "late-key-${UUID.randomUUID()}"
         val cartItemId = saveCartItem()
 
@@ -231,8 +215,8 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(product.stock(PRODUCT_ID)).isEqualTo(INITIAL_STOCK - QUANTITY)
     }
 
-    private fun runScenario(claimByCommit: Boolean, deleteRecord: Boolean = true): ScenarioResult {
-        val controller = controller(claimByCommit)
+    private fun runScenario(deleteRecord: Boolean = true): ScenarioResult {
+        val controller = controller()
         val key = "replay-key-${UUID.randomUUID()}"
 
         val firstOutcome = outcome(controller, key, saveCartItem())
@@ -263,14 +247,8 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         )
     }
 
-    private fun controller(claimByCommit: Boolean): OrderController {
-        val lock = mock<RLock>()
-        whenever(lock.tryLock(any(), any(), any<TimeUnit>())).thenReturn(true)
-        whenever(lock.isHeldByCurrentThread).thenReturn(true)
-        val redisson = mock<RedissonClient>()
-        whenever(redisson.getLock(anyOrNull<String>())).thenReturn(lock)
-        val aspect = IdempotencyAspect(idempotencyService, redisson, objectMapper)
-        if (!claimByCommit) ReflectionTestUtils.setField(aspect, "claimByCommit", false)
+    private fun controller(): OrderController {
+        val aspect = IdempotencyAspect(idempotencyService, mock<RedissonClient>(), objectMapper)
         val factory = AspectJProxyFactory(OrderController(orderCommandService, mock(), mock<ShippingCommandService>()))
         factory.isProxyTargetClass = true
         factory.addAspect(aspect)
