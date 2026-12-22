@@ -79,6 +79,23 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
+    fun 버킷이_없는_상품의_바닥_시간이_지난_예약은_링크_확인_잡이_묻지_않고_지금_재고로_버킷을_만든_뒤_수량을_돌려준다() {
+        singleModeInventory(PRODUCT_ID, 10)
+        val old = reservation(PRODUCT_ID, 3, LocalDateTime.now().minusMinutes(5))
+        makeCreatedBefore(old, FLOOR_SECONDS + 300)
+
+        val result = linkCheckJob().runCycle(LocalDateTime.now())
+
+        assertThat(result.floor).isEqualTo(1)
+        assertThat(result.aborted).isZero()
+        assertThat(result.batches).isZero()
+        assertThat(status(old)).isEqualTo("EXPIRED")
+        assertThat(bucketRows(PRODUCT_ID)).isEqualTo(8)
+        assertThat(bucketTotal(PRODUCT_ID)).isEqualTo(13)
+        assertThat(inventoryRowStock(PRODUCT_ID)).isEqualTo(10)
+    }
+
+    @Test
     fun 버킷이_없는_상품의_예약_취소는_버킷을_만들고_재고를_돌려준다() {
         singleModeInventory(PRODUCT_ID, 10)
         val reserved = reservation(PRODUCT_ID, 2, LocalDateTime.now().plusMinutes(5))
@@ -169,7 +186,7 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     private fun linkCheckJob() = ReservationLinkCheckJob(
         reservationRepository, bucketStockService, abortingPort, transactionManager, SimpleMeterRegistry(),
-        500, 2500, 600, 24
+        500, 2500, FLOOR_SECONDS, 24
     )
 
     private fun singleModeInventory(productId: Long, stock: Int) {
@@ -202,6 +219,13 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
             )
         ).reservationId
 
+    private fun makeCreatedBefore(reservationId: String, seconds: Long) {
+        jdbcTemplate.update(
+            "UPDATE inventory_reservations SET created_at = ? WHERE reservation_id = ?",
+            LocalDateTime.now().minusSeconds(seconds), reservationId
+        )
+    }
+
     private fun status(reservationId: String): String =
         jdbcTemplate.queryForObject("SELECT status FROM inventory_reservations WHERE reservation_id = ?", String::class.java, reservationId)!!
 
@@ -217,5 +241,6 @@ class BucketModeSwitchMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     companion object {
         private const val PRODUCT_ID = 9431L
         private const val NEXT_PRODUCT_ID = 9432L
+        private const val FLOOR_SECONDS = 600L
     }
 }
