@@ -265,6 +265,32 @@ class OutboxClaimedMarkMySqlTest {
     }
 
     @Test
+    fun 다른_쪽이_선점해_둔_RETRYING_행은_stale_기준_전에는_건드리지_않고_기준이_지나면_복구가_다시_선점해_발행한다() {
+        val createdAt = LocalDateTime.now().minusMinutes(30)
+        insert(listOf(Seed("fresh", "RETRYING", 0, createdAt)), updatedAt = LocalDateTime.now().minusMinutes(1))
+        insert(listOf(Seed("stale", "RETRYING", 0, createdAt.plusSeconds(1))), updatedAt = LocalDateTime.now().minusMinutes(11))
+        val fresh = row("fresh")
+        val stale = row("stale")
+        val kafka = fakeKafka()
+        val publisher = batchPublisher(kafka.template)
+
+        publisher.publishPendingEvents()
+
+        assertThat(kafka.attempted.get()).isZero()
+        assertThat(row("fresh")).isEqualTo(fresh)
+        assertThat(row("stale")).isEqualTo(stale)
+
+        scheduler(publisher).handleStaleEvents()
+
+        assertThat(kafka.committed.keys).containsExactly("stale")
+        assertThat(row("fresh")).isEqualTo(fresh)
+        val recovered = row("stale")
+        assertThat(recovered["status"]).isEqualTo("PUBLISHED")
+        assertThat(recovered["processed"]).isEqualTo(true)
+        assertThat(recovered["retry_count"]).isEqualTo(0)
+    }
+
+    @Test
     fun 복구가_선점한_뒤_브로커_실패면_재시도_횟수를_쓰지_않고_PENDING으로_되돌린다() {
         insertStale("s1")
         val kafka = fakeKafka(failWith = TimeoutException("broker down"))
