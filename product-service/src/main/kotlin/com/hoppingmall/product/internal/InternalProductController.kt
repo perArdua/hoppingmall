@@ -1,8 +1,8 @@
 package com.hoppingmall.product.internal
 
-import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStockReader
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
@@ -12,7 +12,7 @@ import java.math.BigDecimal
 class InternalProductController(
     private val productRepository: ProductRepository,
     private val productImageRepository: ProductImageRepository,
-    private val inventoryRepository: InventoryRepository
+    private val productStockReader: ProductStockReader
 ) {
 
     @GetMapping("/{id}")
@@ -29,7 +29,7 @@ class InternalProductController(
                 sellerId = product.sellerId,
                 imageUrl = firstImageUrl,
                 status = product.status.name,
-                stockQuantity = inventoryRepository.findByProductId(id)?.stockQuantity ?: 0,
+                stockQuantity = productStockReader.stock(id),
                 withdrawalRestricted = product.withdrawalRestricted,
                 withdrawalRestrictionReason = product.withdrawalRestrictionReason?.name
             )
@@ -39,7 +39,7 @@ class InternalProductController(
     @GetMapping
     fun getProductsByIds(@RequestParam ids: List<Long>): ResponseEntity<List<ProductInfo>> {
         val products = productRepository.findAllById(ids)
-        val stocks = inventoryRepository.findAllByProductIdIn(ids).associate { it.productId to it.stockQuantity }
+        val stocks = productStockReader.stocks(ids)
         return ResponseEntity.ok(
             products.map { product ->
                 ProductInfo(

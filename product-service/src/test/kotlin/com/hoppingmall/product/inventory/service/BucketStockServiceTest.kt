@@ -278,7 +278,7 @@ class BucketStockServiceTest {
 
         @Test
         fun 버킷_합계와_존재_여부를_조회한다() {
-            whenever(bucketRepository.sumStock(productId)).thenReturn(12L)
+            whenever(bucketRepository.sumStock(productId, listOf(0, 1, 2, 3))).thenReturn(12L)
             whenever(bucketRepository.countByProductId(productId)).thenReturn(4L)
 
             assertThat(service.totalStock(productId)).isEqualTo(12)
@@ -290,7 +290,7 @@ class BucketStockServiceTest {
             service.recordRestart()
 
             assertThat(counter("inventory.reserve.restart")).isEqualTo(1.0)
-            verify(bucketRepository, never()).sumStock(anyOrNull())
+            verify(bucketRepository, never()).sumStock(anyOrNull(), anyOrNull())
         }
     }
 }
