@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
+import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
@@ -15,22 +16,21 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
 import org.springframework.cache.support.SimpleCacheManager
+import org.springframework.test.context.TestPropertySource
 import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-@DisplayName("재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSupport() {
+abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var inventoryCommandService: InventoryCommandService
+    protected lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
-    private lateinit var inventoryQueryService: InventoryQueryService
+    protected lateinit var inventoryQueryService: InventoryQueryService
 
     @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
+    protected lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var cacheManager: CacheManager
@@ -39,6 +39,10 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
     private lateinit var asyncEvictor: InventoryCacheAsyncEvictor
 
     private var originalCaches: List<Cache>? = null
+
+    protected abstract fun seedStock(productId: Long, total: Int)
+
+    protected abstract fun committedStockSql(): String
 
     @AfterEach
     fun restoreCaches() {
@@ -49,8 +53,8 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     @Test
     fun 배치_예약_뒤_재고를_조회하면_곧_줄어든_수량이_보인다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 20)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
         assertThat(inventoryQueryService.getStock(PRODUCT_A).stockQuantity).isEqualTo(10)
         assertThat(inventoryQueryService.getStock(PRODUCT_B).stockQuantity).isEqualTo(20)
 
@@ -64,8 +68,8 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     @Test
     fun 배치_예약의_캐시_삭제는_커밋된_뒤_비동기_실행기에서_실행된다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 20)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
         val evictions = recordInventoryEvictions()
 
         inventoryCommandService.batchReserveStock(listOf(PRODUCT_B to 5, PRODUCT_A to 3))
@@ -79,8 +83,8 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     @Test
     fun 배치_예약이_재고_부족으로_실패하면_캐시_삭제를_넘기지_않는다() {
-        seed(PRODUCT_A, 10)
-        seed(PRODUCT_B, 1)
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 1)
         assertThat(inventoryQueryService.getStock(PRODUCT_A).stockQuantity).isEqualTo(10)
         val evictions = recordInventoryEvictions()
 
@@ -90,10 +94,6 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
         assertThat(asyncEvictor.queueSize()).isZero()
         assertThat(evictions).isEmpty()
         assertThat(inventoryQueryService.getStock(PRODUCT_A).stockQuantity).isEqualTo(10)
-    }
-
-    private fun seed(productId: Long, stockQuantity: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
     }
 
     private fun awaitUntil(message: String, condition: () -> Boolean) {
@@ -129,7 +129,7 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
 
     private fun committedStock(productId: Long): Int =
         executor.submit<Int> {
-            jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
+            jdbcTemplate.queryForObject(committedStockSql(), Int::class.java, productId)!!
         }.get(30, TimeUnit.SECONDS)
 
     private data class Eviction(val productId: Long, val stockSeenByOtherConnection: Int, val thread: String)
@@ -155,4 +155,33 @@ class InventoryReserveCacheAsyncMySqlIntegrationTest : MySqlIntegrationTestSuppo
         private const val PRODUCT_A = 6101L
         private const val PRODUCT_B = 6102L
     }
+}
+
+@DisplayName("single 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class SingleInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+    }
+
+    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
+}
+
+@DisplayName("bucket 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
+class BucketInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {
+
+    override fun seedStock(productId: Long, total: Int) {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
+        (0 until 8).forEach { bucketNo ->
+            jdbcTemplate.update(
+                "INSERT INTO inventory_buckets (product_id, bucket_no, stock_quantity) VALUES (?, ?, ?)",
+                productId, bucketNo, InventoryBucket.shareOf(total, 8, bucketNo)
+            )
+        }
+    }
+
+    override fun committedStockSql(): String = "SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?"
 }

@@ -12,7 +12,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
 @Configuration
-@Profile("!test & !loadtest")
+@Profile("!test")
 class RateLimitConfig(
     private val redissonClient: RedissonClient,
     @Value("\${user.rate-limit.trusted-proxy-count:0}")
