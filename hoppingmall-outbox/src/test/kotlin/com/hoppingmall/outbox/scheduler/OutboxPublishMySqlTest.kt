@@ -7,6 +7,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.outbox.domain.OutboxEvent
+import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.metrics.OutboxMetrics
 import com.hoppingmall.outbox.repository.OutboxEventRepository
 import com.hoppingmall.outbox.service.OutboxEventWriter
@@ -43,20 +44,27 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-@DisplayName("기본 설정으로 뜬 outbox의 커밋 뒤 깨우기 발행(MySQL)")
+@DisplayName("기본 설정으로 뜬 outbox 발행기의 MySQL 동작")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 @DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@ContextConfiguration(classes = [OutboxWakeOnCommitMySqlTest.TestConfig::class])
-class OutboxWakeOnCommitMySqlTest {
+@ContextConfiguration(classes = [OutboxPublishMySqlTest.TestConfig::class])
+class OutboxPublishMySqlTest {
 
     @Autowired
     private lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
+    private lateinit var outboxEventRepository: OutboxEventRepository
+
+    @Autowired
+    private lateinit var outboxEventPublisher: OutboxEventPublisher
 
     @Autowired
     private lateinit var outboxEventWriter: OutboxEventWriter
@@ -66,6 +74,7 @@ class OutboxWakeOnCommitMySqlTest {
     @BeforeEach
     fun setUp() {
         sentKeys.clear()
+        kafkaTransactions.set(0)
         appender = ListAppender<ILoggingEvent>().apply { start() }
         loggers().forEach { it.addAppender(appender) }
         startStatementHistory()
@@ -76,6 +85,21 @@ class OutboxWakeOnCommitMySqlTest {
         loggers().forEach { it.detachAppender(appender) }
         appender.stop()
         jdbcTemplate.update("DELETE FROM outbox_events")
+    }
+
+    @Test
+    fun 기본_설정이면_쌓인_이벤트_150건을_잠금_조회_두_번으로_나눠_선점해_오류_없이_모두_발행한다() {
+        insertPending(150)
+
+        outboxEventPublisher.publishPendingEvents()
+
+        assertThat(countProcessed()).isEqualTo(150L)
+        assertThat(outboxEventRepository.countByStatus(OutboxStatus.PUBLISHED)).isEqualTo(150L)
+        assertThat(sentKeys).hasSize(150)
+        assertThat(sentKeys.values.map { it.get() }).containsOnly(1)
+        assertThat(kafkaTransactions.get()).isEqualTo(2)
+        assertThat(lockStatements()).hasSize(2)
+        assertThat(problemLogs()).isEmpty()
     }
 
     @Test
@@ -98,8 +122,26 @@ class OutboxWakeOnCommitMySqlTest {
             .containsExactly("PUBLISHED")
         assertThat(sentKeys.keys).containsExactly("42")
         assertThat(sentKeys.getValue("42").get()).isEqualTo(1)
+        assertThat(kafkaTransactions.get()).isEqualTo(1)
         assertThat(lockStatements()).hasSize(1)
         assertThat(problemLogs()).isEmpty()
+    }
+
+    private fun insertPending(count: Int) {
+        val base = LocalDateTime.now().minusMinutes(1)
+        outboxEventRepository.saveAll(
+            (1..count).map { i ->
+                OutboxEvent(
+                    aggregateType = "Payment",
+                    aggregateId = i.toString(),
+                    eventType = "PaymentCompleted",
+                    eventData = """{"paymentId":$i}""",
+                    topic = "payment",
+                    partitionKey = "k$i",
+                    createdAt = base.plusNanos(i * 1000L)
+                )
+            }
+        )
     }
 
     private fun countProcessed(): Long =
@@ -164,6 +206,7 @@ class OutboxWakeOnCommitMySqlTest {
             }
             whenever(template.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>()))
                 .thenAnswer { invocation ->
+                    kafkaTransactions.incrementAndGet()
                     (invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>)
                         .doInOperations(template)
                 }
@@ -173,11 +216,12 @@ class OutboxWakeOnCommitMySqlTest {
 
     companion object {
         private val sentKeys = ConcurrentHashMap<String, AtomicInteger>()
+        private val kafkaTransactions = AtomicInteger()
 
         @JvmStatic
         @DynamicPropertySource
         fun mysqlProperties(registry: DynamicPropertyRegistry) {
-            MySqlContainerSupport.register(registry, "outbox_wake_on_commit_test")
+            MySqlContainerSupport.register(registry, "outbox_publish_test")
         }
     }
 }
