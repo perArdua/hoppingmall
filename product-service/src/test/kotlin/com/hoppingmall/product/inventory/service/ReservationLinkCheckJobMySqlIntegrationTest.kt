@@ -78,6 +78,30 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
     }
 
     @Test
+    fun 만료_시각이_지난_CONFIRMED와_CANCELLED_예약은_묻지_않고_그대로_둔다() {
+        seed(PRODUCT_ID)
+        val confirmed = reserve(PRODUCT_ID, 6)
+        val cancelled = reserve(PRODUCT_ID, 7)
+        val expired = reserve(PRODUCT_ID, 3)
+        assertThat(commandService.confirmReservations(listOf(confirmed))).isTrue()
+        commandService.cancelReservation(cancelled)
+        makeExpired(confirmed, cancelled, expired)
+        makeCreatedBefore(confirmed, FLOOR_SECONDS + 1)
+        makeCreatedBefore(cancelled, FLOOR_SECONDS + 1)
+
+        val result = job().runCycle(LocalDateTime.now())
+
+        assertThat(port.askedIds()).containsExactly(expired)
+        assertThat(result.aborted).isEqualTo(1)
+        assertThat(result.floor).isZero()
+        assertThat(status(confirmed)).isEqualTo("CONFIRMED")
+        assertThat(status(cancelled)).isEqualTo("CANCELLED")
+        assertThat(status(expired)).isEqualTo("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(74)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
     fun 만료_시각이_지난_예약이_없으면_포트를_부르지_않는다() {
         seed(PRODUCT_ID)
         val alive = reserve(PRODUCT_ID, 3)
@@ -151,6 +175,39 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertThat(result.isSuccess).isTrue()
         assertThat(port.askedIds()).containsExactly(reservationId)
         assertThat(status(reservationId)).isEqualTo("CANCELLED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 한_묶음의_예약_하나를_취소가_먼저_잡고_있으면_나머지_예약만_만료되고_취소된_수량은_다시_복원하지_않는다() {
+        seed(PRODUCT_ID)
+        val first = reserve(PRODUCT_ID, 2)
+        val cancelling = reserve(PRODUCT_ID, 3)
+        val last = reserve(PRODUCT_ID, 4)
+        makeExpired(first, cancelling, last)
+        val job = job()
+
+        val result = runWhileHolding(
+            { connection ->
+                connection.prepareStatement(
+                    "UPDATE inventory_reservations SET status = 'CANCELLED' WHERE reservation_id = ? AND status = 'RESERVED'"
+                ).use { it.setString(1, cancelling); assertThat(it.executeUpdate()).isEqualTo(1) }
+                connection.prepareStatement(
+                    "UPDATE inventory_buckets SET stock_quantity = stock_quantity + 3 WHERE product_id = ? AND bucket_no = 0"
+                ).use { it.setLong(1, PRODUCT_ID); assertThat(it.executeUpdate()).isEqualTo(1) }
+            },
+            "링크 확인 잡",
+            "inventory_reservations"
+        ) {
+            job.runCycle(LocalDateTime.now())
+        }
+
+        assertThat(result.isSuccess).isTrue()
+        assertThat(port.askedIds()).containsExactlyInAnyOrder(first, cancelling, last)
+        assertThat(status(first)).isEqualTo("EXPIRED")
+        assertThat(status(cancelling)).isEqualTo("CANCELLED")
+        assertThat(status(last)).isEqualTo("EXPIRED")
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
         assertConserved(PRODUCT_ID)
     }
