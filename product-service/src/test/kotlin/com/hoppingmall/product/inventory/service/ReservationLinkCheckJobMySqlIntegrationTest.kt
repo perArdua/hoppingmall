@@ -334,15 +334,15 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         seed(PRODUCT_ID)
         val reservations = (1..5).map { reserve(PRODUCT_ID, 1) }
         makeExpired(*reservations.toTypedArray())
-        reservations.forEachIndexed { index, reservationId -> makeCreatedBefore(reservationId, FLOOR_SECONDS + 100 - index * 10) }
+        reservations.forEachIndexed { index, reservationId -> makeCreatedBefore(reservationId, FLOOR_SECONDS + 60 + index * 10) }
         port.failure = IllegalStateException("연결 조회 실패")
         val job = job(batchSize = 3)
 
         val first = job.runCycle(LocalDateTime.now())
 
         assertThat(first.floor).isEqualTo(3)
-        assertThat(reservations.take(3).map { status(it) }).containsOnly("EXPIRED")
-        assertThat(reservations.drop(3).map { status(it) }).containsOnly("RESERVED")
+        assertThat(reservations.takeLast(3).map { status(it) }).containsOnly("EXPIRED")
+        assertThat(reservations.take(2).map { status(it) }).containsOnly("RESERVED")
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(78)
 
         val second = job.runCycle(LocalDateTime.now())
