@@ -39,8 +39,8 @@ class OutboxPublishWakerTest {
         wakers.forEach { it.shutdown() }
     }
 
-    private fun waker(publisher: OutboxEventPublisher, enabled: Boolean = true) =
-        OutboxPublishWaker(publisher, enabled).also { wakers.add(it) }
+    private fun waker(publisher: OutboxEventPublisher) =
+        OutboxPublishWaker(publisher).also { wakers.add(it) }
 
     @Test
     fun 커밋_뒤_신호로_발행기가_바로_한_번_돈다() {
@@ -66,20 +66,6 @@ class OutboxPublishWakerTest {
             .forEach { it.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK) }
 
         Thread.sleep(300)
-        verify(publisher, never()).publishPendingEvents()
-    }
-
-    @Test
-    fun 플래그가_꺼지면_트랜잭션_동기화를_등록하지_않는다() {
-        val publisher = mock<OutboxEventPublisher>()
-        val waker = waker(publisher, enabled = false)
-        TransactionSynchronizationManager.initSynchronization()
-
-        waker.requestAfterCommit()
-        waker.wake()
-
-        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty()
-        Thread.sleep(200)
         verify(publisher, never()).publishPendingEvents()
     }
 

@@ -2,7 +2,6 @@ package com.hoppingmall.outbox.scheduler
 
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -12,21 +11,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @Component
 class OutboxPublishWaker(
-    private val outboxEventPublisher: OutboxEventPublisher,
-    @Value("\${outbox.publish.wake-on-commit:true}")
-    private val enabled: Boolean
+    private val outboxEventPublisher: OutboxEventPublisher
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxPublishWaker::class.java)
     private val queued = AtomicBoolean(false)
-    private val executor: ExecutorService? = if (enabled) {
+    private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "outbox-wake").apply { isDaemon = true } }
-    } else {
-        null
-    }
 
     fun requestAfterCommit() {
-        if (!enabled) return
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             wake()
             return
@@ -37,9 +30,8 @@ class OutboxPublishWaker(
     }
 
     fun wake() {
-        val worker = executor ?: return
         if (!queued.compareAndSet(false, true)) return
-        worker.execute {
+        executor.execute {
             queued.set(false)
             try {
                 outboxEventPublisher.publishPendingEvents()
@@ -51,6 +43,6 @@ class OutboxPublishWaker(
 
     @PreDestroy
     fun shutdown() {
-        executor?.shutdownNow()
+        executor.shutdownNow()
     }
 }
