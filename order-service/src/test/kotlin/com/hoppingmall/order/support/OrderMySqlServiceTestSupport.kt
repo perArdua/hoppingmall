@@ -5,6 +5,7 @@ import com.hoppingmall.order.cartItem.service.CartItemCommandServiceImpl
 import com.hoppingmall.order.cartItem.service.CartItemQueryServiceImpl
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.internal.InternalOrderController
+import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate
     CartItemQueryServiceImpl::class,
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     OrderMetrics::class,
     InternalOrderController::class,

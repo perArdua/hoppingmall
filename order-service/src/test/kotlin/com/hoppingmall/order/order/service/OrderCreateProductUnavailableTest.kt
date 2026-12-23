@@ -87,10 +87,14 @@ class OrderCreateProductUnavailableTest {
     fun setUp() {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
-            productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            productQueryPort, inventoryCommandPort,
+            orderMetrics, transactionTemplate,
             reservationFence, idempotencyTxRecorder,
-            OrderStockReservation(inventoryCommandPort)
+            OrderStockReservation(inventoryCommandPort),
+            OrderCancellation(
+                orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
+                transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            )
         )
         whenever(cartItemRepository.findAllById(listOf(CART_ITEM_ID))).thenReturn(listOf(cartItem()))
     }

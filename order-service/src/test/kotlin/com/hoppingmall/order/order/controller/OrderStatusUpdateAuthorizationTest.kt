@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
@@ -44,7 +45,7 @@ import java.util.Optional
 @DisplayName("주문 상태 변경 API 권한과 허용 상태")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [OrderController::class])
-@Import(SecurityConfig::class, OrderCommandServiceImpl::class, OrderStockReservation::class, ShippingCommandServiceImpl::class)
+@Import(SecurityConfig::class, OrderCommandServiceImpl::class, OrderStockReservation::class, OrderCancellation::class, ShippingCommandServiceImpl::class)
 class OrderStatusUpdateAuthorizationTest {
 
     @Autowired

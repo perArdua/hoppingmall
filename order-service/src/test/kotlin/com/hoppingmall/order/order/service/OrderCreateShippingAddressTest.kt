@@ -51,10 +51,14 @@ class OrderCreateShippingAddressTest {
 
     private val service = OrderCommandServiceImpl(
         orderRepository, orderItemRepository, cartItemRepository,
-        productQueryPort, inventoryCommandPort, mock<PaymentCommandPort>(),
-        mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>(),
+        productQueryPort, inventoryCommandPort,
+        mock<OrderMetrics>(), transactionTemplate,
         mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
-        OrderStockReservation(inventoryCommandPort)
+        OrderStockReservation(inventoryCommandPort),
+        OrderCancellation(
+            orderRepository, orderItemRepository, inventoryCommandPort, mock<PaymentCommandPort>(),
+            mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
+        )
     )
 
     private val logger = LoggerFactory.getLogger(OrderCommandServiceImpl::class.java) as Logger

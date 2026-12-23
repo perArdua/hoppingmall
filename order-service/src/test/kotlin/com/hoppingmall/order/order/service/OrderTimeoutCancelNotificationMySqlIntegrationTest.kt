@@ -125,10 +125,14 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
         val orderCommandService = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, mock<CartItemRepository>(),
             mock<ProductQueryPort>(), inventoryCommandPort,
-            HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
-            transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>(),
+            mock<OrderMetrics>(), transactionTemplate,
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
-            OrderStockReservation(inventoryCommandPort)
+            OrderStockReservation(inventoryCommandPort),
+            OrderCancellation(
+                orderRepository, orderItemRepository, inventoryCommandPort,
+                HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
+                transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
+            )
         )
         return OrderTimeoutScheduler(
             orderRepository,

@@ -116,9 +116,14 @@ class OrderItemWithdrawalRestrictionTest {
     fun 주문_생성은_상품의_제한과_사유를_항목에_찍고_응답에_내려_준다() {
         val service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository, productQueryPort, inventoryCommandPort,
-            mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
-            mock<RefundRepository>(), mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
-            OrderStockReservation(inventoryCommandPort)
+            mock<OrderMetrics>(), transactionTemplate,
+            mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
+            OrderStockReservation(inventoryCommandPort),
+            OrderCancellation(
+                orderRepository, orderItemRepository, inventoryCommandPort,
+                mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
+                mock<RefundRepository>()
+            )
         )
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(1L, RESTRICTED_PRODUCT_ID), cartItem(2L, FREE_PRODUCT_ID))

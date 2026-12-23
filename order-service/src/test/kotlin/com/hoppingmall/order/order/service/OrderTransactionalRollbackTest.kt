@@ -49,6 +49,7 @@ import java.math.BigDecimal
 @Import(
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     OrderSagaConsumer::class,
     OrderTransactionalRollbackTest.TestConfig::class
 )

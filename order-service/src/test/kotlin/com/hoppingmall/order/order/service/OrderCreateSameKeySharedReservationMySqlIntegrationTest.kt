@@ -70,6 +70,7 @@ import java.util.concurrent.atomic.AtomicReference
     JpaConfig::class,
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     IdempotencyService::class,
     IdempotencyTxRecorder::class,

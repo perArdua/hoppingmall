@@ -64,6 +64,7 @@ import javax.sql.DataSource
 @Import(
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     OrderSagaConsumer::class,
     HttpPaymentCommandAdapter::class,
