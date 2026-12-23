@@ -105,6 +105,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
     }
 
     private fun recordInventoryEvictions(): List<Eviction> {
+        awaitAsyncInventoryCacheEvictions()
         val evictions = Collections.synchronizedList(mutableListOf<Eviction>())
         val manager = cacheManager as SimpleCacheManager
         val caches = manager.cacheNames.map { manager.getCache(it)!! }

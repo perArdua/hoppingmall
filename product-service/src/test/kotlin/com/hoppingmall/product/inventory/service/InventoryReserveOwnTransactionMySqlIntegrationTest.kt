@@ -21,7 +21,6 @@ import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-@TestPropertySource(properties = ["inventory.cache.evict-async=false"])
 abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
@@ -136,10 +135,19 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
             inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
         }
 
+        awaitUntil("캐시 삭제가 두 번 실행되지 않았다") { evictions.size == 2 }
         assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 7), Eviction(PRODUCT_B, 15))
     }
 
     private fun callerTransaction(): TransactionTemplate = TransactionTemplate(transactionManager)
+
+    private fun awaitUntil(message: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + AWAIT_LIMIT_MS
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) throw AssertionError("${AWAIT_LIMIT_MS}ms 안에 $message")
+            Thread.sleep(10)
+        }
+    }
 
     private fun stock(productId: Long): Int =
         jdbcTemplate.queryForObject(committedStockSql(), Int::class.java, productId)!!
@@ -148,6 +156,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
         jdbcTemplate.queryForList("SELECT status FROM inventory_reservations WHERE product_id = ?", String::class.java, productId)
 
     private fun recordInventoryEvictions(): List<Eviction> {
+        awaitAsyncInventoryCacheEvictions()
         val evictions = Collections.synchronizedList(mutableListOf<Eviction>())
         val manager = cacheManager as SimpleCacheManager
         val caches = manager.cacheNames.map { manager.getCache(it)!! }
@@ -187,6 +196,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
 
     companion object {
         private const val INVENTORY_CACHE = "inventory"
+        private const val AWAIT_LIMIT_MS = 5_000L
         private const val PRODUCT_A = 6101L
         private const val PRODUCT_B = 6102L
     }

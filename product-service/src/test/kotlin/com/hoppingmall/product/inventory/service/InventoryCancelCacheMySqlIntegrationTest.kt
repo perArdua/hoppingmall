@@ -20,7 +20,6 @@ import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-@TestPropertySource(properties = ["inventory.cache.evict-async=false"])
 abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
@@ -126,6 +125,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
     private fun stockSeenByQuery(productId: Long): Int = inventoryQueryService.getStock(productId).stockQuantity
 
     private fun recordInventoryEvictions(): List<Eviction> {
+        awaitAsyncInventoryCacheEvictions()
         val evictions = Collections.synchronizedList(mutableListOf<Eviction>())
         val manager = cacheManager as SimpleCacheManager
         val caches = manager.cacheNames.map { manager.getCache(it)!! }
