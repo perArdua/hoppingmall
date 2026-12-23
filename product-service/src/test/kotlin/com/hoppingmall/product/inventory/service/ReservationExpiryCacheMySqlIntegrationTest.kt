@@ -18,7 +18,6 @@ import org.springframework.cache.support.SimpleCacheManager
 import org.springframework.context.ApplicationContext
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 import java.util.Collections
 import java.util.concurrent.Callable
@@ -40,9 +39,6 @@ abstract class ReservationExpiryCacheSupport : MySqlIntegrationTestSupport() {
 
     @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager
-
-    @Autowired
-    protected lateinit var transactionTemplate: TransactionTemplate
 
     @Autowired
     private lateinit var applicationContext: ApplicationContext

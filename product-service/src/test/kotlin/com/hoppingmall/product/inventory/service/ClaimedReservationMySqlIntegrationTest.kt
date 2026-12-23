@@ -2,7 +2,6 @@ package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -11,15 +10,11 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import java.time.LocalDateTime
 
 abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
     protected lateinit var inventoryCommandService: InventoryCommandService
-
-    @Autowired
-    protected lateinit var inventoryReservationRepository: InventoryReservationRepository
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
@@ -83,13 +78,6 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
         ).isEqualTo(1)
         assertThat(stock(PRODUCT_ID)).isEqualTo(77)
         return reservationId
-    }
-
-    protected fun expireNow(reservationId: String) {
-        jdbcTemplate.update(
-            "UPDATE inventory_reservations SET expires_at = ? WHERE reservation_id = ?",
-            LocalDateTime.now().minusMinutes(5), reservationId
-        )
     }
 
     protected fun status(reservationId: String): String =
