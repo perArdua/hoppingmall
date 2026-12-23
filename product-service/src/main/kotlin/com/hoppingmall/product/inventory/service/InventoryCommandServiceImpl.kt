@@ -100,9 +100,7 @@ class InventoryCommandServiceImpl(
             stockQuantity = stockQuantity
         )
         val savedInventory = inventoryRepository.save(inventory)
-        if (bucketStockService.enabled) {
-            bucketStockService.initBuckets(productId, stockQuantity)
-        }
+        bucketStockService.initBuckets(productId, stockQuantity)
         return InventoryResponse.from(savedInventory)
     }
 
@@ -114,11 +112,7 @@ class InventoryCommandServiceImpl(
 
         val stockQuantity = requireNotNull(request.stockQuantity)
         val expectedStockQuantity = requireNotNull(request.expectedStockQuantity)
-        if (bucketStockService.enabled) {
-            if (!bucketStockService.replaceTotal(productId, expectedStockQuantity, stockQuantity)) {
-                throw InventoryStockChangedException()
-            }
-        } else if (inventory.stockQuantity != expectedStockQuantity) {
+        if (!bucketStockService.replaceTotal(productId, expectedStockQuantity, stockQuantity)) {
             throw InventoryStockChangedException()
         }
         inventory.stockQuantity = stockQuantity
@@ -133,25 +127,14 @@ class InventoryCommandServiceImpl(
             ?.takeIf { it.deletedAt == null }
             ?: throw InventoryNotFoundException()
 
-        if (bucketStockService.enabled) {
-            if (delta > 0) bucketStockService.restore(productId, delta) else bucketStockService.decrease(productId, -delta)
-            return InventoryResponse.from(inventory).copy(stockQuantity = bucketStockService.totalStock(productId))
-        }
-        if (delta > 0) inventory.increaseStock(delta) else inventory.decreaseStock(-delta)
-        return InventoryResponse.from(inventory)
+        if (delta > 0) bucketStockService.restore(productId, delta) else bucketStockService.decrease(productId, -delta)
+        return InventoryResponse.from(inventory).copy(stockQuantity = bucketStockService.totalStock(productId))
     }
 
     @CacheEvict(cacheNames = ["inventory"], key = "#productId")
     override fun decreaseStock(productId: Long, quantity: Int) {
         requirePositiveStockChange(quantity)
-        if (bucketStockService.enabled) {
-            bucketStockService.decrease(productId, quantity)
-            return
-        }
-        val inventory = inventoryRepository.findByProductIdForUpdate(productId)
-            ?: throw InventoryNotFoundException()
-
-        inventory.decreaseStock(quantity)
+        bucketStockService.decrease(productId, quantity)
     }
 
     @CacheEvict(cacheNames = ["inventory"], key = "#productId")
@@ -224,17 +207,7 @@ class InventoryCommandServiceImpl(
             .toSortedMap()
 
         evictInventoryCacheAfterCommit(stockToRestore.keys)
-        if (bucketStockService.enabled) {
-            stockToRestore.forEach { (productId, quantity) -> bucketStockService.restore(productId, quantity) }
-            return
-        }
-
-        val inventories = inventoryRepository.findByProductIdInForUpdate(stockToRestore.keys.toList())
-            .associateBy { it.productId }
-
-        stockToRestore.forEach { (productId, quantity) ->
-            inventories[productId]?.increaseStock(quantity)
-        }
+        stockToRestore.forEach { (productId, quantity) -> bucketStockService.restore(productId, quantity) }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -354,16 +327,9 @@ class InventoryCommandServiceImpl(
     ): Map<Long, String> {
         val sorted = items.sortedBy { it.first }
         val reservationMap = mutableMapOf<Long, String>()
-        try {
-            sorted.forEach { (productId, quantity) ->
-                val reservationId = reserveOne(productId, quantity, lockAll, requestKey)
-                reservationMap[productId] = reservationId
-            }
-        } catch (e: Exception) {
-            if (!bucketStockService.enabled && e !is DataIntegrityViolationException) {
-                reservationMap.values.forEach { cancelReservation(it) }
-            }
-            throw e
+        sorted.forEach { (productId, quantity) ->
+            val reservationId = reserveOne(productId, quantity, lockAll, requestKey)
+            reservationMap[productId] = reservationId
         }
         ReserveDeadline.check()
         evictInventoryCacheAfterCommit(reservationMap.keys, asyncCacheEvictor)
@@ -371,10 +337,10 @@ class InventoryCommandServiceImpl(
     }
 
     private fun <T> withReserveGate(productIds: List<Long>, block: () -> T): T =
-        if (bucketStockService.enabled) reservationGate.withPermits(productIds, block) else block()
+        reservationGate.withPermits(productIds, block)
 
     private fun <T> withReserveGate(productIds: List<Long>, requestKey: String, block: () -> T): T =
-        if (bucketStockService.enabled) reservationGate.withPermits(productIds, requestKey, block) else block()
+        reservationGate.withPermits(productIds, requestKey, block)
 
     private fun <T : Any> inReserveTransaction(block: (Boolean) -> T): T {
         try {
@@ -396,15 +362,10 @@ class InventoryCommandServiceImpl(
         } else {
             InventoryReservation.create(productId, quantity, ttlSeconds, requestKey)
         }
-        if (bucketStockService.enabled && lockAll) {
+        if (lockAll) {
             bucketStockService.reserveLockingAll(productId, quantity)
-        } else if (bucketStockService.enabled) {
-            bucketStockService.reserve(productId, quantity, reservation.reservationId)
         } else {
-            val inventory = inventoryRepository.findByProductIdForUpdate(productId)
-                ?: throw InventoryNotFoundException()
-
-            inventory.decreaseStock(quantity)
+            bucketStockService.reserve(productId, quantity, reservation.reservationId)
         }
 
         if (requestKey != null) {
@@ -416,14 +377,7 @@ class InventoryCommandServiceImpl(
     }
 
     private fun restoreStock(productId: Long, quantity: Int) {
-        if (bucketStockService.enabled) {
-            bucketStockService.restore(productId, quantity)
-            return
-        }
-        val inventory = inventoryRepository.findByProductIdForUpdate(productId)
-            ?: throw InventoryNotFoundException()
-
-        inventory.increaseStock(quantity)
+        bucketStockService.restore(productId, quantity)
     }
 
     private fun evictInventoryCacheAfterCommit(productIds: Collection<Long>, asyncEvictor: InventoryCacheAsyncEvictor? = null) {

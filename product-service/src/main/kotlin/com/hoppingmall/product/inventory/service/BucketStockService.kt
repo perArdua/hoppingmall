@@ -18,11 +18,9 @@ class BucketStockService(
     private val inventoryBucketRepository: InventoryBucketRepository,
     private val inventoryBucketLocker: InventoryBucketLocker,
     meterRegistry: MeterRegistry,
-    @Value("\${inventory.mode:single}") mode: String,
+    @Value("\${inventory.mode:bucket}") mode: String,
     @Value("\${inventory.bucket.count:8}") val bucketCount: Int
 ) {
-    val enabled: Boolean = mode.equals(MODE_BUCKET, ignoreCase = true)
-
     private val bucketNos: List<Int> = (0 until bucketCount).toList()
 
     private val bucketAttempts = DistributionSummary.builder("inventory.reserve.bucket_attempts")
@@ -51,7 +49,10 @@ class BucketStockService(
 
     init {
         require(bucketCount > 0) { "inventory.bucket.count must be positive" }
-        require(enabled || mode.equals(MODE_SINGLE, ignoreCase = true)) { "inventory.mode must be single or bucket: '$mode'" }
+        require(mode.equals(MODE_BUCKET, ignoreCase = true)) {
+            "inventory.mode는 bucket만 쓸 수 있어 기동하지 않는다: '$mode'. single 방식은 없어졌다. 이 설정을 지우거나 bucket으로 바꾼다. " +
+                "single로 쓰던 DB를 옮기는 절차: ${InventoryModeGuard.PROCEDURE}"
+        }
     }
 
     fun initBuckets(productId: Long, total: Int) {
@@ -122,8 +123,6 @@ class BucketStockService(
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toInt() }
     }
 
-    fun hasBuckets(productId: Long): Boolean = inventoryBucketRepository.countByProductId(productId) > 0
-
     fun createBucketsIfMissing(productId: Long): Boolean = inventoryBucketLocker.createFromInventory(productId, bucketCount)
 
     private fun tryTake(productId: Long, bucketNo: Int, quantity: Int): TakeResult =
@@ -163,7 +162,6 @@ class BucketStockService(
     }
 
     companion object {
-        const val MODE_SINGLE = "single"
         const val MODE_BUCKET = "bucket"
     }
 }

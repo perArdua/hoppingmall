@@ -19,7 +19,6 @@ class ProductStockReader(
     }
 
     fun stocksOf(inventories: Collection<Inventory>): Map<Long, Int> {
-        if (!bucketStockService.enabled) return inventories.associate { it.productId to it.stockQuantity }
         val totals = bucketStockService.totalStocks(inventories.map { it.productId })
         return inventories.associate { it.productId to (totals[it.productId] ?: it.stockQuantity) }
     }
