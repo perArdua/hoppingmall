@@ -12,7 +12,6 @@ import java.sql.Connection
 @Component
 class ReservationFence(
     private val jdbcTemplate: JdbcTemplate,
-    @Value("\${order.reservation.fence.enabled:false}") val enabled: Boolean,
     @Value("\${order.reservation.fence.cancel-lock-wait-seconds:1}") private val cancelLockWaitSeconds: Int
 ) {
 

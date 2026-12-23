@@ -13,10 +13,12 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 
 @DisplayName("GrpcReservationLinkService")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -61,5 +63,13 @@ class GrpcReservationLinkServiceTest {
         assertThat(response.linkedList).isEmpty()
         assertThat(response.abortedList).isEmpty()
         verify(fence, never()).decide(any())
+    }
+
+    @Test
+    fun 설정을_주지_않아도_빈으로_등록된다() {
+        ApplicationContextRunner()
+            .withBean(ReservationFence::class.java, { mock<ReservationFence>() })
+            .withUserConfiguration(GrpcReservationLinkService::class.java)
+            .run { context -> assertThat(context).hasSingleBean(GrpcReservationLinkService::class.java) }
     }
 }

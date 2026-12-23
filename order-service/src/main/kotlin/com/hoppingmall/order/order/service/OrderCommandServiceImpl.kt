@@ -42,7 +42,6 @@ import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -60,18 +59,14 @@ class OrderCommandServiceImpl(
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val orderMetrics: OrderMetrics,
     private val transactionTemplate: TransactionTemplate,
-    private val refundRepository: RefundRepository
+    private val refundRepository: RefundRepository,
+    private val reservationFence: ReservationFence,
+    private val idempotencyTxRecorder: IdempotencyTxRecorder
 ) : OrderCommandService {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val cancellationBlockingRefundStatuses = setOf(RefundStatus.REQUESTED, RefundStatus.APPROVED, RefundStatus.COMPLETED)
-
-    @Autowired(required = false)
-    var reservationFence: ReservationFence? = null
-
-    @Autowired(required = false)
-    var idempotencyTxRecorder: IdempotencyTxRecorder? = null
 
     @Value("\${order.timeout.paying-minutes:15}")
     private var payingTimeoutMinutes: Long = 15
@@ -110,17 +105,10 @@ class OrderCommandServiceImpl(
         val items = cartItems.groupBy { it.productId }.map { (productId, rows) -> productId to rows.sumOf { it.quantity } }
         val reservationMap = reserveStock(items)
 
-        val sharedReservationFence = reservationFence?.takeIf { IdempotencyRequestContext.claimKey() != null }
-        val fence = reservationFence?.takeIf { it.enabled } ?: sharedReservationFence
         val response = try {
-            createOrderInTransaction(buyerId, request, cartItems, productMap, reservationMap, totalAmount, fence)
+            createOrderInTransaction(buyerId, request, cartItems, productMap, reservationMap, totalAmount)
         } catch (e: Exception) {
-            if (sharedReservationFence == null && idempotencyTxRecorder?.claimedByCommittedRequest() == true) {
-                log.info("같은 멱등 키 주문이 먼저 커밋되어 공유 예약을 취소하지 않음: rids={}, cause={}", reservationMap.values, e.javaClass.simpleName)
-                throw e
-            }
-            val reservationIds = reservationMap.values.distinct()
-            val cancellable = if (sharedReservationFence != null) abortedReservations(sharedReservationFence, reservationIds) else reservationIds
+            val cancellable = abortedReservations(reservationMap.values.distinct())
             if (cancellable.isNotEmpty()) {
                 runCatching { inventoryCommandPort.cancelReservations(cancellable) }
                     .onFailure { log.warn("주문 저장 실패 후 예약 취소 실패: rids={}, cause={}", cancellable, e.javaClass.simpleName, it) }
@@ -131,8 +119,8 @@ class OrderCommandServiceImpl(
         return response
     }
 
-    private fun abortedReservations(fence: ReservationFence, reservationIds: List<String>): List<String> =
-        runCatching { fence.abortForCancel(reservationIds) }
+    private fun abortedReservations(reservationIds: List<String>): List<String> =
+        runCatching { reservationFence.abortForCancel(reservationIds) }
             .onFailure { log.warn("예약 취소 결정 기록 실패, 취소하지 않고 만료에 맡김: rids={}", reservationIds, it) }
             .getOrDefault(emptyList())
 
@@ -142,11 +130,10 @@ class OrderCommandServiceImpl(
         cartItems: List<CartItem>,
         productMap: Map<Long, ProductInfo>,
         reservationMap: Map<Long, String>,
-        totalAmount: BigDecimal,
-        fence: ReservationFence?
+        totalAmount: BigDecimal
     ): OrderResponse =
         transactionTemplate.execute {
-            if (fence != null && fence.link(reservationMap.values).isNotEmpty()) {
+            if (reservationFence.link(reservationMap.values).isNotEmpty()) {
                 throw OrderReservationFencedException()
             }
             val order = orderRepository.save(
@@ -178,7 +165,7 @@ class OrderCommandServiceImpl(
 
             log.info("주문 생성: orderId={}, buyerId={}, totalAmount={}, itemCount={}", order.id, buyerId, totalAmount, orderItems.size)
             val response = OrderResponse.from(order, savedOrderItems, payingTimeoutMinutes)
-            idempotencyTxRecorder?.recordIfPending { response.toCreatedResponse() }
+            idempotencyTxRecorder.recordIfPending { response.toCreatedResponse() }
             response
         }!!
 

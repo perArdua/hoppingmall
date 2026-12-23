@@ -106,11 +106,9 @@ class OrderCommandServiceImplTest {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            fence, idempotencyTxRecorder
         )
-        Mockito.lenient().`when`(fence.enabled).thenReturn(true)
-        service.reservationFence = fence
-        service.idempotencyTxRecorder = idempotencyTxRecorder
     }
 
     @Test
@@ -247,6 +245,7 @@ class OrderCommandServiceImplTest {
         whenever(inventoryCommandPort.batchReserveStock(listOf(100L to 1, 200L to 2)))
             .thenReturn(mapOf(100L to "rsv-1", 200L to "rsv-1"))
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderReservationFencedException::class.java)
@@ -264,6 +263,7 @@ class OrderCommandServiceImplTest {
     fun fence_충돌_뒤_예약_취소가_실패해도_ORD009가_그대로_나간다() {
         stubCartOfTwoRowsForOneProduct()
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
         whenever(inventoryCommandPort.cancelReservations(any())).thenThrow(RuntimeException("재고 서비스 연결 실패"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
@@ -273,7 +273,7 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun fence가_켜져_있고_충돌이_없으면_주문_저장_전에_예약을_연결한다() {
+    fun fence_충돌이_없으면_주문_저장_전에_예약을_연결한다() {
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         stubCartClaim()
@@ -289,25 +289,12 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun fence_플래그가_꺼져_있으면_fence를_부르지_않고_주문을_생성한다() {
-        stubCartOfTwoRowsForOneProduct()
-        stubOrderSave()
-        stubCartClaim()
-        whenever(fence.enabled).thenReturn(false)
-
-        val result = service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L)))
-
-        assertThat(result.status).isEqualTo(OrderStatus.PAYING)
-        verify(fence, never()).link(any())
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-    }
-
-    @Test
     fun 읽은_장바구니_행_하나라도_수량이_바뀌었거나_없어서_지우지_못하면_409_ORD017로_끝나고_받은_예약을_한_번_취소한다() {
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         whenever(cartItemRepository.deleteUnchanged(1L, 10L, 1)).thenReturn(1)
         whenever(cartItemRepository.deleteUnchanged(2L, 10L, 2)).thenReturn(0)
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderCartChangedException::class.java)

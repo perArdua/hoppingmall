@@ -5,6 +5,7 @@ import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
+import com.hoppingmall.order.order.exception.OrderCartChangedException
 import com.hoppingmall.order.order.exception.OrderReservationFencedException
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentCommandPort
@@ -27,7 +28,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
@@ -123,40 +123,9 @@ abstract class OrderCreateFenceScenarios : MySqlJpaTestSupport() {
     }
 }
 
-@DisplayName("fence가 꺼진 주문 생성 MySQL 통합 테스트")
+@DisplayName("주문 생성 fence MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["order.reservation.fence.enabled=false"])
-class OrderCreateFenceDisabledMySqlIntegrationTest : OrderCreateFenceScenarios() {
-
-    @Test
-    fun 플래그가_꺼져_있으면_주문_생성은_fence_테이블에_아무것도_쓰지_않는다() {
-        stubCartOfTwoProducts()
-
-        val response = createOrder()
-
-        assertThat(fence.enabled).isFalse()
-        assertThat(response.id).isNotNull()
-        assertThat(orderCount()).isEqualTo(1)
-        assertThat(orderItemReservationIds()).containsExactly(FIRST_RESERVATION, SECOND_RESERVATION)
-        assertThat(fenceRows()).isEmpty()
-    }
-
-    @Test
-    fun 플래그가_꺼져_있으면_조회가_먼저_ABORTED를_쓴_예약으로도_주문이_생성된다() {
-        stubCartOfTwoProducts()
-        fence.decide(SECOND_RESERVATION)
-
-        createOrder()
-
-        assertThat(orderCount()).isEqualTo(1)
-        assertThat(fenceRows().map { it["decision"] }).containsExactly(ReservationFence.ABORTED)
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-    }
-}
-
-@DisplayName("fence가 켜진 주문 생성 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OrderCreateFenceEnabledMySqlIntegrationTest : OrderCreateFenceScenarios() {
+class OrderCreateFenceMySqlIntegrationTest : OrderCreateFenceScenarios() {
 
     @Test
     fun 주문이_커밋되면_예약마다_LINKED_행이_하나씩_함께_남는다() {
@@ -186,6 +155,39 @@ class OrderCreateFenceEnabledMySqlIntegrationTest : OrderCreateFenceScenarios() 
         assertThat(orderCount()).isZero()
         assertThat(orderItemReservationIds()).isEmpty()
         assertThat(fenceRows().map { it["reservation_id"] to it["decision"] }).containsExactly(
+            FIRST_RESERVATION to ReservationFence.ABORTED,
+            SECOND_RESERVATION to ReservationFence.ABORTED
+        )
+        verify(inventoryCommandPort).cancelReservations(listOf(FIRST_RESERVATION, SECOND_RESERVATION))
+    }
+
+    @Test
+    fun 예약_하나가_이미_다른_주문에_LINKED면_주문은_ORD009로_끝나고_그_예약은_취소하지_않는다() {
+        stubCartOfTwoProducts()
+        fence.link(listOf(SECOND_RESERVATION))
+
+        assertThatThrownBy { createOrder() }
+            .isInstanceOf(OrderReservationFencedException::class.java)
+
+        assertThat(orderCount()).isZero()
+        assertThat(fenceRows().map { it["reservation_id"] to it["decision"] }).containsExactly(
+            FIRST_RESERVATION to ReservationFence.ABORTED,
+            SECOND_RESERVATION to ReservationFence.LINKED
+        )
+        verify(inventoryCommandPort).cancelReservations(listOf(FIRST_RESERVATION))
+    }
+
+    @Test
+    fun 주문_저장이_실패하면_LINKED는_남지_않고_예약마다_ABORTED를_남긴_뒤_그_예약을_취소한다() {
+        stubCartOfTwoProducts()
+        whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(0)
+
+        assertThatThrownBy { createOrder() }
+            .isInstanceOf(OrderCartChangedException::class.java)
+
+        assertThat(orderCount()).isZero()
+        assertThat(fenceRows().map { it["reservation_id"] to it["decision"] }).containsExactly(
+            FIRST_RESERVATION to ReservationFence.ABORTED,
             SECOND_RESERVATION to ReservationFence.ABORTED
         )
         verify(inventoryCommandPort).cancelReservations(listOf(FIRST_RESERVATION, SECOND_RESERVATION))

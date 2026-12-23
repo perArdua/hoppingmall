@@ -2,6 +2,7 @@ package com.hoppingmall.order.order.service
 
 import com.hoppingmall.idempotency.IdempotencyConflictException
 import com.hoppingmall.idempotency.IdempotencyRequestContext
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.idempotency.PendingIdempotency
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
@@ -74,6 +75,12 @@ class OrderReserveStockErrorCodeTest {
     @Mock
     private lateinit var refundRepository: RefundRepository
 
+    @Mock
+    private lateinit var reservationFence: ReservationFence
+
+    @Mock
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
     private lateinit var service: OrderCommandServiceImpl
 
     @BeforeEach
@@ -81,7 +88,8 @@ class OrderReserveStockErrorCodeTest {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            reservationFence, idempotencyTxRecorder
         )
         val cartItem = CartItem.create(
             buyerId = 10L,

@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Import
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
@@ -334,17 +333,16 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 }
 
-@DisplayName("reservation_fence 행 정리 fence 스위치 끔 MySQL 통합 테스트")
+@DisplayName("reservation_fence 행 정리 기본 설정 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(ReservationFenceCleanupScheduler::class)
-@TestPropertySource(properties = ["order.reservation.fence.enabled=false"])
-class ReservationFenceCleanupClaimByCommitMySqlIntegrationTest : MySqlJpaTestSupport() {
+class ReservationFenceCleanupDefaultSettingsMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired
     private lateinit var cleaner: ReservationFenceCleanupScheduler
 
     @Test
-    fun fence_플래그가_꺼져도_커밋_선점_때문에_보관_기간이_지난_취소_결정을_지운다() {
+    fun 설정을_주지_않아도_정리기가_등록되어_보관_기간이_지난_취소_결정을_지운다() {
         jdbcTemplate.update(
             "INSERT INTO reservation_fence (reservation_id, decision, created_at) VALUES (?, 'ABORTED', NOW(6) - INTERVAL 25 HOUR)",
             UUID.randomUUID().toString()
