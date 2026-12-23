@@ -27,7 +27,6 @@ import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.cache.CacheManager
 import org.springframework.cache.annotation.CacheEvict
@@ -52,6 +51,7 @@ class InventoryCommandServiceImpl(
     private val bucketStockService: BucketStockService,
     private val reservationGate: InventoryReservationGate,
     private val cacheManagerProvider: ObjectProvider<CacheManager>,
+    private val asyncCacheEvictor: InventoryCacheAsyncEvictor,
     meterRegistry: MeterRegistry,
     transactionManager: PlatformTransactionManager
 ) : InventoryCommandService {
@@ -74,9 +74,6 @@ class InventoryCommandServiceImpl(
         .tag("reason", "deadlock")
         .description("Request key reserves rolled back by an InnoDB deadlock and run again")
         .register(meterRegistry)
-
-    @Autowired(required = false)
-    var asyncCacheEvictor: InventoryCacheAsyncEvictor? = null
 
     @Value("\${inventory.reservation.ttl-seconds:600}")
     private var ttlSeconds: Long = 600
