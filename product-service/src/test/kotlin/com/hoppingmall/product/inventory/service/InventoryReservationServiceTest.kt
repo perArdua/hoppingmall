@@ -6,6 +6,7 @@ import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import com.hoppingmall.product.inventory.enums.ReservationStatus
+import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import io.micrometer.core.instrument.MeterRegistry
@@ -28,6 +29,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.cache.CacheManager
@@ -58,6 +60,9 @@ class InventoryReservationServiceTest {
     private lateinit var cacheManagerProvider: ObjectProvider<CacheManager>
 
     @Mock
+    private lateinit var asyncEvictor: InventoryCacheAsyncEvictor
+
+    @Mock
     private lateinit var keyedReservationInserter: KeyedReservationInserter
 
     @Spy
@@ -79,9 +84,7 @@ class InventoryReservationServiceTest {
 
     @Test
     fun 재고_예약_성공_시_예약_ID를_반환한다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 10)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
+        stubReserveGate()
         whenever(inventoryReservationRepository.save(any<InventoryReservation>())).thenAnswer { it.arguments[0] as InventoryReservation }
 
         val result = service.reserveStock(1L, 3)
@@ -92,9 +95,8 @@ class InventoryReservationServiceTest {
 
     @Test
     fun 재고_부족_시_예외를_발생시킨다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 0)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
+        stubReserveGate()
+        whenever(bucketStockService.reserve(eq(1L), eq(5), any())).thenThrow(InventoryInsufficientStockException())
 
         assertThatThrownBy { service.reserveStock(1L, 5) }
             .isInstanceOf(Exception::class.java)
@@ -197,6 +199,14 @@ class InventoryReservationServiceTest {
         service.cancelReservation("rsv-1")
 
         verify(inventoryReservationRepository, never()).cancelByIds(any(), any())
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository, bucketStockService)
+    }
+
+    private fun stubReserveGate() {
+        whenever(bucketStockService.enabled).thenReturn(true)
+        whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
+            @Suppress("UNCHECKED_CAST")
+            (it.arguments[1] as () -> Any).invoke()
+        }
     }
 }

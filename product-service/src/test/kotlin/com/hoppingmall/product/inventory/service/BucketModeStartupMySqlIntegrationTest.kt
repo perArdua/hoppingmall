@@ -6,7 +6,9 @@ import com.hoppingmall.product.internal.InternalInventoryController
 import com.hoppingmall.product.internal.InternalInventoryController.ReserveRequest
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
+import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
+import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlContainerSupport
 import com.hoppingmall.product.support.TestRedissonConfig
 import com.hoppingmall.reservation.grpc.ReservationLinkRequest
@@ -77,11 +79,12 @@ class BucketModeStartupMySqlIntegrationTest {
 
     @Test
     fun 단일_모드로_쌓인_재고와_예약이_있는_DB를_모드_변경_절차대로_배포_프로필_스위치로_켜면_버킷이_채워지고_예약_확정_취소_만료가_된다() {
-        val pendingFromSingleMode = boot(mapOf("inventory.mode" to "single")).use { context ->
+        val pendingFromSingleMode = seedAsUsedBySingleMode { context ->
             val inventories = context.getBean(InventoryRepository::class.java)
-            inventories.saveAndFlush(Inventory.create(productId = FIRST, stockQuantity = 10))
+            inventories.saveAndFlush(Inventory.create(productId = FIRST, stockQuantity = 8))
             inventories.saveAndFlush(Inventory.create(productId = SECOND, stockQuantity = 5))
-            context.getBean(InventoryCommandService::class.java).batchReserveStock(listOf(FIRST to 2)).getValue(FIRST)
+            context.getBean(InventoryReservationRepository::class.java)
+                .saveAndFlush(InventoryReservation.create(FIRST, 2, RESERVATION_TTL_SECONDS)).reservationId
         }
         recordBucketModeAsProcedure()
 
@@ -127,7 +130,7 @@ class BucketModeStartupMySqlIntegrationTest {
 
     @Test
     fun 단일_모드로_쓰던_DB를_절차_없이_bucket_인스턴스로_켜면_기동이_실패하고_버킷을_만들지_않는다() {
-        boot(mapOf("inventory.mode" to "single")).use { context ->
+        seedAsUsedBySingleMode { context ->
             context.getBean(InventoryRepository::class.java).saveAndFlush(Inventory.create(productId = FIRST, stockQuantity = 10))
         }
 
@@ -142,7 +145,7 @@ class BucketModeStartupMySqlIntegrationTest {
 
     @Test
     fun 기록이_없는_DB에_inventories_재고만_있으면_bucket_인스턴스는_기록하지_않고_기동이_실패하고_버킷을_만들지_않는다() {
-        boot(mapOf("inventory.mode" to "single")).use { context ->
+        seedAsUsedBySingleMode { context ->
             context.getBean(InventoryRepository::class.java).saveAndFlush(Inventory.create(productId = FIRST, stockQuantity = 10))
         }
         executeSql("DELETE FROM inventory_runtime_mode")
@@ -159,7 +162,7 @@ class BucketModeStartupMySqlIntegrationTest {
 
     @Test
     fun 기록_없이_버킷_행이_있는_DB를_bucket_인스턴스로_켜면_bucket과_버킷_수를_기록하고_뜬다() {
-        boot(mapOf("inventory.mode" to "single")).use { context ->
+        seedAsUsedBySingleMode { context ->
             context.getBean(InventoryRepository::class.java).saveAndFlush(Inventory.create(productId = FIRST, stockQuantity = 10))
         }
         executeSql("DELETE FROM inventory_runtime_mode")
@@ -175,6 +178,12 @@ class BucketModeStartupMySqlIntegrationTest {
         }
 
         assertThat(queryForString("SELECT CONCAT(mode, '/', bucket_count) FROM inventory_runtime_mode WHERE id = 1")).isEqualTo("bucket/8")
+    }
+
+    private fun <T> seedAsUsedBySingleMode(seed: (ConfigurableApplicationContext) -> T): T {
+        val seeded = boot(inventorySwitches("application-docker.yml")).use(seed)
+        executeSql("UPDATE inventory_runtime_mode SET mode = 'single', bucket_count = NULL, updated_at = NOW(6) WHERE id = 1")
+        return seeded
     }
 
     private fun recordBucketModeAsProcedure() {
@@ -312,6 +321,7 @@ class BucketModeStartupMySqlIntegrationTest {
         private const val FIRST = 9451L
         private const val SECOND = 9452L
         private const val BUDGET_MS = 5_000L
+        private const val RESERVATION_TTL_SECONDS = 600L
         private const val AWAIT_MS = 20_000L
         private const val UNREACHABLE_KAFKA = "127.0.0.1:1"
         private val FAST_LINK_CHECK = mapOf("inventory.link-check.interval-ms" to "200")

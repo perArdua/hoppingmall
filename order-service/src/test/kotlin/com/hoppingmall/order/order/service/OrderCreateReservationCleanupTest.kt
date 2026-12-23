@@ -77,6 +77,12 @@ class OrderCreateReservationCleanupTest {
     @Mock
     private lateinit var refundRepository: RefundRepository
 
+    @Mock
+    private lateinit var fence: ReservationFence
+
+    @Mock
+    private lateinit var recorder: IdempotencyTxRecorder
+
     private lateinit var service: OrderCommandServiceImpl
 
     @BeforeEach
@@ -91,6 +97,9 @@ class OrderCreateReservationCleanupTest {
             productQueryPort, inventoryCommandPort, paymentCommandPort,
             transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
         )
+        Mockito.lenient().`when`(fence.enabled).thenReturn(true)
+        service.reservationFence = fence
+        service.idempotencyTxRecorder = recorder
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(id = 1L, productId = 100L, quantity = 1), cartItem(id = 2L, productId = 200L, quantity = 2))
         )
@@ -154,8 +163,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 같은_멱등_키_주문이_먼저_커밋됐으면_공유된_예약을_취소하지_않고_원래_오류를_던진다() {
-        val recorder: IdempotencyTxRecorder = mock()
-        service.idempotencyTxRecorder = recorder
         val failure = DataIntegrityViolationException("idempotency_records 중복")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
         whenever(recorder.claimedByCommittedRequest()).thenReturn(true)
@@ -168,8 +175,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 먼저_커밋된_같은_키_주문이_없으면_예전처럼_예약을_취소한다() {
-        val recorder: IdempotencyTxRecorder = mock()
-        service.idempotencyTxRecorder = recorder
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
         whenever(recorder.claimedByCommittedRequest()).thenReturn(false)
@@ -182,8 +187,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 주문_저장이_성공하면_트랜잭션_안에서_멱등_기록기를_한_번_부른다() {
-        val recorder: IdempotencyTxRecorder = mock()
-        service.idempotencyTxRecorder = recorder
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             val items = it.arguments[0] as List<OrderItem>
@@ -200,8 +203,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 장바구니_차지에_실패하면_멱등_기록기를_부르지_않고_그_주문의_예약을_취소한다() {
-        val recorder: IdempotencyTxRecorder = mock()
-        service.idempotencyTxRecorder = recorder
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenAnswer { it.arguments[0] }
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(0)
 
@@ -214,8 +215,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 커밋_선점_요청이면_트랜잭션_안에서_예약을_유지로_연결하고_실패하면_취소로_정해진_예약만_취소한다() {
-        val fence = disabledFence()
-        service.reservationFence = fence
         openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
@@ -231,11 +230,7 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 커밋_선점_요청이면_같은_키_주문이_먼저_커밋됐어도_펜스가_취소로_정한_예약은_취소한다() {
-        val fence = disabledFence()
-        val recorder: IdempotencyTxRecorder = mock()
         Mockito.lenient().`when`(recorder.claimedByCommittedRequest()).thenReturn(true)
-        service.reservationFence = fence
-        service.idempotencyTxRecorder = recorder
         openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("idempotency_records 중복")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
@@ -250,8 +245,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 커밋_선점_요청의_예약이_모두_유지거나_결정_전이면_취소하지_않는다() {
-        val fence = disabledFence()
-        service.reservationFence = fence
         openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
@@ -265,8 +258,6 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 커밋_선점_요청의_취소_결정_기록이_실패하면_취소하지_않고_원래_오류를_던진다() {
-        val fence = disabledFence()
-        service.reservationFence = fence
         openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
@@ -280,8 +271,7 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 커밋_선점_요청이_아니면_결정_펜스를_쓰지_않고_예전처럼_예약을_취소한다() {
-        val fence = disabledFence()
-        service.reservationFence = fence
+        whenever(fence.enabled).thenReturn(false)
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
 
@@ -291,12 +281,6 @@ class OrderCreateReservationCleanupTest {
         verify(fence, never()).link(any())
         verify(fence, never()).abortForCancel(any())
         verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-1", "rsv-2"))
-    }
-
-    private fun disabledFence(): ReservationFence {
-        val fence = mock<ReservationFence>()
-        Mockito.lenient().`when`(fence.enabled).thenReturn(false)
-        return fence
     }
 
     private fun openClaimByCommitRequest() {

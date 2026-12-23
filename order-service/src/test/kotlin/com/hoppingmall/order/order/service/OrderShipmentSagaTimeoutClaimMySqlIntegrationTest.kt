@@ -1,6 +1,7 @@
 package com.hoppingmall.order.order.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
@@ -52,6 +53,7 @@ import javax.sql.DataSource
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     OrderCommandServiceImpl::class,
+    ReservationFence::class,
     ShippingCommandServiceImpl::class,
     OrderShipmentSagaTimeoutClaimMySqlIntegrationTest.TestConfig::class
 )
@@ -95,6 +97,9 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
 
     @MockitoBean
     private lateinit var orderMetrics: OrderMetrics
+
+    @MockitoBean
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @BeforeEach
     fun setUp() {

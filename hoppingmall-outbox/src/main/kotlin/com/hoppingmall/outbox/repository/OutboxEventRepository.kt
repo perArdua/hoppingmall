@@ -14,22 +14,6 @@ const val OUTBOX_CLEANUP_BATCH_SIZE = 1000
 interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
 
     @Query(
-        """
-        SELECT o FROM OutboxEvent o
-        WHERE o.processed = false
-        AND (o.status = :status OR (o.status = :retryStatus AND o.retryCount < :maxRetries))
-        ORDER BY o.createdAt ASC
-        LIMIT :limit
-    """
-    )
-    fun findUnprocessedEvents(
-        @Param("status") status: OutboxStatus = OutboxStatus.PENDING,
-        @Param("retryStatus") retryStatus: OutboxStatus = OutboxStatus.FAILED,
-        @Param("maxRetries") maxRetries: Int = 3,
-        @Param("limit") limit: Int = 100
-    ): List<OutboxEvent>
-
-    @Query(
         value = """
         SELECT id FROM outbox_events FORCE INDEX (idx_outbox_processed_created)
         WHERE processed = false
@@ -92,29 +76,6 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
         nativeQuery = true
     )
     fun deleteProcessedEventsBefore(@Param("cutoffDate") cutoffDate: LocalDateTime): Int
-
-    @Modifying(clearAutomatically = true)
-    @Query(
-        """
-        UPDATE OutboxEvent o
-        SET o.status = :nextStatus,
-            o.updatedAt = :updatedAt
-        WHERE o.id = :id
-        AND o.processed = false
-        AND (
-            o.status = :pendingStatus
-            OR (o.status = :failedStatus AND o.retryCount < :maxRetries)
-        )
-    """
-    )
-    fun claimEventForPublish(
-        @Param("id") id: Long,
-        @Param("nextStatus") nextStatus: OutboxStatus,
-        @Param("updatedAt") updatedAt: LocalDateTime,
-        @Param("pendingStatus") pendingStatus: OutboxStatus,
-        @Param("failedStatus") failedStatus: OutboxStatus,
-        @Param("maxRetries") maxRetries: Int
-    ): Int
 
     @Modifying(clearAutomatically = true)
     @Query(

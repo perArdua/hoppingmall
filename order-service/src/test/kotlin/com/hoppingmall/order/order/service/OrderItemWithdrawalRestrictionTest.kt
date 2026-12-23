@@ -9,6 +9,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.google.protobuf.ByteString
 import com.google.protobuf.CodedOutputStream
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -117,6 +118,10 @@ class OrderItemWithdrawalRestrictionTest {
             mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
             mock<RefundRepository>()
         )
+        val reservationFence = mock<ReservationFence>()
+        whenever(reservationFence.enabled).thenReturn(true)
+        service.reservationFence = reservationFence
+        service.idempotencyTxRecorder = mock<IdempotencyTxRecorder>()
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(1L, RESTRICTED_PRODUCT_ID), cartItem(2L, FREE_PRODUCT_ID))
         )

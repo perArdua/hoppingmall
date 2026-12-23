@@ -48,9 +48,6 @@ class OutboxEventPublisher(
     private val batchLock = ReentrantLock()
     private val emptyClaim = ClaimedBatch(emptyList(), LocalDateTime.MIN)
 
-    @Value("\${outbox.publish.batch-claim:true}")
-    private var batchClaim: Boolean = true
-
     @Value("\${outbox.publish.max-claim-age-ms:300000}")
     private var maxClaimAgeMs: Long = 300_000
 
@@ -62,29 +59,33 @@ class OutboxEventPublisher(
 
     @PostConstruct
     fun configureClaimMode() {
-        if (batchClaim) {
-            val databaseProduct = databaseProductName()
-            if (!MYSQL_PRODUCT_NAME.equals(databaseProduct, ignoreCase = true)) {
-                batchClaim = false
-                logger.info(
-                    "Outbox batch claim disabled: connected database is ${databaseProduct ?: "unknown"}, not MySQL; " +
-                        "publishing with per-row claims"
-                )
-            }
-        }
+        requireMySql()
         warnIfClaimAgeExceedsStaleWindow()
     }
 
-    private fun databaseProductName(): String? =
-        try {
-            dataSource?.connection?.use { it.metaData.databaseProductName }
+    private fun requireMySql() {
+        val source = dataSource ?: throw IllegalStateException(
+            "Outbox publisher cannot start: no DataSource was injected, so it cannot confirm that the database is MySQL; " +
+                "register a MySQL DataSource bean"
+        )
+        val databaseProduct = try {
+            source.connection.use { it.metaData.databaseProductName }
         } catch (e: Exception) {
-            logger.warn("Outbox could not read the connected database product name: ${e.message}")
-            null
+            throw IllegalStateException(
+                "Outbox publisher cannot start: could not confirm that the connected database is MySQL (${e.message}); " +
+                    "check the datasource connection and start again",
+                e
+            )
         }
+        if (!MYSQL_PRODUCT_NAME.equals(databaseProduct, ignoreCase = true)) {
+            throw IllegalStateException(
+                "Outbox publisher cannot start: the connected database is $databaseProduct, but its claim queries need MySQL; " +
+                    "point spring.datasource.url at a MySQL database"
+            )
+        }
+    }
 
     fun warnIfClaimAgeExceedsStaleWindow() {
-        if (!batchClaim) return
         val transactionTimeoutMs = producerTransactionTimeoutMs()
         if (maxClaimAgeMs + transactionTimeoutMs + brokerTxCleanupMs < staleThresholdMs) return
         logger.warn(
@@ -110,7 +111,6 @@ class OutboxEventPublisher(
     @Scheduled(fixedDelayString = "\${outbox.publish.interval-ms:5000}")
     fun publishPendingEvents() = batchLock.withLock {
         if (brokerBackoff.isBackingOff()) return@withLock
-        if (!batchClaim) return@withLock publishBatch()
         while (!Thread.currentThread().isInterrupted) {
             val outcome = publishLockedBatch()
             if (outcome.locked < BATCH_LIMIT || outcome.halted) break
@@ -156,49 +156,9 @@ class OutboxEventPublisher(
             ClaimedBatch(ids, claimedAt)
         } ?: emptyClaim
 
-    private fun publishBatch() {
-        val pendingEvents = transactionTemplate.execute {
-            outboxEventRepository.findUnprocessedEvents(
-                status = OutboxStatus.PENDING,
-                retryStatus = OutboxStatus.FAILED,
-                maxRetries = maxRetries,
-                limit = BATCH_LIMIT
-            )
-        } ?: return
-
-        if (pendingEvents.isEmpty()) return
-
-        logger.info("Processing ${pendingEvents.size} pending outbox events")
-
-        val claimedEventIds = pendingEvents.mapNotNull { event ->
-            val eventId = event.id ?: return@mapNotNull null
-            val claimed = transactionTemplate.execute {
-                outboxEventRepository.claimEventForPublish(
-                    id = eventId,
-                    nextStatus = OutboxStatus.RETRYING,
-                    updatedAt = LocalDateTime.now(),
-                    pendingStatus = OutboxStatus.PENDING,
-                    failedStatus = OutboxStatus.FAILED,
-                    maxRetries = maxRetries
-                )
-            } ?: 0
-            if (claimed > 0) eventId else null
-        }
-
-        if (claimedEventIds.isEmpty()) return
-
-        val claimedEvents = claimedEventIds.mapNotNull { eventId ->
-            transactionTemplate.execute {
-                outboxEventRepository.findByIdOrNull(eventId)
-            }
-        }.filter { !it.processed && it.status == OutboxStatus.RETRYING }
-
-        publishClaimed(prepareEvents(claimedEvents), null)
-    }
-
     private fun prepareEvents(
         events: List<OutboxEvent>,
-        claimedAt: LocalDateTime? = null
+        claimedAt: LocalDateTime
     ): List<Pair<OutboxEvent, Any>> {
         val preparedEvents = mutableListOf<Pair<OutboxEvent, Any>>()
         events.forEach { event ->
@@ -215,20 +175,17 @@ class OutboxEventPublisher(
         return preparedEvents
     }
 
-    private fun publishClaimed(preparedEvents: List<Pair<OutboxEvent, Any>>, claimedAt: LocalDateTime?): PublishOutcome {
-        val roundStartedAt = LocalDateTime.now(clock)
-        return if (brokerBackoff.shouldIsolateEvents()) {
-            publishIsolated(preparedEvents, claimedAt, roundStartedAt)
+    private fun publishClaimed(preparedEvents: List<Pair<OutboxEvent, Any>>, claimedAt: LocalDateTime): PublishOutcome =
+        if (brokerBackoff.shouldIsolateEvents()) {
+            publishIsolated(preparedEvents, claimedAt)
         } else {
-            publishPrepared(preparedEvents, claimedAt, BATCH_CLAIM, roundStartedAt)
+            publishPrepared(preparedEvents, claimedAt, BATCH_CLAIM)
         }
-    }
 
     private fun publishPrepared(
         preparedEvents: List<Pair<OutboxEvent, Any>>,
-        claimedAt: LocalDateTime?,
-        claimKind: String,
-        roundStartedAt: LocalDateTime
+        claimedAt: LocalDateTime,
+        claimKind: String
     ): PublishOutcome {
         if (preparedEvents.isEmpty()) return PublishOutcome.PUBLISHED
         return when (val attempt = send(preparedEvents, claimedAt, claimKind)) {
@@ -236,7 +193,7 @@ class OutboxEventPublisher(
                 markPublished(attempt.results, claimedAt)
                 PublishOutcome.PUBLISHED
             }
-            is SendAttempt.Failed -> handleSendFailure(preparedEvents, attempt, claimedAt, claimKind, roundStartedAt)
+            is SendAttempt.Failed -> handleSendFailure(preparedEvents, attempt, claimedAt, claimKind)
             SendAttempt.Unsent -> {
                 releaseClaims(preparedEvents.map { it.first }, claimedAt)
                 PublishOutcome.LEFT_CLAIMED
@@ -247,7 +204,7 @@ class OutboxEventPublisher(
 
     private fun send(
         preparedEvents: List<Pair<OutboxEvent, Any>>,
-        claimedAt: LocalDateTime?,
+        claimedAt: LocalDateTime,
         claimKind: String
     ): SendAttempt {
         val results = try {
@@ -284,23 +241,18 @@ class OutboxEventPublisher(
         return SendAttempt.Unconfirmed
     }
 
-    private fun markPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime?) {
+    private fun markPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
         brokerBackoff.recordSuccess()
         transactionTemplate.executeWithoutResult {
-            if (claimedAt == null) {
-                results.forEach { (event, result) -> handlePublishSuccess(event, result) }
-            } else {
-                markClaimedPublished(results, claimedAt)
-            }
+            markClaimedPublished(results, claimedAt)
         }
     }
 
     private fun handleSendFailure(
         preparedEvents: List<Pair<OutboxEvent, Any>>,
         attempt: SendAttempt.Failed,
-        claimedAt: LocalDateTime?,
-        claimKind: String,
-        roundStartedAt: LocalDateTime
+        claimedAt: LocalDateTime,
+        claimKind: String
     ): PublishOutcome {
         val events = preparedEvents.map { it.first }
         if (claimExpired(claimedAt)) {
@@ -328,13 +280,13 @@ class OutboxEventPublisher(
             "Outbox batch of ${events.size} events was rejected for a message-side reason; " +
                 "publishing them one by one so only the rejected events use a retry"
         )
-        return publishOneByOne(preparedEvents, claimedAt, claimKind, roundStartedAt)
+        return publishOneByOne(preparedEvents, claimedAt, claimKind)
     }
 
     private fun releaseAfterBrokerFailure(
         events: List<OutboxEvent>,
         failure: Exception,
-        claimedAt: LocalDateTime?
+        claimedAt: LocalDateTime
     ): PublishOutcome {
         try {
             releaseClaims(events, claimedAt)
@@ -346,15 +298,14 @@ class OutboxEventPublisher(
 
     private fun publishOneByOne(
         preparedEvents: List<Pair<OutboxEvent, Any>>,
-        claimedAt: LocalDateTime?,
-        claimKind: String,
-        roundStartedAt: LocalDateTime
+        claimedAt: LocalDateTime,
+        claimKind: String
     ): PublishOutcome {
         var outcome = PublishOutcome.PUBLISHED
         val failedKeys = mutableSetOf<String>()
         val heldBack = mutableListOf<OutboxEvent>()
         preparedEvents.forEachIndexed { index, prepared ->
-            if (outOfTime(claimedAt, roundStartedAt)) {
+            if (claimExpired(claimedAt)) {
                 val remaining = heldBack + preparedEvents.drop(index).map { it.first }
                 logger.warn(
                     "Outbox one-by-one publishing ran out of time; released ${remaining.size} events to PENDING " +
@@ -368,7 +319,7 @@ class OutboxEventPublisher(
                 heldBack.add(prepared.first)
                 return@forEachIndexed
             }
-            when (publishPrepared(listOf(prepared), claimedAt, claimKind, roundStartedAt)) {
+            when (publishPrepared(listOf(prepared), claimedAt, claimKind)) {
                 PublishOutcome.PUBLISHED -> Unit
                 PublishOutcome.MESSAGE_FAILED -> {
                     outcome = PublishOutcome.MESSAGE_FAILED
@@ -390,8 +341,7 @@ class OutboxEventPublisher(
 
     private fun publishIsolated(
         preparedEvents: List<Pair<OutboxEvent, Any>>,
-        claimedAt: LocalDateTime?,
-        roundStartedAt: LocalDateTime
+        claimedAt: LocalDateTime
     ): PublishOutcome {
         if (preparedEvents.isEmpty()) return PublishOutcome.PUBLISHED
         val head = preparedEvents.first()
@@ -406,7 +356,7 @@ class OutboxEventPublisher(
             is SendAttempt.Sent -> {
                 markPublished(headAttempt.results, claimedAt)
                 brokerBackoff.forgetIsolatedHeadFailure()
-                return publishPrepared(preparedEvents.drop(1), claimedAt, BATCH_CLAIM, roundStartedAt)
+                return publishPrepared(preparedEvents.drop(1), claimedAt, BATCH_CLAIM)
             }
             SendAttempt.Unsent -> {
                 releaseClaims(allEvents, claimedAt)
@@ -420,16 +370,16 @@ class OutboxEventPublisher(
         }
         if (headFailure.side == OutboxFailureClassifier.Side.MESSAGE) {
             brokerBackoff.forgetIsolatedHeadFailure()
-            val headOutcome = handleSendFailure(listOf(head), headFailure, claimedAt, BATCH_CLAIM, roundStartedAt)
-            if (headOutcome == PublishOutcome.LEFT_CLAIMED || outOfTime(claimedAt, roundStartedAt)) {
+            val headOutcome = handleSendFailure(listOf(head), headFailure, claimedAt, BATCH_CLAIM)
+            if (headOutcome == PublishOutcome.LEFT_CLAIMED || claimExpired(claimedAt)) {
                 releaseClaims(allEvents.drop(1), claimedAt)
                 return PublishOutcome.LEFT_CLAIMED
             }
             releaseHeldBack(sameKeyAsHead.map { it.first }, claimedAt)
-            publishPrepared(others, claimedAt, BATCH_CLAIM, roundStartedAt)
+            publishPrepared(others, claimedAt, BATCH_CLAIM)
             return PublishOutcome.MESSAGE_FAILED
         }
-        if (others.isEmpty() || outOfTime(claimedAt, roundStartedAt)) {
+        if (others.isEmpty() || claimExpired(claimedAt)) {
             brokerBackoff.forgetIsolatedHeadFailure()
             return releaseAfterBrokerFailure(allEvents, headFailure.failure, claimedAt)
         }
@@ -446,7 +396,7 @@ class OutboxEventPublisher(
                     releaseAfterBrokerFailure(allEvents, restAttempt.failure, claimedAt)
                 } else {
                     releaseClaims(listOf(headEvent) + sameKeyAsHead.map { it.first }, claimedAt)
-                    handleSendFailure(others, restAttempt, claimedAt, BATCH_CLAIM, roundStartedAt)
+                    handleSendFailure(others, restAttempt, claimedAt, BATCH_CLAIM)
                 }
             }
             SendAttempt.Unsent -> {
@@ -460,7 +410,7 @@ class OutboxEventPublisher(
         }
     }
 
-    private fun handleSuspectHead(headEvent: OutboxEvent, failure: Exception, claimedAt: LocalDateTime?) {
+    private fun handleSuspectHead(headEvent: OutboxEvent, failure: Exception, claimedAt: LocalDateTime) {
         if (brokerBackoff.recordIsolatedHeadFailure(headEvent.id)) {
             logger.warn(
                 "Outbox event ${headEvent.id} failed alone in two isolated rounds in a row while the rest published; " +
@@ -476,7 +426,7 @@ class OutboxEventPublisher(
         }
     }
 
-    private fun releaseHeldBack(events: List<OutboxEvent>, claimedAt: LocalDateTime?) {
+    private fun releaseHeldBack(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
         if (events.isEmpty()) return
         logger.info(
             "Outbox held back ${events.size} events that share a key with a failed event to keep per-key order: " +
@@ -488,39 +438,25 @@ class OutboxEventPublisher(
     private fun orderingKey(event: OutboxEvent): String =
         event.partitionKey ?: "${event.aggregateType}:${event.aggregateId}"
 
-    private fun claimExpired(claimedAt: LocalDateTime?): Boolean =
-        claimedAt != null && claimAgeMs(claimedAt) > maxClaimAgeMs
+    private fun claimExpired(claimedAt: LocalDateTime): Boolean =
+        claimAgeMs(claimedAt) > maxClaimAgeMs
 
-    private fun outOfTime(claimedAt: LocalDateTime?, roundStartedAt: LocalDateTime): Boolean =
-        if (claimedAt != null) {
-            claimExpired(claimedAt)
-        } else {
-            Duration.between(roundStartedAt, LocalDateTime.now(clock)).toMillis() > maxClaimAgeMs / 2
-        }
-
-    private fun releaseClaims(events: List<OutboxEvent>, claimedAt: LocalDateTime?) {
+    private fun releaseClaims(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
         if (events.isEmpty()) return
         transactionTemplate.executeWithoutResult {
-            if (claimedAt == null) {
-                events.forEach { event ->
-                    event.releaseClaim()
-                    outboxEventRepository.save(event)
-                }
-            } else {
-                val ids = events.mapNotNull { it.id }
-                val released = outboxEventRepository.releaseClaimedEvents(
-                    ids = ids,
-                    pendingStatus = OutboxStatus.PENDING,
-                    updatedAt = LocalDateTime.now(),
-                    claimedStatus = OutboxStatus.RETRYING,
-                    claimedAt = claimedAt
+            val ids = events.mapNotNull { it.id }
+            val released = outboxEventRepository.releaseClaimedEvents(
+                ids = ids,
+                pendingStatus = OutboxStatus.PENDING,
+                updatedAt = LocalDateTime.now(),
+                claimedStatus = OutboxStatus.RETRYING,
+                claimedAt = claimedAt
+            )
+            if (released < ids.size) {
+                logger.warn(
+                    "Outbox released $released of ${ids.size} claimed events to PENDING; " +
+                        "the rest were re-claimed after claim at $claimedAt: ids=$ids"
                 )
-                if (released < ids.size) {
-                    logger.warn(
-                        "Outbox released $released of ${ids.size} claimed events to PENDING; " +
-                            "the rest were re-claimed after claim at $claimedAt: ids=$ids"
-                    )
-                }
             }
         }
     }
@@ -542,9 +478,9 @@ class OutboxEventPublisher(
 
     fun isBrokerBackingOff(): Boolean = brokerBackoff.isBackingOff()
 
-    fun staleClaimTimestamp(): LocalDateTime? = if (batchClaim) claimTimestamp() else null
+    fun staleClaimTimestamp(): LocalDateTime = claimTimestamp()
 
-    fun publishEvent(eventId: Long, claimedAt: LocalDateTime? = null) {
+    fun publishEvent(eventId: Long, claimedAt: LocalDateTime) {
         val event = transactionTemplate.execute {
             outboxEventRepository.findByIdOrNull(eventId)
         } ?: return
@@ -553,18 +489,7 @@ class OutboxEventPublisher(
             return
         }
 
-        publishPrepared(prepareEvents(listOf(event), claimedAt), claimedAt, STALE_CLAIM, LocalDateTime.now(clock))
-    }
-
-    private fun handlePublishSuccess(event: OutboxEvent, result: SendResult<String, Any>) {
-        event.markAsProcessed()
-        outboxEventRepository.save(event)
-        outboxMetrics.recordOutboxPublished(event.topic)
-        outboxMetrics.recordPublishLatency(event.createdAt)
-
-        logger.info("Outbox event published successfully: " +
-            "eventId=${event.id}, topic=${event.topic}, " +
-            "offset=${result.recordMetadata.offset()}")
+        publishPrepared(prepareEvents(listOf(event), claimedAt), claimedAt, STALE_CLAIM)
     }
 
     private fun markClaimedPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
@@ -592,8 +517,7 @@ class OutboxEventPublisher(
         }
     }
 
-    private fun recordFailure(event: OutboxEvent, throwable: Throwable, claimedAt: LocalDateTime?) {
-        if (claimedAt == null) return handlePublishFailure(event, throwable)
+    private fun recordFailure(event: OutboxEvent, throwable: Throwable, claimedAt: LocalDateTime) {
         val eventId = event.id ?: return
         applyFailure(event, throwable)
         val updated = outboxEventRepository.markClaimedEventFailed(
@@ -610,11 +534,6 @@ class OutboxEventPublisher(
         if (updated == 0) {
             logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped failure mark")
         }
-    }
-
-    private fun handlePublishFailure(event: OutboxEvent, throwable: Throwable) {
-        applyFailure(event, throwable)
-        outboxEventRepository.save(event)
     }
 
     private fun applyFailure(event: OutboxEvent, throwable: Throwable) {
@@ -637,8 +556,7 @@ class OutboxEventPublisher(
 
     private fun claimTimestamp(): LocalDateTime = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS)
 
-    private fun ensureClaimFresh(claimedAt: LocalDateTime?) {
-        if (claimedAt == null) return
+    private fun ensureClaimFresh(claimedAt: LocalDateTime) {
         val ageMs = claimAgeMs(claimedAt)
         if (ageMs > maxClaimAgeMs) throw ClaimExpiredException(ageMs)
     }

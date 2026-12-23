@@ -21,7 +21,6 @@ import java.util.Collections
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
 
-@TestPropertySource(properties = ["inventory.cache.evict-async=false"])
 abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
@@ -136,6 +135,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
             inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
         }
 
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 7), Eviction(PRODUCT_B, 15))
     }
 
@@ -148,6 +148,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
         jdbcTemplate.queryForList("SELECT status FROM inventory_reservations WHERE product_id = ?", String::class.java, productId)
 
     private fun recordInventoryEvictions(): List<Eviction> {
+        awaitAsyncInventoryCacheEvictions()
         val evictions = Collections.synchronizedList(mutableListOf<Eviction>())
         val manager = cacheManager as SimpleCacheManager
         val caches = manager.cacheNames.map { manager.getCache(it)!! }
@@ -180,7 +181,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
         override fun put(key: Any, value: Any?) = delegate.put(key, value)
         override fun clear() = delegate.clear()
         override fun evict(key: Any) {
-            onEvict(key as Long)
+            if (key != MySqlIntegrationTestSupport.ASYNC_EVICTION_MARKER) onEvict(key as Long)
             delegate.evict(key)
         }
     }

@@ -1,5 +1,6 @@
 package com.hoppingmall.order.support
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.service.CartItemCommandServiceImpl
 import com.hoppingmall.order.cartItem.service.CartItemQueryServiceImpl
 import com.hoppingmall.order.config.OrderMetrics
@@ -51,6 +52,9 @@ abstract class OrderMySqlServiceTestSupport : MySqlJpaTestSupport() {
 
     @MockitoBean
     protected lateinit var refundEventPublisher: RefundEventPublisher
+
+    @MockitoBean
+    protected lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @TestConfiguration(proxyBeanMethods = false)
     class ServiceBeans {
