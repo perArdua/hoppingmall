@@ -19,7 +19,3 @@ spring:
 
 inventory:
   mode: bucket
-  bucket:
-    count: 8
-  semaphore:
-    permits: 64
