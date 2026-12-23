@@ -124,6 +124,18 @@ class InventoryModeGuardTest {
     }
 
     @Test
+    fun 기록이_single이면_버킷_수_칸이_이_인스턴스와_같아도_기동을_막는다() {
+        runAsBucket(8)
+        whenever(inventoryRuntimeModeStore.find()).thenReturn(recorded("single", 8))
+
+        assertThatThrownBy { guard.afterSingletonsInstantiated() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("DB=single")
+            .hasMessageContaining("이 인스턴스=bucket(bucket.count=8)")
+        verify(inventoryRuntimeModeStore, never()).insert(any())
+    }
+
+    @Test
     fun 버킷_수가_기록과_다르면_기동을_막는다() {
         runAsBucket(16)
         whenever(inventoryRuntimeModeStore.find()).thenReturn(recorded("bucket", 8))
