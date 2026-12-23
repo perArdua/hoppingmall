@@ -3,7 +3,6 @@ package com.hoppingmall.outbox.scheduler
 import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
-import com.hoppingmall.outbox.metrics.OutboxMetrics
 import com.hoppingmall.outbox.repository.OutboxEventRepository
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
@@ -28,16 +27,16 @@ import kotlin.concurrent.withLock
 class OutboxEventPublisher(
     private val outboxEventRepository: OutboxEventRepository,
     private val kafkaTemplate: KafkaTemplate<String, Any>,
-    private val outboxMetrics: OutboxMetrics,
     private val avroEventConverter: AvroEventConverter,
     transactionManager: PlatformTransactionManager,
     private val brokerBackoff: OutboxBrokerBackoff,
     private val startupCheck: OutboxPublisherStartupCheck,
+    private val resultRecorder: OutboxPublishResultRecorder,
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
-    private val maxRetries = 3
+    private val maxRetries = OutboxPublishResultRecorder.MAX_RETRIES
     private val transactionTemplate = TransactionTemplate(transactionManager)
     private val claimTransactionTemplate = TransactionTemplate(transactionManager).apply {
         isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED
@@ -117,7 +116,7 @@ class OutboxEventPublisher(
             } catch (e: Exception) {
                 logger.error("Failed to convert outbox event to Avro: ${event.id}", e)
                 transactionTemplate.executeWithoutResult {
-                    recordFailure(event, e, claimedAt)
+                    resultRecorder.recordFailure(event, e, claimedAt)
                 }
             }
         }
@@ -193,7 +192,7 @@ class OutboxEventPublisher(
     private fun markPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
         brokerBackoff.recordSuccess()
         transactionTemplate.executeWithoutResult {
-            markClaimedPublished(results, claimedAt)
+            resultRecorder.markClaimedPublished(results, claimedAt)
         }
     }
 
@@ -221,7 +220,7 @@ class OutboxEventPublisher(
         }
         if (events.size == 1) {
             transactionTemplate.executeWithoutResult {
-                recordFailure(events.single(), attempt.failure, claimedAt)
+                resultRecorder.recordFailure(events.single(), attempt.failure, claimedAt)
             }
             return PublishOutcome.MESSAGE_FAILED
         }
@@ -365,7 +364,7 @@ class OutboxEventPublisher(
                 "Outbox event ${headEvent.id} failed alone in two isolated rounds in a row while the rest published; " +
                     "charging it a retry"
             )
-            transactionTemplate.executeWithoutResult { recordFailure(headEvent, failure, claimedAt) }
+            transactionTemplate.executeWithoutResult { resultRecorder.recordFailure(headEvent, failure, claimedAt) }
         } else {
             logger.warn(
                 "Outbox event ${headEvent.id} failed alone while the rest published; released it without using a retry " +
@@ -439,68 +438,6 @@ class OutboxEventPublisher(
         }
 
         publishPrepared(prepareEvents(listOf(event), claimedAt), claimedAt, STALE_CLAIM)
-    }
-
-    private fun markClaimedPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
-        val now = LocalDateTime.now()
-        val updated = outboxEventRepository.markClaimedEventsProcessed(
-            ids = results.mapNotNull { it.first.id },
-            publishedStatus = OutboxStatus.PUBLISHED.name,
-            processedAt = now,
-            updatedAt = now,
-            claimedStatus = OutboxStatus.RETRYING.name,
-            claimedAt = claimedAt
-        )
-        if (updated < results.size) {
-            logger.warn(
-                "Outbox completion marked $updated of ${results.size} published events; " +
-                    "the rest were re-claimed after claim at $claimedAt: ids=${results.map { it.first.id }}"
-            )
-        }
-        results.forEach { (event, result) ->
-            outboxMetrics.recordOutboxPublished(event.topic)
-            outboxMetrics.recordPublishLatency(event.createdAt)
-            logger.info("Outbox event published successfully: " +
-                "eventId=${event.id}, topic=${event.topic}, " +
-                "offset=${result.recordMetadata.offset()}")
-        }
-    }
-
-    private fun recordFailure(event: OutboxEvent, throwable: Throwable, claimedAt: LocalDateTime) {
-        val eventId = event.id ?: return
-        applyFailure(event, throwable)
-        val updated = outboxEventRepository.markClaimedEventFailed(
-            id = eventId,
-            status = event.status,
-            errorMessage = event.errorMessage,
-            retryCount = event.retryCount,
-            processed = event.processed,
-            processedAt = event.processedAt,
-            updatedAt = event.updatedAt,
-            claimedStatus = OutboxStatus.RETRYING,
-            claimedAt = claimedAt
-        )
-        if (updated == 0) {
-            logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped failure mark")
-        }
-    }
-
-    private fun applyFailure(event: OutboxEvent, throwable: Throwable) {
-        val errorMessage = throwable.message ?: "Unknown error"
-        val willExceedMaxRetry = event.retryCount + 1 >= maxRetries
-
-        if (willExceedMaxRetry) {
-            event.markAsFailedPermanently("Max retries exceeded: $errorMessage")
-            logger.error(
-                "Outbox event parked after max retries for a message-side failure and excluded from publishing; " +
-                    "requeue it manually once fixed: eventId=${event.id}, error=$errorMessage"
-            )
-        } else {
-            event.markAsFailed(errorMessage)
-            logger.warn("Outbox event failed, will retry: eventId=${event.id}, " +
-                "retryCount=${event.retryCount}, error=$errorMessage")
-        }
-        outboxMetrics.recordOutboxFailed(event.topic)
     }
 
     private fun claimTimestamp(): LocalDateTime = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS)

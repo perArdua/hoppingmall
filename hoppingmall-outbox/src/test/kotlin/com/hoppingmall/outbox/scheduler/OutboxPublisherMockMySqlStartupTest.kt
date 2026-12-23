@@ -36,6 +36,7 @@ class OutboxPublisherMockMySqlStartupTest {
         .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withBean(OutboxBrokerBackoff::class.java)
         .withBean(OutboxPublisherStartupCheck::class.java)
+        .withBean(OutboxPublishResultRecorder::class.java)
         .withBean(OutboxEventPublisher::class.java)
         .withBean(DataSource::class.java, { dataSourceReportingMySql() })
 
