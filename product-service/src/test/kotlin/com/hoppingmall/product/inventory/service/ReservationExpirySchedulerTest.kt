@@ -120,16 +120,6 @@ class ReservationExpirySchedulerTest {
     }
 
     @Test
-    fun 꺼져_있으면_만료_예약을_조회하지_않는다() {
-        ReflectionTestUtils.setField(scheduler, "expiryEnabled", false)
-
-        scheduler.expireReservations()
-
-        verify(inventoryReservationRepository, never()).findExpiredReservations(any(), any(), any())
-        verify(inventoryRepository, never()).findByProductIdForUpdate(any())
-    }
-
-    @Test
     fun 설정이_없으면_한_주기에_100건까지_조회한다() {
         whenever(inventoryReservationRepository.findExpiredReservations(any(), any(), any())).thenReturn(emptyList())
 

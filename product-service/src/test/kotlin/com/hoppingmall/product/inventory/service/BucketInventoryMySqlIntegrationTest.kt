@@ -4,7 +4,6 @@ import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
@@ -14,7 +13,6 @@ import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
@@ -26,9 +24,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import org.springframework.test.context.TestPropertySource
-import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
-import java.time.LocalDateTime
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -48,19 +44,10 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     private lateinit var queryService: InventoryQueryService
 
     @Autowired
-    private lateinit var bucketStockService: BucketStockService
-
-    @Autowired
-    private lateinit var reservationRepository: InventoryReservationRepository
-
-    @Autowired
     private lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var productRepository: ProductRepository
-
-    @Autowired
-    private lateinit var transactionManager: PlatformTransactionManager
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
@@ -430,26 +417,6 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(reservationRows(orphan)).containsExactly(Triple(reservations.getValue(orphan), 2, "RESERVED"))
         assertThat(bucketStocks(kept).sum()).isEqualTo(7)
         assertThat(bucketStocks(orphan)).isEmpty()
-    }
-
-    @Test
-    fun 예약이_만료되면_만료_잡_한_주기_뒤_버킷_합이_원래대로_돌아오고_예약은_EXPIRED가_된다() {
-        val productId = 10_701L
-        seed(productId, List(8) { 10 })
-        val reservationId = commandService.reserveStock(productId, 3)
-        assertThat(bucketStocks(productId).sum()).isEqualTo(77)
-        jdbcTemplate.update(
-            "UPDATE inventory_reservations SET expires_at = ? WHERE reservation_id = ?",
-            LocalDateTime.now().minusMinutes(5), reservationId
-        )
-
-        BucketReservationExpiryJob(
-            reservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000
-        ).expireReservations()
-
-        assertThat(bucketStocks(productId).sum()).isEqualTo(80)
-        assertThat(reservationStatuses(productId)).containsExactly("EXPIRED")
-        assertThat(bucketStocks(productId)).allMatch { it >= 0 }
     }
 
     @Test

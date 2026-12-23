@@ -7,11 +7,13 @@ import org.springframework.cache.annotation.EnableCaching
 import org.springframework.cache.caffeine.CaffeineCache
 import org.springframework.cache.support.SimpleCacheManager
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import java.util.concurrent.TimeUnit
 
 @TestConfiguration
 @EnableCaching
+@Import(TestRedissonConfig::class)
 class TestCacheConfig {
 
     @Bean

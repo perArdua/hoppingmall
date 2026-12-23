@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import java.math.BigDecimal
+import java.util.UUID
 
 @DisplayName("상품·재고 변경의 판매자 소유 확인")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -104,6 +105,7 @@ class ProductSellerOwnershipTest {
             content = """{"product_id":$productId,"stock_quantity":100}"""
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isForbidden() } }
 
         assertThat(inventoryRepository.existsByProductId(productId)).isFalse()
@@ -119,6 +121,7 @@ class ProductSellerOwnershipTest {
             content = """{"stock_quantity":0,"expected_stock_quantity":10}"""
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isForbidden() } }
 
         assertThat(inventoryRepository.findByProductId(productId)!!.stockQuantity).isEqualTo(10)
@@ -131,6 +134,7 @@ class ProductSellerOwnershipTest {
             content = createJson(SELLER_B)
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect {
             status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A.toInt()) }
@@ -144,6 +148,7 @@ class ProductSellerOwnershipTest {
             content = createJson(null)
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect {
             status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_A.toInt()) }
@@ -157,6 +162,7 @@ class ProductSellerOwnershipTest {
             content = createJson(SELLER_B)
             header("X-User-Id", ADMIN.toString())
             header("x-user-role", "ADMIN")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect {
             status { isCreated() }
             jsonPath("$.data.seller_id") { value(SELLER_B.toInt()) }
@@ -178,12 +184,14 @@ class ProductSellerOwnershipTest {
             content = """{"product_id":$productId,"stock_quantity":10}"""
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isCreated() } }
         mockMvc.patch("/api/v1/inventories/$productId") {
             contentType = MediaType.APPLICATION_JSON
             content = """{"stock_quantity":3,"expected_stock_quantity":10}"""
             header("X-User-Id", SELLER_A.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isOk() } }
         mockMvc.delete("/api/v1/products/$productId") {
             header("X-User-Id", SELLER_A.toString())
@@ -210,6 +218,7 @@ class ProductSellerOwnershipTest {
             content = """{"stock_quantity":4,"expected_stock_quantity":10}"""
             header("X-User-Id", ADMIN.toString())
             header("x-user-role", "ADMIN")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isOk() } }
         mockMvc.delete("/api/v1/products/$productId") {
             header("X-User-Id", ADMIN.toString())
