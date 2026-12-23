@@ -981,6 +981,36 @@ class OutboxEventPublisherTest {
     }
 
     @Test
+    fun 변환에_실패한_행의_재시도가_소진되면_처리가_끝난_FAILED로_표시하고_실패_지표를_한_번_기록한다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val event = createOutboxEvent(id = 1L, retryCount = 2)
+        stubSingleClaim(event)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(RuntimeException("bad json"))
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
+
+        val warnings = captureWarnings { publisher.publishPendingEvents() }
+
+        verify(outboxEventRepository).markClaimedEventFailed(
+            id = eq(1L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("Max retries exceeded: bad json"),
+            retryCount = eq(3),
+            processed = eq(true),
+            processedAt = eq(event.processedAt),
+            updatedAt = eq(event.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(LocalDateTime.ofInstant(START, clock.zone))
+        )
+        assertThat(event.processedAt).isNotNull()
+        assertThat(warnings).noneMatch { it.contains("skipped failure mark") }
+        verify(outboxMetrics).recordOutboxFailed("payment")
+        verify(outboxMetrics, never()).recordOutboxPublished(any())
+        verify(kafkaTemplate, never()).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+    }
+
+    @Test
     fun 일괄_선점에서_변환에_실패한_행은_선점_시각_조건으로_실패를_표시한다() {
         val clock = MutableClock(START)
         val publisher = batchClaimPublisher(clock)
