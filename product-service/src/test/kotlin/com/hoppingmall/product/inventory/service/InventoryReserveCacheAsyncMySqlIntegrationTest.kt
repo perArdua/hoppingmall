@@ -74,7 +74,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
 
         inventoryCommandService.batchReserveStock(listOf(PRODUCT_B to 5, PRODUCT_A to 3))
 
-        awaitUntil("캐시 삭제가 두 번 실행되지 않았다") { evictions.size == 2 }
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).containsExactlyInAnyOrder(
             Eviction(PRODUCT_A, 7, EVICT_THREAD),
             Eviction(PRODUCT_B, 15, EVICT_THREAD)
@@ -92,6 +92,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
             .isInstanceOf(InventoryInsufficientStockException::class.java)
 
         assertThat(asyncEvictor.queueSize()).isZero()
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).isEmpty()
         assertThat(inventoryQueryService.getStock(PRODUCT_A).stockQuantity).isEqualTo(10)
     }
@@ -144,7 +145,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
         override fun put(key: Any, value: Any?) = delegate.put(key, value)
         override fun clear() = delegate.clear()
         override fun evict(key: Any) {
-            onEvict(key as Long)
+            if (key != MySqlIntegrationTestSupport.ASYNC_EVICTION_MARKER) onEvict(key as Long)
             delegate.evict(key)
         }
     }

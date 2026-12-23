@@ -135,19 +135,11 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
             inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
         }
 
-        awaitUntil("캐시 삭제가 두 번 실행되지 않았다") { evictions.size == 2 }
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 7), Eviction(PRODUCT_B, 15))
     }
 
     private fun callerTransaction(): TransactionTemplate = TransactionTemplate(transactionManager)
-
-    private fun awaitUntil(message: String, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + AWAIT_LIMIT_MS
-        while (!condition()) {
-            if (System.currentTimeMillis() > deadline) throw AssertionError("${AWAIT_LIMIT_MS}ms 안에 $message")
-            Thread.sleep(10)
-        }
-    }
 
     private fun stock(productId: Long): Int =
         jdbcTemplate.queryForObject(committedStockSql(), Int::class.java, productId)!!
@@ -189,14 +181,13 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
         override fun put(key: Any, value: Any?) = delegate.put(key, value)
         override fun clear() = delegate.clear()
         override fun evict(key: Any) {
-            onEvict(key as Long)
+            if (key != MySqlIntegrationTestSupport.ASYNC_EVICTION_MARKER) onEvict(key as Long)
             delegate.evict(key)
         }
     }
 
     companion object {
         private const val INVENTORY_CACHE = "inventory"
-        private const val AWAIT_LIMIT_MS = 5_000L
         private const val PRODUCT_A = 6101L
         private const val PRODUCT_B = 6102L
     }

@@ -63,6 +63,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
         seedStock(PRODUCT_A, 80)
         seedStock(PRODUCT_B, 40)
         val reservations = inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
+        awaitAsyncInventoryCacheEvictions()
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(77)
         assertThat(stockSeenByQuery(PRODUCT_B)).isEqualTo(35)
 
@@ -104,6 +105,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
         inventoryCommandService.cancelReservation(confirmed)
         inventoryCommandService.cancelReservations(listOf(cancelled, "rsv-unknown", confirmed))
 
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).isEmpty()
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(78)
     }
@@ -118,6 +120,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
         assertThatThrownBy { inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 41)) }
             .isInstanceOf(InventoryInsufficientStockException::class.java)
 
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).isEmpty()
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
     }
@@ -160,7 +163,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
         override fun put(key: Any, value: Any?) = delegate.put(key, value)
         override fun clear() = delegate.clear()
         override fun evict(key: Any) {
-            onEvict(key as Long)
+            if (key != MySqlIntegrationTestSupport.ASYNC_EVICTION_MARKER) onEvict(key as Long)
             delegate.evict(key)
         }
     }
