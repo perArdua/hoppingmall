@@ -3,9 +3,9 @@ package com.hoppingmall.product.internal
 import com.hoppingmall.product.internal.enums.AppliedRequestOperation
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
+import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 
@@ -13,11 +13,9 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/internal/api/v1/inventory")
 class InternalInventoryController(
     private val inventoryCommandService: InventoryCommandService,
-    private val appliedRequestKeyGuard: AppliedRequestKeyGuard
+    private val appliedRequestKeyGuard: AppliedRequestKeyGuard,
+    private val bucketStockService: BucketStockService
 ) {
-
-    @Value("\${inventory.link-check.enabled:false}")
-    private var budgetEnabled: Boolean = false
 
     @PostMapping("/{productId}/decrease")
     fun decreaseStock(@PathVariable productId: Long, @RequestParam quantity: Int): ResponseEntity<Void> {
@@ -92,7 +90,7 @@ class InternalInventoryController(
         @RequestHeader(name = REQUEST_KEY_HEADER, required = false) requestKey: String? = null
     ): ResponseEntity<Map<Long, String>> {
         val receivedAt = System.currentTimeMillis()
-        if (budgetEnabled && budgetMs != null && budgetMs > 0) ReserveDeadline.set(receivedAt + budgetMs)
+        if (bucketStockService.enabled && budgetMs != null && budgetMs > 0) ReserveDeadline.set(receivedAt + budgetMs)
         try {
             val pairs = items.map { it.productId to it.quantity }
             val result = if (requestKey != null) {
