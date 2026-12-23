@@ -104,7 +104,7 @@ class OutboxMaintenanceSchedulerTest {
     }
 
     @Test
-    fun 일괄_선점이_켜져_있으면_발행기가_준_선점_시각으로_선점하고_그_시각을_넘겨_발행한다() {
+    fun 발행기가_준_선점_시각으로_선점하고_그_시각을_넘겨_발행한다() {
         val staleEvent = createStaleEvent(id = 1L, retryCount = 0)
         val claimedAt = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 123_456_000)
 

@@ -198,7 +198,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 일괄_선점_모드에서는_잠근_행을_한_번에_다시_읽어_생성_순서대로_발행한다() {
+    fun 잠근_행을_한_번에_다시_읽어_생성_순서대로_발행한다() {
         val now = LocalDateTime.now()
         val later = createOutboxEvent(id = 1L, createdAt = now)
         val earlier = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(1))
@@ -246,7 +246,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 일괄_선점_모드에서_잠근_행이_없으면_선점과_재조회를_하지_않는다() {
+    fun 잠근_행이_없으면_선점과_재조회를_하지_않는다() {
         whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(emptyList())
 
         outboxEventPublisher.publishPendingEvents()
@@ -335,7 +335,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 일괄_선점_뒤_경과가_한도와_같으면_기존처럼_발행한다() {
+    fun 일괄_선점_뒤_경과가_한도와_같으면_발행한다() {
         val clock = MutableClock(START)
         val publisher = batchClaimPublisher(clock)
         val event = createOutboxEvent(id = 1L)
@@ -429,7 +429,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 선점이_한도_안일_때_메시지_쪽_실패면_기존처럼_FAILED로_바꾼다() {
+    fun 선점이_한도_안일_때_메시지_쪽_실패면_FAILED로_바꾼다() {
         val clock = MutableClock(START)
         val publisher = batchClaimPublisher(clock)
         val event = createOutboxEvent(id = 1L)
@@ -542,7 +542,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 기동_시_연결된_DB가_MySQL이면_일괄_선점을_그대로_쓴다() {
+    fun 기동_시_연결된_DB가_MySQL이면_로그_없이_통과하고_잠금_조회로_선점한다() {
         val publisher = publisherWith(dataSource(productName = "MySQL"))
         whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(emptyList())
 
@@ -712,7 +712,7 @@ class OutboxEventPublisherTest {
     }
 
     @Test
-    fun 일괄_선점이_켜져_있으면_복구용_선점_시각을_시계에서_마이크로초로_잘라_준다() {
+    fun 복구용_선점_시각을_시계에서_마이크로초로_잘라_준다() {
         val clock = MutableClock(START.plusNanos(987_654_321))
         val publisher = batchClaimPublisher(clock)
 
