@@ -21,6 +21,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.PageRequest
 import java.math.BigDecimal
+import java.util.UUID
 
 @DisplayName("삭제한 장바구니 행 조회 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -48,7 +49,7 @@ class CartItemSoftDeleteMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
             invocation.getArgument<List<Long>>(0).map { product(it) }
         }
         whenever(inventoryCommandPort.batchReserveStock(any())).thenAnswer { invocation ->
-            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to "reservation-$productId" }
+            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to UUID.randomUUID().toString() }
         }
     }
 
