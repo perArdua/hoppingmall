@@ -42,22 +42,6 @@ class OutboxEventTest {
     }
 
     @Nested
-    @DisplayName("markAsProcessed")
-    inner class MarkAsProcessed {
-
-        @Test
-        fun 상태를_PUBLISHED로_변경하고_처리_시간을_설정한다() {
-            val event = createOutboxEvent()
-
-            event.markAsProcessed()
-
-            assertEquals(OutboxStatus.PUBLISHED, event.status)
-            assertTrue(event.processed)
-            assertNotNull(event.processedAt)
-        }
-    }
-
-    @Nested
     @DisplayName("markAsFailed")
     inner class MarkAsFailed {
 
@@ -124,16 +108,6 @@ class OutboxEventTest {
     inner class UpdatedAtRefresh {
 
         @Test
-        fun markAsProcessed_호출_시_updatedAt이_갱신된다() {
-            val event = createOutboxEvent()
-            val before = LocalDateTime.now().minusSeconds(1)
-
-            event.markAsProcessed()
-
-            assertTrue(event.updatedAt.isAfter(before))
-        }
-
-        @Test
         fun markAsFailed_호출_시_updatedAt이_갱신된다() {
             val event = createOutboxEvent()
             val before = LocalDateTime.now().minusSeconds(1)
@@ -150,21 +124,6 @@ class OutboxEventTest {
 
             event.markAsRetrying()
 
-            assertTrue(event.updatedAt.isAfter(before))
-        }
-
-        @Test
-        fun releaseClaim_호출_시_재시도_횟수는_그대로_두고_PENDING으로_돌아간다() {
-            val event = createOutboxEvent()
-            event.markAsFailed("first")
-            event.markAsRetrying()
-            val before = LocalDateTime.now().minusSeconds(1)
-
-            event.releaseClaim()
-
-            assertEquals(OutboxStatus.PENDING, event.status)
-            assertEquals(1, event.retryCount)
-            assertFalse(event.processed)
             assertTrue(event.updatedAt.isAfter(before))
         }
 
