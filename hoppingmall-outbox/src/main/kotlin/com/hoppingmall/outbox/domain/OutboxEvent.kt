@@ -66,13 +66,6 @@ class OutboxEvent(
     @Column(name = "processed", nullable = false)
     var processed: Boolean = false
 
-    fun markAsProcessed() {
-        this.processed = true
-        this.status = OutboxStatus.PUBLISHED
-        this.processedAt = LocalDateTime.now()
-        this.updatedAt = LocalDateTime.now()
-    }
-
     fun markAsFailed(errorMessage: String) {
         this.status = OutboxStatus.FAILED
         this.errorMessage = errorMessage
@@ -88,11 +81,6 @@ class OutboxEvent(
 
     fun markAsRetrying() {
         this.status = OutboxStatus.RETRYING
-        this.updatedAt = LocalDateTime.now()
-    }
-
-    fun releaseClaim() {
-        this.status = OutboxStatus.PENDING
         this.updatedAt = LocalDateTime.now()
     }
 }

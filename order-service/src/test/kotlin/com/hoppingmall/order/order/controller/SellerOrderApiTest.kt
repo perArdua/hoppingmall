@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.controller
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.config.SecurityConfig
@@ -9,6 +10,7 @@ import com.hoppingmall.order.order.dto.response.SellerOrderResponse
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryService
+import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -88,6 +90,12 @@ class SellerOrderApiTest {
 
     @MockitoBean
     private lateinit var shippingRepository: ShippingRepository
+
+    @MockitoBean
+    private lateinit var reservationFence: ReservationFence
+
+    @MockitoBean
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @Test
     fun 판매자는_자기_주문_목록을_상태와_쪽으로_받는다() {

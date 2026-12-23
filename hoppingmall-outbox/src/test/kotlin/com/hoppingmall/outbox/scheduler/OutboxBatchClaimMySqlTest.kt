@@ -105,7 +105,7 @@ class OutboxBatchClaimMySqlTest {
     }
 
     @Test
-    fun 연결된_DB가_MySQL이면_기동_판별_뒤에도_잠금_조회로_일괄_선점한다() {
+    fun 연결된_DB가_MySQL이면_기동_점검을_통과하고_잠금_조회로_일괄_선점한다() {
         insertPending(150)
         startStatementHistory()
         val kafka = countingKafka()
@@ -274,7 +274,7 @@ class OutboxBatchClaimMySqlTest {
     }
 
     @Test
-    fun 선점_뒤_한도_안이면_기존처럼_모두_한_번씩_발행한다() {
+    fun 선점_뒤_한도_안이면_모두_한_번씩_발행한다() {
         insertPending(150)
         val kafka = transactionalKafka()
 

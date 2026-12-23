@@ -29,6 +29,7 @@ import org.mockito.Spy
 import org.mockito.Mockito.lenient
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -269,6 +270,27 @@ class InventoryCommandServiceImplTest {
 
             verify(cache).evict(1L)
             verify(cache).evict(2L)
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
+    }
+
+    @Test
+    fun 배치_예약의_자기_트랜잭션에_동기화가_있으면_커밋된_뒤에_재고_캐시_삭제를_실행기에_넘긴다() {
+        val cache = stubInventoryCache()
+        val asyncEvictor = mock<InventoryCacheAsyncEvictor>()
+        service.asyncCacheEvictor = asyncEvictor
+        stubReservable(1L, 2L)
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.batchReserveStock(listOf(2L to 5, 1L to 3))
+
+            verify(asyncEvictor, never()).submit(any())
+
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+
+            verify(asyncEvictor).submit(argThat { toSet() == setOf(1L, 2L) })
+            verify(cache, never()).evict(any())
         } finally {
             TransactionSynchronizationManager.clearSynchronization()
         }
