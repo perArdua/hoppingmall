@@ -547,6 +547,7 @@ class OutboxClaimedMarkMySqlTest {
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+            OutboxPublisherStartupCheck(kafkaTemplate),
             clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", 500L)
