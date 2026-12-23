@@ -11,15 +11,15 @@ class DefaultDLQMetrics(
     meterRegistry: MeterRegistry
 ) : DLQMetrics {
 
-    private val dlqSavedCounter: Counter = Counter.builder("dlq.messages.saved")
+    private val dlqSavedCounter: Counter = Counter.builder("dlq.message.saved.count")
         .description("DLQ에 저장된 메시지 수")
         .register(meterRegistry)
 
-    private val dlqRetrySuccessCounter: Counter = Counter.builder("dlq.retry.success")
+    private val dlqRetrySuccessCounter: Counter = Counter.builder("dlq.retry.success.count")
         .description("DLQ 재시도 성공 수")
         .register(meterRegistry)
 
-    private val dlqRetryFailedCounter: Counter = Counter.builder("dlq.retry.failed")
+    private val dlqRetryFailedCounter: Counter = Counter.builder("dlq.retry.failed.count")
         .description("DLQ 재시도 실패 수")
         .register(meterRegistry)
 
