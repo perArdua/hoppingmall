@@ -1491,6 +1491,43 @@ class OutboxEventPublisherTest {
     }
 
     @Test
+    fun 격리_회차에서_머리와_나머지를_보내는_동안_DB_트랜잭션이_열려_있지_않다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val now = LocalDateTime.now()
+        val head = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(2), partitionKey = "a")
+        val rest = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(1), partitionKey = "b")
+        stubClaim(head, rest)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+        var openTransactions = 0
+        whenever(transactionManager.getTransaction(any())).thenAnswer {
+            openTransactions++
+            SimpleTransactionStatus()
+        }
+        whenever(transactionManager.commit(any())).thenAnswer {
+            openTransactions--
+            null
+        }
+        val openWhileSending = mutableListOf<Int>()
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer {
+            openWhileSending.add(openTransactions)
+            throw KafkaException("Failed to construct kafka producer")
+        }
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        assertThat(openWhileSending).containsExactly(0, 0)
+        assertThat(openTransactions).isZero()
+        verifyReleased(listOf(1L, 2L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+    }
+
+    @Test
     fun 한_건씩_다시_보낼_때_실패한_행과_같은_키의_뒤_행은_보내지_않고_재시도_없이_되돌린다() {
         val clock = MutableClock(START)
         val publisher = batchClaimPublisher(clock)
