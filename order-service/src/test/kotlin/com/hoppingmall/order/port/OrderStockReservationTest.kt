@@ -40,6 +40,7 @@ class OrderStockReservationTest {
 
     @BeforeEach
     fun setUp() {
+        IdempotencyRequestContext.clear()
         reservation = OrderStockReservation(inventoryCommandPort)
     }
 
@@ -103,11 +104,28 @@ class OrderStockReservationTest {
     }
 
     @Test
-    fun 멱등_선점_키가_없는_요청의_409는_받은_예외를_그대로_던진다() {
-        val conflict = clientError(HttpStatus.CONFLICT, errorBody("INV009"))
-        doThrow(conflict).whenever(inventoryCommandPort).batchReserveStock(ITEMS)
+    fun 멱등_선점_키가_있는_요청의_409는_요청_키_충돌이_아닌_오류_코드나_빈_본문이어도_IDEM002_멱등_충돌로_바꾼다() {
+        IdempotencyRequestContext.open(PendingIdempotency("claim-key", "POST", "/api/v1/orders", "fp", 24L))
+        listOf(errorBody("INV004"), errorBody("C002"), "").forEach { body ->
+            doThrow(clientError(HttpStatus.CONFLICT, body)).whenever(inventoryCommandPort).batchReserveStock(ITEMS)
 
-        assertThatThrownBy { reservation.reserveStock(ITEMS) }.isSameAs(conflict)
+            assertThatThrownBy { reservation.reserveStock(ITEMS) }
+                .describedAs("body=%s", body)
+                .isInstanceOfSatisfying(IdempotencyConflictException::class.java) {
+                    assertThat(it.errorCode.code).isEqualTo("IDEM002")
+                    assertThat(it.errorCode.status).isEqualTo(HttpStatus.CONFLICT)
+                }
+        }
+    }
+
+    @Test
+    fun 멱등_선점_키가_없는_요청의_409는_오류_코드와_본문이_무엇이든_받은_예외를_그대로_던진다() {
+        listOf(errorBody("INV009"), errorBody("INV004"), errorBody("C002"), "").forEach { body ->
+            val conflict = clientError(HttpStatus.CONFLICT, body)
+            doThrow(conflict).whenever(inventoryCommandPort).batchReserveStock(ITEMS)
+
+            assertThatThrownBy { reservation.reserveStock(ITEMS) }.describedAs("body=%s", body).isSameAs(conflict)
+        }
     }
 
     @Test
