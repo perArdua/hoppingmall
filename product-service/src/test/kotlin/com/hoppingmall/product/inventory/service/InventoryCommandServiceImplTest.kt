@@ -227,7 +227,7 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 배치_예약이_실패하면_재고_캐시를_지우지_않는다() {
         stubReservable()
-        whenever(bucketStockService.reserve(eq(2L), eq(5), any())).thenThrow(InventoryInsufficientStockException())
+        lenient().`when`(bucketStockService.reserve(eq(2L), eq(5), any())).thenThrow(InventoryInsufficientStockException())
 
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
             .isInstanceOf(InventoryInsufficientStockException::class.java)

@@ -1,6 +1,8 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
+import com.hoppingmall.idempotency.PendingIdempotency
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -14,6 +16,7 @@ import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -71,6 +74,17 @@ abstract class OrderCreateFenceScenarios : MySqlJpaTestSupport() {
     @BeforeEach
     fun stubCartClaim() {
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(1)
+    }
+
+    @AfterEach
+    fun clearRequestContext() {
+        IdempotencyRequestContext.clear()
+    }
+
+    protected fun openClaimByCommitRequest() {
+        IdempotencyRequestContext.open(
+            PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24)
+        )
     }
 
     protected fun stubCartOfTwoProducts() {
@@ -175,6 +189,7 @@ class OrderCreateFenceEnabledMySqlIntegrationTest : OrderCreateFenceScenarios() 
 
     @Test
     fun 예약_하나가_이미_ABORTED면_주문은_ORD009로_끝나고_주문과_나머지_LINKED는_남지_않으며_예약을_모두_취소한다() {
+        openClaimByCommitRequest()
         stubCartOfTwoProducts()
         fence.decide(SECOND_RESERVATION)
 
@@ -186,6 +201,7 @@ class OrderCreateFenceEnabledMySqlIntegrationTest : OrderCreateFenceScenarios() 
         assertThat(orderCount()).isZero()
         assertThat(orderItemReservationIds()).isEmpty()
         assertThat(fenceRows().map { it["reservation_id"] to it["decision"] }).containsExactly(
+            FIRST_RESERVATION to ReservationFence.ABORTED,
             SECOND_RESERVATION to ReservationFence.ABORTED
         )
         verify(inventoryCommandPort).cancelReservations(listOf(FIRST_RESERVATION, SECOND_RESERVATION))
