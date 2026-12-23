@@ -1,6 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
@@ -26,7 +25,6 @@ import org.mockito.Mockito.lenient
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
-import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -148,50 +146,6 @@ class InventoryReservationServiceTest {
     }
 
     @Test
-    fun 예약_취소_시_재고가_원복된다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 0)
-
-        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1"))).thenReturn(listOf(10L))
-        whenever(inventoryReservationRepository.lockCancellable(listOf(10L)))
-            .thenReturn(listOf(arrayOf<Any>(10L, 1L, 5)))
-        whenever(inventoryRepository.findByProductIdInForUpdate(listOf(1L))).thenReturn(listOf(inventory))
-
-        service.cancelReservation("rsv-1")
-
-        verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L)), any())
-        assertThat(inventory.stockQuantity).isEqualTo(5)
-    }
-
-    @Test
-    fun 예약_취소는_예약_행을_잠근_뒤_상태를_바꾸고_재고_행을_잠근다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 0)
-
-        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1"))).thenReturn(listOf(10L))
-        whenever(inventoryReservationRepository.lockCancellable(listOf(10L)))
-            .thenReturn(listOf(arrayOf<Any>(10L, 1L, 5)))
-        whenever(inventoryRepository.findByProductIdInForUpdate(listOf(1L))).thenReturn(listOf(inventory))
-
-        service.cancelReservation("rsv-1")
-
-        val order = inOrder(inventoryReservationRepository, inventoryRepository)
-        order.verify(inventoryReservationRepository).lockCancellable(listOf(10L))
-        order.verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L)), any())
-        order.verify(inventoryRepository).findByProductIdInForUpdate(listOf(1L))
-    }
-
-    @Test
-    fun 예약_취소_시_재고_행이_없으면_예약만_취소된다() {
-        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1"))).thenReturn(listOf(10L))
-        whenever(inventoryReservationRepository.lockCancellable(listOf(10L)))
-            .thenReturn(listOf(arrayOf<Any>(10L, 1L, 5)))
-        whenever(inventoryRepository.findByProductIdInForUpdate(listOf(1L))).thenReturn(emptyList())
-
-        service.cancelReservation("rsv-1")
-
-        verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L)), any())
-    }
-
-    @Test
     fun 취소할_수_있는_예약이_없으면_예약_취소는_무시된다() {
         whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1"))).thenReturn(listOf(10L))
         whenever(inventoryReservationRepository.lockCancellable(listOf(10L))).thenReturn(emptyList())
@@ -203,7 +157,6 @@ class InventoryReservationServiceTest {
     }
 
     private fun stubReserveGate() {
-        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             (it.arguments[1] as () -> Any).invoke()

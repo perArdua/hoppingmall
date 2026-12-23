@@ -168,28 +168,6 @@ abstract class InventoryStockAdjustmentScenarios : MySqlIntegrationTestSupport()
     }
 }
 
-@DisplayName("재고 증감·읽은 값 확인 고치기 MySQL 통합 테스트 (single 모드)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleInventoryStockAdjustmentMySqlIntegrationTest : InventoryStockAdjustmentScenarios() {
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun committedStock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
-
-    override fun holdOrderDecrease(connection: Connection, productId: Long, quantity: Int) {
-        connection.prepareStatement("UPDATE inventories SET stock_quantity = stock_quantity - ? WHERE product_id = ?").use {
-            it.setInt(1, quantity)
-            it.setLong(2, productId)
-            it.executeUpdate()
-        }
-    }
-
-    override fun orderLockTable(): String = "inventories"
-}
-
 @DisplayName("재고 증감·읽은 값 확인 고치기 MySQL 통합 테스트 (bucket 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

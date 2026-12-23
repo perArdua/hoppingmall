@@ -128,15 +128,6 @@ abstract class ProductStatisticsStockSyncScenarios : MySqlIntegrationTestSupport
     }
 }
 
-@DisplayName("single 모드 통계 재고 동기화 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleProductStatisticsStockSyncMySqlIntegrationTest : ProductStatisticsStockSyncScenarios() {
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-}
-
 @DisplayName("bucket 모드 통계 재고 동기화 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

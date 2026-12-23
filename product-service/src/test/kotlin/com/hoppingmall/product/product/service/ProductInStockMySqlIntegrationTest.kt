@@ -153,17 +153,6 @@ abstract class ProductInStockScenarios : MySqlIntegrationTestSupport() {
     }
 }
 
-@DisplayName("상품 목록·상세의 재고 여부 MySQL 통합 테스트 (single 모드)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleProductInStockMySqlIntegrationTest : ProductInStockScenarios() {
-
-    override fun categoryName(): String = "재고여부-single"
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-}
-
 @DisplayName("상품 목록·상세의 재고 여부 MySQL 통합 테스트 (bucket 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

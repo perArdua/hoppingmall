@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
@@ -258,31 +257,12 @@ abstract class InventoryReservationRequestKeyScenarios {
     }
 }
 
-@DisplayName("single 모드 InventoryCommandServiceImpl 예약 요청 키")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
-
-    private val seeded = mutableMapOf<Long, Pair<Inventory, Int>>()
-
-    override fun stubReservable(productId: Long, stockQuantity: Int) {
-        val inventory = Inventory.create(productId = productId, stockQuantity = stockQuantity)
-        seeded[productId] = inventory to stockQuantity
-        whenever(inventoryRepository.findByProductIdForUpdate(productId)).thenReturn(inventory)
-    }
-
-    override fun assertStockTaken(productId: Long, quantity: Int) {
-        val (inventory, initial) = seeded.getValue(productId)
-        assertThat(initial - inventory.stockQuantity).isEqualTo(quantity)
-    }
-}
-
 @DisplayName("bucket 모드 InventoryCommandServiceImpl 예약 요청 키")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class BucketInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
 
     @BeforeEach
     fun bucketMode() {
-        lenient().`when`(bucketStockService.enabled).thenReturn(true)
         lenient().`when`(reservationGate.withPermits<Any>(any(), any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             (it.arguments[2] as () -> Any).invoke()

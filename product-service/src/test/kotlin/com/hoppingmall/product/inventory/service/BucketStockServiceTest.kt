@@ -58,13 +58,6 @@ class BucketStockServiceTest {
     inner class Mode {
 
         @Test
-        fun bucket_모드일_때만_활성화된다() {
-            assertThat(service.enabled).isTrue()
-            assertThat(BucketStockService(bucketRepository, locker, meterRegistry, "single", 8).enabled).isFalse()
-            assertThat(BucketStockService(bucketRepository, locker, meterRegistry, "BUCKET", 8).enabled).isTrue()
-        }
-
-        @Test
         fun 버킷_수가_0이하면_생성할_수_없다() {
             assertThatThrownBy { BucketStockService(bucketRepository, locker, meterRegistry, "bucket", 0) }
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -281,13 +274,6 @@ class BucketStockServiceTest {
             whenever(bucketRepository.sumStock(productId, listOf(0, 1, 2, 3))).thenReturn(12L)
 
             assertThat(service.totalStock(productId)).isEqualTo(12)
-        }
-
-        @Test
-        fun 버킷_존재_여부를_조회한다() {
-            whenever(bucketRepository.countByProductId(productId)).thenReturn(4L)
-
-            assertThat(service.hasBuckets(productId)).isTrue()
         }
 
         @Test

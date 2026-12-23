@@ -149,19 +149,6 @@ abstract class InventoryReservationCancelScenarios : MySqlIntegrationTestSupport
     }
 }
 
-@DisplayName("single 모드 재고 예약 취소 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleInventoryReservationCancelMySqlIntegrationTest : InventoryReservationCancelScenarios() {
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
-
-    override fun restoreStockSql(): String = "UPDATE inventories SET stock_quantity = stock_quantity + ? WHERE product_id = ?"
-}
-
 @DisplayName("bucket 모드 재고 예약 취소 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

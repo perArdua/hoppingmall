@@ -131,58 +131,6 @@ abstract class ReservationExpiryCacheSupport : MySqlIntegrationTestSupport() {
     }
 }
 
-@DisplayName("single 모드 예약 만료 뒤 재고 캐시 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheSupport() {
-
-    @Test
-    fun 만료_스케줄러가_재고를_되돌린_뒤_재고를_조회하면_되돌아온_수량이_보인다() {
-        seedStock(PRODUCT_A, 80)
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
-        val reservationId = inventoryCommandService.reserveStock(PRODUCT_A, 3)
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(77)
-        makeExpired(reservationId)
-
-        transactionTemplate.execute { scheduler().expireReservations() }
-
-        assertThat(status(reservationId)).isEqualTo("EXPIRED")
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
-    }
-
-    @Test
-    fun 만료_스케줄러의_캐시_삭제는_복원이_커밋된_뒤에_실행된다() {
-        seedStock(PRODUCT_A, 80)
-        val reservationId = inventoryCommandService.reserveStock(PRODUCT_A, 3)
-        makeExpired(reservationId)
-        val evictions = recordInventoryEvictions()
-
-        transactionTemplate.execute { scheduler().expireReservations() }
-
-        assertThat(evictions).containsExactly(Eviction(PRODUCT_A, 80))
-    }
-
-    @Test
-    fun 만료_스케줄러의_캐시_삭제는_상품마다_복원이_커밋된_뒤에_실행된다() {
-        seedStock(PRODUCT_A, 80)
-        seedStock(PRODUCT_B, 40)
-        val reservations = inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
-        makeExpired(*reservations.values.toTypedArray())
-        val evictions = recordInventoryEvictions()
-
-        transactionTemplate.execute { scheduler().expireReservations() }
-
-        assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 80), Eviction(PRODUCT_B, 40))
-    }
-
-    private fun scheduler() = wired(ReservationExpiryScheduler(inventoryReservationRepository, inventoryRepository))
-
-    private fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
-}
-
 @DisplayName("bucket 모드 예약 만료 뒤 재고 캐시 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

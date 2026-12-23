@@ -27,23 +27,6 @@ class BucketBackfillRegistrationTest {
         )
 
     @Test
-    fun 모드_설정이_없으면_버킷_채우기를_등록하지_않는다() {
-        contextRunner.run { context ->
-            assertThat(context).doesNotHaveBean(BucketBackfillService::class.java)
-            assertThat(context).doesNotHaveBean(BucketBackfillOnStartup::class.java)
-            assertThat(context).doesNotHaveBean(InternalInventoryBucketController::class.java)
-        }
-    }
-
-    @Test
-    fun single_모드면_버킷_채우기를_등록하지_않는다() {
-        contextRunner.withPropertyValues("inventory.mode=single").run { context ->
-            assertThat(context).doesNotHaveBean(BucketBackfillService::class.java)
-            assertThat(context).doesNotHaveBean(InternalInventoryBucketController::class.java)
-        }
-    }
-
-    @Test
     fun bucket_모드면_버킷_채우기와_기동_때_채우기와_내부_입구를_등록한다() {
         contextRunner.withPropertyValues("inventory.mode=bucket").run { context ->
             assertThat(context).hasSingleBean(BucketBackfillService::class.java)

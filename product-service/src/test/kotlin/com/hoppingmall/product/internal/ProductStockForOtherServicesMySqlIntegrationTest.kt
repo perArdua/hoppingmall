@@ -205,13 +205,6 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
     }
 }
 
-@DisplayName("다른 서비스가 받는 상품 재고 수량 MySQL 통합 테스트 (single 모드)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleProductStockForOtherServicesMySqlIntegrationTest : ProductStockForOtherServicesScenarios() {
-
-    override val stockSelectsPerRead = 1L
-}
-
 @DisplayName("다른 서비스가 받는 상품 재고 수량 MySQL 통합 테스트 (bucket 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])

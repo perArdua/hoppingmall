@@ -74,15 +74,6 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun single_모드의_기본_설정이면_헤더가_와도_기한이_없다() = inSingleModeByDefault { mockMvc ->
-        captureDeadlineOnBatchReserve()
-
-        mockMvc.batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
-
-        assertThat(seenDeadline.get()).isNull()
-    }
-
-    @Test
     fun 헤더가_없거나_0_이하이면_기한이_없다() = inBucketMode { mockMvc ->
         captureDeadlineOnBatchReserve()
 
@@ -154,8 +145,6 @@ class InternalInventoryReserveBudgetTest {
 
     private fun inMode(mode: String, test: (MockMvc) -> Unit) =
         withController(contextRunner.withPropertyValues("inventory.mode=$mode"), test)
-
-    private fun inSingleModeByDefault(test: (MockMvc) -> Unit) = withController(contextRunner, test)
 
     private fun withController(runner: ApplicationContextRunner, test: (MockMvc) -> Unit) {
         runner.run { context ->

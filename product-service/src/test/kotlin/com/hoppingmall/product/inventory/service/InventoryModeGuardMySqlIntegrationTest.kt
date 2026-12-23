@@ -98,33 +98,6 @@ class InventoryModeGuardMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 다른_모드의_두_인스턴스가_빈_DB에서_동시에_뜨면_하나만_기록하고_다른_하나는_기동을_막는다() {
-        val guards = mapOf("single" to guard("single"), "bucket" to guard("bucket"))
-        val ready = CountDownLatch(guards.size)
-        val start = CountDownLatch(1)
-
-        val results = guards.mapValues { (_, guard) ->
-            executor.submit<Result<Unit>> {
-                ready.countDown()
-                start.await()
-                runCatching { guard.afterSingletonsInstantiated() }
-            }
-        }
-        ready.await(10, TimeUnit.SECONDS)
-        start.countDown()
-        val outcomes = results.mapValues { it.value.get(30, TimeUnit.SECONDS) }
-
-        val started = outcomes.filterValues { it.isSuccess }.keys
-        val refused = outcomes.filterValues { it.isFailure }
-        assertThat(started).hasSize(1)
-        assertThat(refused).hasSize(1)
-        assertThat(refused.values.single().exceptionOrNull())
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining(InventoryModeGuard.PROCEDURE)
-        assertThat(inventoryRuntimeModeStore.find()!!.mode).isEqualTo(started.single())
-    }
-
-    @Test
     fun 버킷_수가_다른_두_인스턴스가_빈_DB에서_동시에_뜨면_하나만_기록하고_다른_하나는_기동을_막는다() {
         val guards = mapOf(8 to guard("bucket", 8), 16 to guard("bucket", 16))
         val ready = CountDownLatch(guards.size)

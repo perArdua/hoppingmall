@@ -87,7 +87,6 @@ class InventoryCommandServiceBucketModeTest {
     @BeforeEach
     fun setUp() {
         lenient().`when`(transactionManager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
-        lenient().`when`(bucketStockService.enabled).thenReturn(true)
         lenient().`when`(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             (it.arguments[1] as () -> Any).invoke()

@@ -148,17 +148,6 @@ abstract class ReservationMissingIdGapLockScenarios : MySqlIntegrationTestSuppor
     }
 }
 
-@DisplayName("single 모드 없는 예약 id가 섞인 취소·확정의 갭 잠금 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SingleReservationMissingIdGapLockMySqlIntegrationTest : ReservationMissingIdGapLockScenarios() {
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
-}
-
 @DisplayName("bucket 모드 없는 예약 id가 섞인 취소·확정의 갭 잠금 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
