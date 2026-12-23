@@ -170,6 +170,7 @@ abstract class InventoryStockAdjustmentScenarios : MySqlIntegrationTestSupport()
 
 @DisplayName("재고 증감·읽은 값 확인 고치기 MySQL 통합 테스트 (single 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleInventoryStockAdjustmentMySqlIntegrationTest : InventoryStockAdjustmentScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

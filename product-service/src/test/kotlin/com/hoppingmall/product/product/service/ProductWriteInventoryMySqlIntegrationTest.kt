@@ -202,6 +202,7 @@ abstract class ProductWriteInventoryScenarios : MySqlIntegrationTestSupport() {
 
 @DisplayName("상품 등록·수정·삭제와 재고 MySQL 통합 테스트 (single 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleProductWriteInventoryMySqlIntegrationTest : ProductWriteInventoryScenarios() {
 
     override fun categoryName(): String = "재고함께-single"

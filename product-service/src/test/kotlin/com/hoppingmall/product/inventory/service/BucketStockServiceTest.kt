@@ -277,11 +277,16 @@ class BucketStockServiceTest {
         }
 
         @Test
-        fun 버킷_합계와_존재_여부를_조회한다() {
+        fun 버킷_합계를_조회한다() {
             whenever(bucketRepository.sumStock(productId, listOf(0, 1, 2, 3))).thenReturn(12L)
-            whenever(bucketRepository.countByProductId(productId)).thenReturn(4L)
 
             assertThat(service.totalStock(productId)).isEqualTo(12)
+        }
+
+        @Test
+        fun 버킷_존재_여부를_조회한다() {
+            whenever(bucketRepository.countByProductId(productId)).thenReturn(4L)
+
             assertThat(service.hasBuckets(productId)).isTrue()
         }
 

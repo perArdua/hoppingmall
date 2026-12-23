@@ -155,6 +155,7 @@ abstract class ProductInStockScenarios : MySqlIntegrationTestSupport() {
 
 @DisplayName("상품 목록·상세의 재고 여부 MySQL 통합 테스트 (single 모드)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleProductInStockMySqlIntegrationTest : ProductInStockScenarios() {
 
     override fun categoryName(): String = "재고여부-single"

@@ -47,12 +47,12 @@ class OrderCreateShippingAddressTest {
     private val productQueryPort: ProductQueryPort = mock()
     private val inventoryCommandPort: InventoryCommandPort = mock()
     private val transactionTemplate: TransactionTemplate = mock()
-    private val reservationFence: ReservationFence = mock()
 
     private val service = OrderCommandServiceImpl(
         orderRepository, orderItemRepository, cartItemRepository,
         productQueryPort, inventoryCommandPort, mock<PaymentCommandPort>(),
-        mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
+        mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>(),
+        mock<ReservationFence>(), mock<IdempotencyTxRecorder>()
     )
 
     private val logger = LoggerFactory.getLogger(OrderCommandServiceImpl::class.java) as Logger
@@ -62,9 +62,6 @@ class OrderCreateShippingAddressTest {
     fun setUp() {
         appender.start()
         logger.addAppender(appender)
-        whenever(reservationFence.enabled).thenReturn(true)
-        service.reservationFence = reservationFence
-        service.idempotencyTxRecorder = mock<IdempotencyTxRecorder>()
         whenever(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer {
             it.getArgument<TransactionCallback<Any>>(0).doInTransaction(mock())
         }

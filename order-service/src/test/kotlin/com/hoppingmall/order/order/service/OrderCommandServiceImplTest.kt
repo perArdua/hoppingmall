@@ -109,11 +109,9 @@ class OrderCommandServiceImplTest {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            fence, idempotencyTxRecorder
         )
-        Mockito.lenient().`when`(fence.enabled).thenReturn(true)
-        service.reservationFence = fence
-        service.idempotencyTxRecorder = idempotencyTxRecorder
     }
 
     @AfterEach
@@ -285,7 +283,7 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun fence가_켜져_있고_충돌이_없으면_주문_저장_전에_예약을_연결한다() {
+    fun fence_충돌이_없으면_주문_저장_전에_예약을_연결한다() {
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         stubCartClaim()
@@ -297,20 +295,6 @@ class OrderCommandServiceImplTest {
         val order = inOrder(fence, orderRepository)
         order.verify(fence).link(argThat<Collection<String>> { toList() == listOf("rsv-1") })
         order.verify(orderRepository).save(any<Order>())
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-    }
-
-    @Test
-    fun fence_플래그가_꺼져_있으면_fence를_부르지_않고_주문을_생성한다() {
-        stubCartOfTwoRowsForOneProduct()
-        stubOrderSave()
-        stubCartClaim()
-        whenever(fence.enabled).thenReturn(false)
-
-        val result = service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L)))
-
-        assertThat(result.status).isEqualTo(OrderStatus.PAYING)
-        verify(fence, never()).link(any())
         verify(inventoryCommandPort, never()).cancelReservations(any())
     }
 
