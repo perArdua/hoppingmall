@@ -240,8 +240,16 @@ class InventoryCommandServiceBucketModeTest {
         whenever(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager)
         whenever(cacheManager.getCache("inventory")).thenReturn(cache)
         service.asyncCacheEvictor = asyncEvictor
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.batchReserveStock(listOf(1L to 1))
 
-        runAfterCommit { service.batchReserveStock(listOf(1L to 1)) }
+            verify(asyncEvictor, never()).submit(any())
+
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
 
         verify(asyncEvictor).submit(argThat { toList() == listOf(1L) })
         verify(cache, never()).evict(any())
