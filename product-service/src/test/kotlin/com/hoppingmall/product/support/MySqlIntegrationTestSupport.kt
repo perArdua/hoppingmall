@@ -3,7 +3,6 @@ package com.hoppingmall.product.support
 import com.hoppingmall.product.inventory.service.InventoryCacheAsyncEvictor
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
@@ -35,7 +34,7 @@ abstract class MySqlIntegrationTestSupport {
     private lateinit var cacheManager: CacheManager
 
     @Autowired
-    private lateinit var inventoryCacheAsyncEvictor: ObjectProvider<InventoryCacheAsyncEvictor>
+    private lateinit var inventoryCacheAsyncEvictor: InventoryCacheAsyncEvictor
 
     protected val executor: ExecutorService = Executors.newCachedThreadPool()
 
@@ -55,10 +54,9 @@ abstract class MySqlIntegrationTestSupport {
     }
 
     protected fun awaitAsyncInventoryCacheEvictions() {
-        val evictor = inventoryCacheAsyncEvictor.getIfAvailable() ?: return
         val cache = cacheManager.getCache(INVENTORY_CACHE) ?: return
         cache.put(ASYNC_EVICTION_MARKER, ASYNC_EVICTION_MARKER)
-        evictor.submit(listOf(ASYNC_EVICTION_MARKER))
+        inventoryCacheAsyncEvictor.submit(listOf(ASYNC_EVICTION_MARKER))
         val deadline = System.currentTimeMillis() + ASYNC_EVICTION_LIMIT_MS
         while (cache.get(ASYNC_EVICTION_MARKER) != null) {
             if (System.currentTimeMillis() > deadline) {
