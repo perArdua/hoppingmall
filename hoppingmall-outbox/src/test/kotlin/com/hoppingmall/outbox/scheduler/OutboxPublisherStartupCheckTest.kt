@@ -108,6 +108,18 @@ class OutboxPublisherStartupCheckTest {
         )
     }
 
+    @Test
+    fun 부등식_경고는_선점_부품이_가진_한도를_읽어_남긴다() {
+        val claimer = claimer().also { ReflectionTestUtils.setField(it, "maxClaimAgeMs", 1_234L) }
+        val check = OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSourceOf(connectionReporting("MySQL")))
+        ReflectionTestUtils.setField(check, "staleThresholdMs", 60_000L)
+
+        val logs = captureLogs { check.verify() }
+
+        assertThat(logs).hasSize(1)
+        assertThat(logs[0].formattedMessage).contains("outbox.publish.max-claim-age-ms(1234)")
+    }
+
     private fun claimer(): OutboxEventClaimer =
         OutboxEventClaimer(mock<OutboxEventRepository>(), mock<PlatformTransactionManager>())
 
