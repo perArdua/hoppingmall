@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.http.MediaType
+import org.springframework.test.context.DynamicPropertyRegistry
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -175,22 +176,20 @@ class OpenApiDocsTest {
         @JvmStatic
         @BeforeAll
         fun startApplication() {
+            val properties = mutableMapOf(
+                "server.port" to "0",
+                "grpc.server.port" to "0",
+                "spring.autoconfigure.exclude" to "org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
+                "spring.kafka.consumer.bootstrap-servers" to "localhost:1",
+                "spring.kafka.producer.bootstrap-servers" to "localhost:1",
+                "internal.service.token" to "api-docs-test-token"
+            )
+            MySqlContainerSupport.register(
+                DynamicPropertyRegistry { name, valueSupplier -> properties[name] = valueSupplier.get().toString() },
+                "order_api_docs_test"
+            )
             context = SpringApplicationBuilder(OrderServiceApplication::class.java)
-                .properties(
-                    mapOf(
-                        "server.port" to "0",
-                        "spring.autoconfigure.exclude" to "org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
-                        "spring.kafka.consumer.bootstrap-servers" to "localhost:1",
-                        "spring.kafka.producer.bootstrap-servers" to "localhost:1",
-                        "internal.service.token" to "api-docs-test-token",
-                        "spring.datasource.url" to MySqlContainerSupport.jdbcUrl("order_api_docs_test"),
-                        "spring.datasource.username" to MySqlContainerSupport.username,
-                        "spring.datasource.password" to MySqlContainerSupport.password,
-                        "spring.datasource.driver-class-name" to "com.mysql.cj.jdbc.Driver",
-                        "spring.jpa.database-platform" to "org.hibernate.dialect.MySQLDialect"
-                    )
-                )
-                .run()
+                .run(*properties.map { (key, value) -> "--$key=$value" }.toTypedArray())
             port = context.environment.getRequiredProperty("local.server.port", Int::class.java)
         }
 

@@ -1406,7 +1406,7 @@ class OutboxEventPublisherTest {
             kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
         ).thenThrow(KafkaException("Failed to construct kafka producer"))
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1)
-        val waker = OutboxPublishWaker(publisher, true)
+        val waker = OutboxPublishWaker(publisher)
 
         try {
             publisher.publishPendingEvents()
