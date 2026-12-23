@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
@@ -19,6 +20,7 @@ import java.util.UUID
 
 @DisplayName("single 모드 만료 스케줄러 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class ReservationExpirySchedulerMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired

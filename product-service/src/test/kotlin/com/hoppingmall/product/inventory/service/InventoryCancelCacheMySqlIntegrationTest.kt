@@ -177,6 +177,7 @@ abstract class InventoryCancelCacheScenarios : MySqlIntegrationTestSupport() {
 
 @DisplayName("single 모드 취소 뒤 재고 캐시 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleInventoryCancelCacheMySqlIntegrationTest : InventoryCancelCacheScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

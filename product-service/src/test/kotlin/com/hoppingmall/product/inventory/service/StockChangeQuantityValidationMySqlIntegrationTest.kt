@@ -94,6 +94,7 @@ abstract class StockChangeQuantityValidationScenarios : MySqlIntegrationTestSupp
 
 @DisplayName("single 모드 내부 재고 증감 수량 검증 MySQL 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleStockChangeQuantityValidationMySqlIntegrationTest : StockChangeQuantityValidationScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {
