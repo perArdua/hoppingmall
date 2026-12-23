@@ -1,5 +1,7 @@
 package com.hoppingmall.user.startup
 
+import com.hoppingmall.dlq.metrics.DLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.user.UserServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
@@ -34,7 +36,13 @@ class ProfileStartupCheckTest {
             .environment(requiredEnvironment())
             .profiles(profile)
             .run(*infrastructureArguments())
-            .use { context -> assertThat(context.isActive).isTrue() }
+            .use { context ->
+                assertThat(context.isActive).isTrue()
+                assertThat(context.getBeansOfType(DLQMetrics::class.java).values)
+                    .describedAs("%s 프로필에 등록된 DLQMetrics 빈", profile)
+                    .singleElement()
+                    .isInstanceOf(DefaultDLQMetrics::class.java)
+            }
     }
 
     private fun requiredEnvironment(): StandardEnvironment = StandardEnvironment().apply {

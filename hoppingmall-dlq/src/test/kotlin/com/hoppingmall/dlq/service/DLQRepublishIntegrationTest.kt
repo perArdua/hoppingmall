@@ -11,12 +11,13 @@ import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import com.hoppingmall.dlq.metrics.DLQMetrics
-import com.hoppingmall.dlq.metrics.NoOpDLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.publisher.KafkaDLQMessagePublisher
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.apache.avro.generic.GenericRecord
 import org.apache.kafka.clients.producer.MockProducer
 import org.apache.kafka.clients.producer.ProducerRecord
@@ -376,7 +377,7 @@ class DLQRepublishIntegrationTest {
         fun avroEventConverter(): AvroEventConverter = AvroEventConverter(ObjectMapper())
 
         @Bean
-        fun dlqMetrics(): DLQMetrics = NoOpDLQMetrics()
+        fun dlqMetrics(): DLQMetrics = DefaultDLQMetrics(SimpleMeterRegistry())
 
         @Bean
         fun dlqArchivalService(): DLQArchivalService = NoOpDLQArchivalService()

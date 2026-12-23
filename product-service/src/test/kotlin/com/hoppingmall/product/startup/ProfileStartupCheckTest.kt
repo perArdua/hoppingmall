@@ -1,5 +1,7 @@
 package com.hoppingmall.product.startup
 
+import com.hoppingmall.dlq.metrics.DLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.idempotency.IdempotencyAspect
 import com.hoppingmall.product.ProductServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
@@ -40,6 +42,10 @@ class ProfileStartupCheckTest {
                 assertThat(context.getBeanNamesForType(IdempotencyAspect::class.java))
                     .describedAs("%s 프로필에 등록된 IdempotencyAspect 빈", profile)
                     .containsExactly("idempotencyAspect")
+                assertThat(context.getBeansOfType(DLQMetrics::class.java).values)
+                    .describedAs("%s 프로필에 등록된 DLQMetrics 빈", profile)
+                    .singleElement()
+                    .isInstanceOf(DefaultDLQMetrics::class.java)
             }
     }
 

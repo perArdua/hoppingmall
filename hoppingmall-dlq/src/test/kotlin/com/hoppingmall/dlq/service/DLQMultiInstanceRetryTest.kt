@@ -5,8 +5,9 @@ import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
-import com.hoppingmall.dlq.metrics.NoOpDLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -159,10 +160,10 @@ class DLQMultiInstanceRetryTest {
 
         @Bean
         fun instanceA(repository: DLQMessageRepository, publisher: BlockingPublisher): DLQCommandService =
-            DLQCommandService(repository, publisher, NoOpDLQMetrics(), NoOpDLQArchivalService())
+            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()), NoOpDLQArchivalService())
 
         @Bean
         fun instanceB(repository: DLQMessageRepository, publisher: BlockingPublisher): DLQCommandService =
-            DLQCommandService(repository, publisher, NoOpDLQMetrics(), NoOpDLQArchivalService())
+            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()), NoOpDLQArchivalService())
     }
 }
