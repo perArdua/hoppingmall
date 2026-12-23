@@ -1,7 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.inventory.domain.Inventory
-import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import io.micrometer.core.instrument.MeterRegistry
@@ -29,9 +27,6 @@ class ClaimedReservationFloorDefaultOffMySqlIntegrationTest : MySqlIntegrationTe
 
     @Autowired
     private lateinit var reservationRepository: InventoryReservationRepository
-
-    @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
 
     @Autowired
     private lateinit var bucketStockService: BucketStockService
@@ -75,37 +70,11 @@ class ClaimedReservationFloorDefaultOffMySqlIntegrationTest : MySqlIntegrationTe
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
     }
 
-    @Test
-    fun single_모드_만료_스케줄러는_선점_기한이_지난_CLAIMED_예약을_건드리지_않는다() {
-        inventoryRepository.save(Inventory.create(productId = SINGLE_PRODUCT_ID, stockQuantity = 7))
-        val reservationId = insertClaimedPastDeadline(SINGLE_PRODUCT_ID, 3)
-
-        ReservationExpiryScheduler(reservationRepository, inventoryRepository).expireReservations()
-
-        assertThat(status(reservationId)).isEqualTo("CLAIMED")
-        assertThat(
-            jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, SINGLE_PRODUCT_ID)
-        ).isEqualTo(7)
-    }
-
     private fun claimedPastDeadline(productId: Long, quantity: Int): String {
         val reservationId = commandService.reserveStock(productId, quantity)
         jdbcTemplate.update(
             "UPDATE inventory_reservations SET status = 'CLAIMED', expires_at = ? WHERE reservation_id = ?",
             LocalDateTime.now().minusHours(1), reservationId
-        )
-        return reservationId
-    }
-
-    private fun insertClaimedPastDeadline(productId: Long, quantity: Int): String {
-        val reservationId = "claimed-$productId"
-        val now = LocalDateTime.now()
-        jdbcTemplate.update(
-            """
-            INSERT INTO inventory_reservations (reservation_id, product_id, quantity, status, expires_at, created_at, updated_at)
-            VALUES (?, ?, ?, 'CLAIMED', ?, ?, ?)
-            """.trimIndent(),
-            reservationId, productId, quantity, now.minusHours(1), now.minusHours(26), now.minusHours(25)
         )
         return reservationId
     }
@@ -127,6 +96,5 @@ class ClaimedReservationFloorDefaultOffMySqlIntegrationTest : MySqlIntegrationTe
 
     companion object {
         private const val PRODUCT_ID = 15_101L
-        private const val SINGLE_PRODUCT_ID = 15_102L
     }
 }

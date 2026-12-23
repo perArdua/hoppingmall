@@ -82,6 +82,25 @@ class GrpcReservationLinkAdapterTest {
         assertThat(service.requests).containsExactly(listOf("rsv-1"))
     }
 
+    @Test
+    fun 서버에_링크_확인_서비스가_등록되어_있지_않으면_UNIMPLEMENTED_예외가_그대로_나온다() {
+        val name = InProcessServerBuilder.generateName()
+        val serverWithoutService = InProcessServerBuilder.forName(name).build().start()
+        val channelToServerWithoutService = InProcessChannelBuilder.forName(name).build()
+        try {
+            val adapter = GrpcReservationLinkAdapter(ReservationLinkServiceGrpc.newBlockingStub(channelToServerWithoutService), 5_000)
+
+            assertThatThrownBy { adapter.check(listOf("rsv-1")) }
+                .isInstanceOfSatisfying(StatusRuntimeException::class.java) {
+                    assertThat(it.status.code).isEqualTo(Status.Code.UNIMPLEMENTED)
+                }
+        } finally {
+            channelToServerWithoutService.shutdownNow()
+            serverWithoutService.shutdownNow()
+            assertThat(serverWithoutService.awaitTermination(10, TimeUnit.SECONDS)).isTrue()
+        }
+    }
+
     private fun adapter(deadlineMs: Long) =
         GrpcReservationLinkAdapter(ReservationLinkServiceGrpc.newBlockingStub(channel), deadlineMs)
 

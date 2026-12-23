@@ -113,7 +113,7 @@ class OrderReserveStockErrorCodeTest {
 
     @Test
     fun 같은_요청_키_충돌_409는_커밋_선점_요청이면_멱등_충돌로_바꾼다() {
-        IdempotencyRequestContext.open(PendingIdempotency("claim-key", "POST", "/api/v1/orders", "fp", 24L, claimByCommit = true))
+        IdempotencyRequestContext.open(PendingIdempotency("claim-key", "POST", "/api/v1/orders", "fp", 24L))
         whenever(inventoryCommandPort.batchReserveStock(any())).thenThrow(conflict())
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L))) }
