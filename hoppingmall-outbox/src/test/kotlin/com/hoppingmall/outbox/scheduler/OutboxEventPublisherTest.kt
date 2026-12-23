@@ -93,9 +93,10 @@ class OutboxEventPublisherTest {
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
         startupCheck = OutboxPublisherStartupCheck(kafkaTemplate, claimer)
         outboxEventPublisher = OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
+            outboxEventRepository, avroEventConverter, transactionManager,
             OutboxBrokerBackoff(outboxMetrics), startupCheck,
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer,
+            OutboxKafkaSender(kafkaTemplate, claimer)
         )
     }
 
@@ -1665,9 +1666,10 @@ class OutboxEventPublisherTest {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }.let { claimer ->
             OutboxEventPublisher(
-                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
+                outboxEventRepository, avroEventConverter, transactionManager, backoff,
                 OutboxPublisherStartupCheck(kafkaTemplate, claimer),
-                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
+                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer,
+                OutboxKafkaSender(kafkaTemplate, claimer)
             )
         }
 
@@ -1740,10 +1742,11 @@ class OutboxEventPublisherTest {
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
         OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
             OutboxEventPublisher(
-                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
+                outboxEventRepository, avroEventConverter, transactionManager,
                 OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
                 OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
-                claimer
+                claimer,
+                OutboxKafkaSender(kafkaTemplate, claimer)
             )
         }
 

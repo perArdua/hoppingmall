@@ -484,13 +484,13 @@ class OutboxBatchClaimSkewMySqlTest {
         val claimer = OutboxEventClaimer(repository, transactionManager)
         return OutboxEventPublisher(
             repository,
-            kafkaTemplate,
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafkaTemplate, claimer),
             OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java)),
-            claimer
+            claimer,
+            OutboxKafkaSender(kafkaTemplate, claimer)
         )
     }
 

@@ -545,13 +545,13 @@ class OutboxClaimedMarkMySqlTest {
         }.let { claimer ->
             OutboxEventPublisher(
                 outboxEventRepository,
-                kafkaTemplate,
                 converter,
                 transactionManager,
                 OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
                 OutboxPublisherStartupCheck(kafkaTemplate, claimer),
                 OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
-                claimer
+                claimer,
+                OutboxKafkaSender(kafkaTemplate, claimer)
             )
         }
 
