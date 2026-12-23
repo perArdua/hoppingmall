@@ -50,7 +50,7 @@ class ReservationFenceCleanupConcurrencyMySqlIntegrationTest : OrderMySqlService
         val unfinished = jdbcTemplate.seedFenceRows(UNFINISHED_ROWS, "LINKED", listOf("PAID"), hoursAgo = 72)
         jdbcTemplate.seedFenceRows(TARGET_ROWS / 2, "ABORTED", emptyList(), hoursAgo = 48)
         jdbcTemplate.seedFenceRows(TARGET_ROWS / 2, "LINKED", listOf("CANCELLED", "DELIVERED", "REFUNDED"), hoursAgo = 30)
-        val cleaner = ReservationFenceCleanupScheduler(jdbcTemplate, transactionManager, true, 24, BATCH_SIZE, MAX_RUN_MS)
+        val cleaner = ReservationFenceCleanupScheduler(jdbcTemplate, transactionManager, 24, BATCH_SIZE, MAX_RUN_MS)
         val deadlocksBefore = deadlocks()
 
         val cleanup = executor.submit(Callable { cleaner.cleanUp() })

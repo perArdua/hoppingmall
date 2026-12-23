@@ -59,25 +59,12 @@ class HttpInventoryCommandAdapterRequestKeyTest {
     @Test
     fun 커밋_선점_요청_안에서는_멱등_키를_예약_요청_키로_보낸다() {
         whenever(exchange()).thenReturn(ResponseEntity.ok(mapOf(100L to "rsv-100")))
-        IdempotencyRequestContext.open(PendingIdempotency(CLAIM_KEY, "POST", "/api/v1/orders", "fp", 24L, claimByCommit = true))
-
-        adapter.batchReserveStock(listOf(100L to 1))
-        adapter.batchReserveStock(listOf(100L to 1))
-
-        assertThat(sentKeys(2)).containsExactly(CLAIM_KEY, CLAIM_KEY)
-    }
-
-    @Test
-    fun 트랜잭션_안_기록만_켠_요청은_예전처럼_매번_새_요청_키를_보낸다() {
-        whenever(exchange()).thenReturn(ResponseEntity.ok(mapOf(100L to "rsv-100")))
         IdempotencyRequestContext.open(PendingIdempotency(CLAIM_KEY, "POST", "/api/v1/orders", "fp", 24L))
 
         adapter.batchReserveStock(listOf(100L to 1))
         adapter.batchReserveStock(listOf(100L to 1))
 
-        val keys = sentKeys(2)
-        assertThat(keys).doesNotContain(CLAIM_KEY)
-        assertThat(keys.toSet()).hasSize(2)
+        assertThat(sentKeys(2)).containsExactly(CLAIM_KEY, CLAIM_KEY)
     }
 
     @Test

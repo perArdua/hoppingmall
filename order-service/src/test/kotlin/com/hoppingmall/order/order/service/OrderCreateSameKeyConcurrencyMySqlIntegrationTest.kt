@@ -23,23 +23,18 @@ import com.hoppingmall.order.shipping.service.ShippingCommandService
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
-import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.redisson.Redisson
 import org.redisson.api.RedissonClient
-import org.redisson.config.Config
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
@@ -50,18 +45,14 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.ResponseEntity
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
-import org.testcontainers.containers.GenericContainer
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -88,9 +79,6 @@ abstract class OrderCreateSameKeyScenarios : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var objectMapper: ObjectMapper
-
-    @MockitoSpyBean
-    protected lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @MockitoBean
     protected lateinit var productQueryPort: ProductQueryPort
@@ -132,8 +120,6 @@ abstract class OrderCreateSameKeyScenarios : MySqlJpaTestSupport() {
     }
 
     protected abstract fun redissonClient(): RedissonClient
-
-    protected abstract fun configure(aspect: IdempotencyAspect)
 
     protected fun sendSameKeyConcurrently(requests: Int): List<String> {
         val cartItemId = cartItemRepository.save(
@@ -185,7 +171,6 @@ abstract class OrderCreateSameKeyScenarios : MySqlJpaTestSupport() {
 
     private fun controllerWithAspect(): OrderController {
         val aspect = IdempotencyAspect(idempotencyService, redissonClient(), objectMapper)
-        configure(aspect)
         val factory = AspectJProxyFactory(OrderController(orderCommandService, mock(), mock<ShippingCommandService>()))
         factory.isProxyTargetClass = true
         factory.addAspect(aspect)
@@ -234,15 +219,13 @@ abstract class OrderCreateSameKeyScenarios : MySqlJpaTestSupport() {
     }
 }
 
-@DisplayName("같은 멱등 키 주문 동시 20건, 커밋 선점 켬 (MySQL)")
+@DisplayName("같은 멱등 키 주문 동시 20건, 커밋 선점 (MySQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class OrderCreateSameKeyClaimByCommitMySqlIntegrationTest : OrderCreateSameKeyScenarios() {
 
     private val redisson: RedissonClient = mock()
 
     override fun redissonClient(): RedissonClient = redisson
-
-    override fun configure(aspect: IdempotencyAspect) = Unit
 
     @ParameterizedTest(name = "동시 {0}건")
     @ValueSource(ints = [2, 5, REQUESTS])
@@ -261,103 +244,4 @@ class OrderCreateSameKeyClaimByCommitMySqlIntegrationTest : OrderCreateSameKeySc
         assertThat(fenceDecisions()).containsExactly(ReservationFence.LINKED)
         assertThat(writeCommitsSinceSend()).isEqualTo(1)
     }
-}
-
-@DisplayName("같은 멱등 키 주문 동시 20건, 플래그 끔 (MySQL·Redis 락)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OrderCreateSameKeyRedisLockMySqlIntegrationTest : OrderCreateSameKeyScenarios() {
-
-    override fun redissonClient(): RedissonClient = redisson
-
-    override fun configure(aspect: IdempotencyAspect) {
-        ReflectionTestUtils.setField(aspect, "saveInTx", false)
-        ReflectionTestUtils.setField(aspect, "claimByCommit", false)
-    }
-
-    @Test
-    fun 락을_못_잡은_요청은_IDEM002를_받고_주문과_예약은_하나만_남으며_결정_펜스는_쓰지_않고_주문_DB_쓰기_커밋은_두_번이다() {
-        val outcomes = sendSameKeyConcurrently(REQUESTS)
-
-        val orderId = orderIds().single()
-        assertThat(outcomes).hasSize(REQUESTS).containsOnly("201:$orderId", "409:IDEM002").contains("201:$orderId")
-        assertThat(count("orders")).isEqualTo(1)
-        assertThat(count("idempotency_records")).isEqualTo(1)
-        assertThat(createdReservations.get()).isEqualTo(1)
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-        assertThat(fenceDecisions()).isEmpty()
-        assertThat(writeCommitsSinceSend()).isEqualTo(2)
-    }
-
-    companion object {
-        private val redisson: RedissonClient by lazy { SameKeyRedis.newClient() }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            runCatching { redisson.shutdown() }
-        }
-    }
-}
-
-@DisplayName("같은 멱등 키 주문 동시 20건, 기본값 save-in-tx 켬·커밋 선점 끔 (MySQL·Redis 락)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OrderCreateSameKeySaveInTxRedisLockMySqlIntegrationTest : OrderCreateSameKeyScenarios() {
-
-    private val savedInTransaction = CopyOnWriteArrayList<Boolean>()
-
-    override fun redissonClient(): RedissonClient = redisson
-
-    override fun configure(aspect: IdempotencyAspect) {
-        ReflectionTestUtils.setField(aspect, "saveInTx", true)
-        ReflectionTestUtils.setField(aspect, "claimByCommit", false)
-    }
-
-    @BeforeEach
-    fun recordInTransactionSaves() {
-        doAnswer { invocation ->
-            invocation.callRealMethod()
-            savedInTransaction.add(IdempotencyRequestContext.current()?.savedInTransaction == true)
-            null
-        }.whenever(idempotencyTxRecorder).recordIfPending(any())
-    }
-
-    @Test
-    fun 락을_못_잡은_요청은_IDEM002를_받고_멱등_기록은_주문_트랜잭션_안에서_한_번만_저장되며_결정_펜스는_쓰지_않는다() {
-        val outcomes = sendSameKeyConcurrently(REQUESTS)
-
-        val orderId = orderIds().single()
-        assertThat(outcomes).hasSize(REQUESTS).containsOnly("201:$orderId", "409:IDEM002").contains("201:$orderId")
-        assertThat(count("orders")).isEqualTo(1)
-        assertThat(count("idempotency_records")).isEqualTo(1)
-        assertThat(savedInTransaction).containsExactly(true)
-        assertThat(createdReservations.get()).isEqualTo(1)
-        assertThat(orderItemReservationIds()).containsExactlyElementsOf(createdReservationIds())
-        assertThat(count("cart_items")).isZero()
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-        assertThat(fenceDecisions()).isEmpty()
-        assertThat(writeCommitsSinceSend()).isEqualTo(1)
-    }
-
-    companion object {
-        private val redisson: RedissonClient by lazy { SameKeyRedis.newClient() }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            runCatching { redisson.shutdown() }
-        }
-    }
-}
-
-private object SameKeyRedis {
-    private val container: GenericContainer<*> by lazy {
-        val container = GenericContainer<Nothing>("redis:7.2-alpine")
-        container.withExposedPorts(6379)
-        container.also { it.start() }
-    }
-
-    fun newClient(): RedissonClient =
-        Redisson.create(Config().apply {
-            useSingleServer().address = "redis://${container.host}:${container.getMappedPort(6379)}"
-        })
 }
