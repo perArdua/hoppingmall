@@ -3,6 +3,7 @@ package com.hoppingmall.order.order.service
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -46,6 +47,7 @@ class OrderCreateShippingAddressTest {
     private val productQueryPort: ProductQueryPort = mock()
     private val inventoryCommandPort: InventoryCommandPort = mock()
     private val transactionTemplate: TransactionTemplate = mock()
+    private val reservationFence: ReservationFence = mock()
 
     private val service = OrderCommandServiceImpl(
         orderRepository, orderItemRepository, cartItemRepository,
@@ -60,6 +62,9 @@ class OrderCreateShippingAddressTest {
     fun setUp() {
         appender.start()
         logger.addAppender(appender)
+        whenever(reservationFence.enabled).thenReturn(true)
+        service.reservationFence = reservationFence
+        service.idempotencyTxRecorder = mock<IdempotencyTxRecorder>()
         whenever(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer {
             it.getArgument<TransactionCallback<Any>>(0).doInTransaction(mock())
         }

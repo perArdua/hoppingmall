@@ -21,6 +21,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
 import org.springframework.test.util.ReflectionTestUtils
 import java.math.BigDecimal
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -45,7 +46,7 @@ class OrderCreateExpectedPriceMySqlIntegrationTest : OrderCreateFenceScenarios()
             invocation.getArgument<List<Long>>(0).map { product(it, prices.getValue(it)) }
         }
         whenever(inventoryCommandPort.batchReserveStock(any())).thenAnswer { invocation ->
-            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to "reservation-$productId" }
+            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to UUID.randomUUID().toString() }
         }
     }
 

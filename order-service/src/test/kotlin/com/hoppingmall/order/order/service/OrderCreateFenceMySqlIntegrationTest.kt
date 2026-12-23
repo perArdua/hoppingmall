@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -64,6 +65,9 @@ abstract class OrderCreateFenceScenarios : MySqlJpaTestSupport() {
     @MockitoBean
     protected lateinit var transactionalEventPublisher: TransactionalEventPublisher
 
+    @MockitoBean
+    protected lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
     @BeforeEach
     fun stubCartClaim() {
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(1)
@@ -121,6 +125,7 @@ abstract class OrderCreateFenceScenarios : MySqlJpaTestSupport() {
 
 @DisplayName("fence가 꺼진 주문 생성 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["order.reservation.fence.enabled=false"])
 class OrderCreateFenceDisabledMySqlIntegrationTest : OrderCreateFenceScenarios() {
 
     @Test
@@ -151,7 +156,6 @@ class OrderCreateFenceDisabledMySqlIntegrationTest : OrderCreateFenceScenarios()
 
 @DisplayName("fence가 켜진 주문 생성 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["order.reservation.fence.enabled=true"])
 class OrderCreateFenceEnabledMySqlIntegrationTest : OrderCreateFenceScenarios() {
 
     @Test
