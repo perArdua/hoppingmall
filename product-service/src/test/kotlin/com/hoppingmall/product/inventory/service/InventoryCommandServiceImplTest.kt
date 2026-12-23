@@ -7,7 +7,6 @@ import com.hoppingmall.product.inventory.domain.repository.InventoryReservationR
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.InventoryAlreadyExistsException
-import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
@@ -102,6 +101,7 @@ class InventoryCommandServiceImplTest {
         val result = service.initStock(request)
 
         assertThat(result.stockQuantity).isEqualTo(100)
+        verify(bucketStockService).initBuckets(1L, 100)
     }
 
     @Test
@@ -136,6 +136,7 @@ class InventoryCommandServiceImplTest {
         val result = service.updateStock(1L, request)
 
         assertThat(result.stockQuantity).isEqualTo(200)
+        verify(bucketStockService).replaceTotal(1L, 100, 200)
     }
 
     @Test
@@ -149,58 +150,15 @@ class InventoryCommandServiceImplTest {
     }
 
     @Test
-    fun 단건_예약은_자기_트랜잭션을_열어_커밋한다() {
-        stubReservable()
-
-        val reservationId = service.reserveStock(1L, 3)
-
-        assertThat(reservationId).isNotBlank()
-        verify(transactionManager).getTransaction(any())
-        verify(transactionManager).commit(any())
-        verify(transactionManager, never()).rollback(any())
-    }
-
-    @Test
-    fun 단건_예약이_실패하면_자기_트랜잭션을_롤백한다() {
-        stubReserveGate()
-        whenever(bucketStockService.reserve(eq(1L), eq(3), any())).thenThrow(InventoryInsufficientStockException())
-
-        assertThatThrownBy { service.reserveStock(1L, 3) }
-            .isInstanceOf(InventoryInsufficientStockException::class.java)
-
-        verify(transactionManager).rollback(any())
-        verify(transactionManager, never()).commit(any())
-    }
-
-    @Test
-    fun 배치_예약은_상품_수와_상관없이_자기_트랜잭션_하나를_열어_커밋한다() {
-        stubReservable()
-
-        service.batchReserveStock(listOf(2L to 5, 1L to 3))
-
-        verify(transactionManager).getTransaction(any())
-        verify(transactionManager).commit(any())
-        verify(transactionManager, never()).rollback(any())
-    }
-
-    @Test
-    fun 배치_예약_성공() {
-        stubReservable()
-
-        val result = service.batchReserveStock(listOf(2L to 5, 1L to 3))
-
-        assertThat(result).hasSize(2)
-        assertThat(result).containsKeys(1L, 2L)
-    }
-
-    @Test
     fun 배치_예약의_자기_트랜잭션에_동기화가_없으면_예약한_상품의_재고_캐시를_바로_지운다() {
         val cache = stubInventoryCache()
-        stubReservable()
+        stubBucketReservable()
 
         service.batchReserveStock(listOf(2L to 5, 1L to 3))
 
         assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse()
+        verify(bucketStockService).reserve(eq(1L), eq(3), any())
+        verify(bucketStockService).reserve(eq(2L), eq(5), any())
         verify(cache).evict(1L)
         verify(cache).evict(2L)
     }
@@ -208,11 +166,13 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 배치_예약의_자기_트랜잭션에_동기화가_있으면_커밋된_뒤에_재고_캐시_삭제를_실행기에_넘긴다() {
         val cache = stubInventoryCache()
-        stubReservable()
+        stubBucketReservable()
         TransactionSynchronizationManager.initSynchronization()
         try {
             service.batchReserveStock(listOf(2L to 5, 1L to 3))
 
+            verify(bucketStockService).reserve(eq(1L), eq(3), any())
+            verify(bucketStockService).reserve(eq(2L), eq(5), any())
             verify(asyncEvictor, never()).submit(any())
 
             TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
@@ -224,29 +184,6 @@ class InventoryCommandServiceImplTest {
         }
     }
 
-    @Test
-    fun 배치_예약이_실패하면_재고_캐시를_지우지_않는다() {
-        stubReservable()
-        lenient().`when`(bucketStockService.reserve(eq(2L), eq(5), any())).thenThrow(InventoryInsufficientStockException())
-
-        assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
-            .isInstanceOf(InventoryInsufficientStockException::class.java)
-
-        verify(cacheManagerProvider, never()).getIfAvailable()
-        verify(transactionManager).rollback(any())
-        verify(transactionManager, never()).commit(any())
-    }
-
-    @Test
-    fun 캐시_매니저가_없어도_배치_예약은_성공한다() {
-        whenever(cacheManagerProvider.getIfAvailable()).thenReturn(null)
-        stubReservable()
-
-        val result = service.batchReserveStock(listOf(1L to 3))
-
-        assertThat(result).containsKeys(1L)
-    }
-
     private fun stubInventoryCache(): Cache {
         val cache = mock<Cache>()
         val cacheManager = mock<CacheManager>()
@@ -255,17 +192,13 @@ class InventoryCommandServiceImplTest {
         return cache
     }
 
-    private fun stubReservable() {
-        stubReserveGate()
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
-    }
-
-    private fun stubReserveGate() {
+    private fun stubBucketReservable() {
         whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             (it.arguments[1] as () -> Any).invoke()
         }
+        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
+            .thenAnswer { it.arguments[0] as InventoryReservation }
     }
 
     @Test

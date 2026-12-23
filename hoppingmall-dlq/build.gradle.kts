@@ -40,6 +40,7 @@ dependencies {
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("io.micrometer:micrometer-core")
+	testImplementation("io.micrometer:micrometer-registry-prometheus")
 	testImplementation("org.springframework.kafka:spring-kafka")
 	testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
 	testImplementation("org.jetbrains.kotlin:kotlin-reflect")
@@ -51,4 +52,7 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	inputs.files(fileTree("../docker/grafana"))
+		.withPropertyName("grafanaQueries")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }
