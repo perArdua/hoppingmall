@@ -22,7 +22,6 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.Spy
 import org.mockito.Mockito.lenient
@@ -78,11 +77,22 @@ class InventoryCommandServiceImplTest {
     @Mock
     private lateinit var transactionManager: PlatformTransactionManager
 
-    @InjectMocks
     private lateinit var service: InventoryCommandServiceImpl
 
     @BeforeEach
     fun setUp() {
+        service = InventoryCommandServiceImpl(
+            inventoryRepository,
+            inventoryReservationRepository,
+            keyedReservationInserter,
+            productRepository,
+            bucketStockService,
+            reservationGate,
+            InventoryCacheEvictor(cacheManagerProvider),
+            asyncEvictor,
+            meterRegistry,
+            transactionManager
+        )
         lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
         val field = InventoryCommandServiceImpl::class.java.getDeclaredField("ttlSeconds")
         field.isAccessible = true

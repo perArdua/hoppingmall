@@ -26,9 +26,7 @@ import com.hoppingmall.product.product.exception.ProductNotFoundException
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.cache.CacheManager
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.PessimisticLockingFailureException
@@ -36,8 +34,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
@@ -50,7 +46,7 @@ class InventoryCommandServiceImpl(
     private val productRepository: ProductRepository,
     private val bucketStockService: BucketStockService,
     private val reservationGate: InventoryReservationGate,
-    private val cacheManagerProvider: ObjectProvider<CacheManager>,
+    private val inventoryCacheEvictor: InventoryCacheEvictor,
     private val asyncCacheEvictor: InventoryCacheAsyncEvictor,
     meterRegistry: MeterRegistry,
     transactionManager: PlatformTransactionManager
@@ -203,7 +199,7 @@ class InventoryCommandServiceImpl(
             .mapValues { (_, rows) -> rows.sumOf { (it[2] as Number).toInt() } }
             .toSortedMap()
 
-        evictInventoryCacheAfterCommit(stockToRestore.keys)
+        inventoryCacheEvictor.evictInventoryCacheAfterCommit(stockToRestore.keys)
         stockToRestore.forEach { (productId, quantity) -> bucketStockService.restore(productId, quantity) }
     }
 
@@ -329,7 +325,7 @@ class InventoryCommandServiceImpl(
             reservationMap[productId] = reservationId
         }
         ReserveDeadline.check()
-        evictInventoryCacheAfterCommit(reservationMap.keys, asyncCacheEvictor)
+        inventoryCacheEvictor.evictInventoryCacheAfterCommit(reservationMap.keys, asyncCacheEvictor)
         return reservationMap
     }
 
@@ -377,22 +373,7 @@ class InventoryCommandServiceImpl(
         bucketStockService.restore(productId, quantity)
     }
 
-    private fun evictInventoryCacheAfterCommit(productIds: Collection<Long>, asyncEvictor: InventoryCacheAsyncEvictor? = null) {
-        if (productIds.isEmpty()) return
-        val cache = cacheManagerProvider.getIfAvailable()?.getCache(INVENTORY_CACHE) ?: return
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            productIds.forEach { cache.evict(it) }
-            return
-        }
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() {
-                if (asyncEvictor != null) asyncEvictor.submit(productIds) else productIds.forEach { cache.evict(it) }
-            }
-        })
-    }
-
     companion object {
-        private const val INVENTORY_CACHE = "inventory"
         private val CONFIRMABLE = listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)
         private val REPLAYABLE = setOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)
         private val CLOSED = setOf(ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED, ReservationStatus.EXPIRED)

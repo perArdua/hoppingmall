@@ -24,7 +24,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.LoggerFactory
-import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.Spy
 import org.mockito.Mockito.lenient
@@ -78,7 +77,6 @@ abstract class InventoryReservationRequestKeyScenarios {
     @Mock
     private lateinit var transactionManager: PlatformTransactionManager
 
-    @InjectMocks
     private lateinit var service: InventoryCommandServiceImpl
 
     private val logs = ListAppender<ILoggingEvent>()
@@ -95,6 +93,18 @@ abstract class InventoryReservationRequestKeyScenarios {
 
     @BeforeEach
     fun setUp() {
+        service = InventoryCommandServiceImpl(
+            inventoryRepository,
+            inventoryReservationRepository,
+            keyedReservationInserter,
+            productRepository,
+            bucketStockService,
+            reservationGate,
+            InventoryCacheEvictor(cacheManagerProvider),
+            asyncEvictor,
+            meterRegistry,
+            transactionManager
+        )
         logs.start()
         serviceLogger.addAppender(logs)
         lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
