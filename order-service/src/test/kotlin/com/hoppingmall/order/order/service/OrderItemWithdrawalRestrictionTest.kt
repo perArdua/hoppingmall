@@ -20,6 +20,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
@@ -116,7 +117,8 @@ class OrderItemWithdrawalRestrictionTest {
         val service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository, productQueryPort, inventoryCommandPort,
             mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
-            mock<RefundRepository>(), mock<ReservationFence>(), mock<IdempotencyTxRecorder>()
+            mock<RefundRepository>(), mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
+            OrderStockReservation(inventoryCommandPort)
         )
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(1L, RESTRICTED_PRODUCT_ID), cartItem(2L, FREE_PRODUCT_ID))

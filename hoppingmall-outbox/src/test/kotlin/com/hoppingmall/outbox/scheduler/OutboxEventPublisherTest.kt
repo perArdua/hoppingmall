@@ -81,14 +81,17 @@ class OutboxEventPublisherTest {
     @Mock
     private lateinit var transactionManager: PlatformTransactionManager
 
+    private lateinit var startupCheck: OutboxPublisherStartupCheck
+
     private lateinit var outboxEventPublisher: OutboxEventPublisher
 
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+        startupCheck = OutboxPublisherStartupCheck(kafkaTemplate)
         outboxEventPublisher = OutboxEventPublisher(
             outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics)
+            OutboxBrokerBackoff(outboxMetrics), startupCheck
         )
     }
 
@@ -463,7 +466,7 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 기동_시_한도와_트랜잭션_제한_시간의_합이_stale_기준_이상이면_경고만_남기고_발행은_계속한다() {
-        ReflectionTestUtils.setField(outboxEventPublisher, "staleThresholdMs", 60_000L)
+        ReflectionTestUtils.setField(startupCheck, "staleThresholdMs", 60_000L)
         whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(emptyList())
 
         val warnings = captureWarnings { outboxEventPublisher.warnIfClaimAgeExceedsStaleWindow() }
@@ -481,7 +484,7 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 기동_시_한도와_트랜잭션_제한_시간과_브로커_정리_주기의_합이_stale_기준과_같으면_경고한다() {
-        ReflectionTestUtils.setField(outboxEventPublisher, "staleThresholdMs", 370_000L)
+        ReflectionTestUtils.setField(startupCheck, "staleThresholdMs", 370_000L)
 
         val warnings = captureWarnings { outboxEventPublisher.warnIfClaimAgeExceedsStaleWindow() }
 
@@ -496,7 +499,7 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 기동_시_세_값의_합이_stale_기준보다_1_작으면_경고하지_않는다() {
-        ReflectionTestUtils.setField(outboxEventPublisher, "staleThresholdMs", 370_001L)
+        ReflectionTestUtils.setField(startupCheck, "staleThresholdMs", 370_001L)
 
         val warnings = captureWarnings { outboxEventPublisher.warnIfClaimAgeExceedsStaleWindow() }
 
@@ -505,10 +508,10 @@ class OutboxEventPublisherTest {
 
     @Test
     fun 기동_시_브로커_정리_주기_설정을_바꾸면_그_값을_더해_부등식을_검사한다() {
-        ReflectionTestUtils.setField(outboxEventPublisher, "brokerTxCleanupMs", 240_000L)
+        ReflectionTestUtils.setField(startupCheck, "brokerTxCleanupMs", 240_000L)
         val warned = captureWarnings { outboxEventPublisher.warnIfClaimAgeExceedsStaleWindow() }
 
-        ReflectionTestUtils.setField(outboxEventPublisher, "brokerTxCleanupMs", 239_999L)
+        ReflectionTestUtils.setField(startupCheck, "brokerTxCleanupMs", 239_999L)
         val passed = captureWarnings { outboxEventPublisher.warnIfClaimAgeExceedsStaleWindow() }
 
         assertThat(warned).hasSize(1)
@@ -1604,7 +1607,8 @@ class OutboxEventPublisherTest {
         backoff: OutboxBrokerBackoff = noJitterBackoff(clock)
     ): OutboxEventPublisher =
         OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager, backoff, clock
+            outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager, backoff,
+            OutboxPublisherStartupCheck(kafkaTemplate), clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }
@@ -1678,7 +1682,8 @@ class OutboxEventPublisherTest {
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
         OutboxEventPublisher(
             outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics), Clock.systemDefaultZone(), dataSource
+            OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
+            Clock.systemDefaultZone()
         )
 
     private fun dataSource(productName: String): DataSource {

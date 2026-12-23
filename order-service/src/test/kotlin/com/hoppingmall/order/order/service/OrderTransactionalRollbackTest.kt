@@ -15,6 +15,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -47,6 +48,7 @@ import java.math.BigDecimal
 @DataJpaTest
 @Import(
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     OrderSagaConsumer::class,
     OrderTransactionalRollbackTest.TestConfig::class
 )

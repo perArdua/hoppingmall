@@ -131,6 +131,39 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
+    fun 겹치는_상품을_다른_순서로_담은_배치_예약을_동시에_반복해도_교착_없이_보존식이_성립한다() {
+        val first = 10_151L
+        val second = 10_152L
+        val third = 10_153L
+        listOf(first, second, third).forEach { seedWithInventory(it, listOf(200, 0, 0, 0, 0, 0, 0, 0)) }
+        val batches = listOf(
+            listOf(first to 1, second to 1, third to 1),
+            listOf(third to 1, second to 1, first to 1),
+            listOf(second to 2, first to 1),
+            listOf(third to 2, second to 1)
+        )
+        val deadlocksBefore = deadlocks()
+        val restartsBefore = count("inventory.reserve.restart")
+        val reserved = AtomicInteger()
+
+        val errors = runConcurrently(8) { thread ->
+            repeat(10) {
+                commandService.batchReserveStock(batches[thread % batches.size])
+                reserved.incrementAndGet()
+            }
+        }
+
+        assertThat(errors).isEmpty()
+        assertThat(reserved.get()).isEqualTo(80)
+        assertThat(deadlocks() - deadlocksBefore).isZero()
+        assertThat(count("inventory.reserve.restart") - restartsBefore).isPositive()
+        listOf(first to 60L, second to 100L, third to 80L).forEach { (productId, expectedReserved) ->
+            assertThat(heldQuantity(productId)).isEqualTo(expectedReserved)
+            assertConserved(productId, 200)
+        }
+    }
+
+    @Test
     fun 마지막_재고_1개에_10스레드가_몰리면_정확히_1건만_성공한다() {
         val productId = 10_201L
         seed(productId, listOf(1, 0, 0, 0, 0, 0, 0, 0))

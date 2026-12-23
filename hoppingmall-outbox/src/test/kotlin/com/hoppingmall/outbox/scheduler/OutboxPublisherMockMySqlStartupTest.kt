@@ -35,6 +35,7 @@ class OutboxPublisherMockMySqlStartupTest {
         .withBean(AvroEventConverter::class.java, { mock<AvroEventConverter>() })
         .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withBean(OutboxBrokerBackoff::class.java)
+        .withBean(OutboxPublisherStartupCheck::class.java)
         .withBean(OutboxEventPublisher::class.java)
         .withBean(DataSource::class.java, { dataSourceReportingMySql() })
 

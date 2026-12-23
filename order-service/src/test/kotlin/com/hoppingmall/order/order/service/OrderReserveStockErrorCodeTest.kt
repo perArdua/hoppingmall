@@ -13,6 +13,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.order.exception.OrderOutOfStockException
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
@@ -89,7 +90,8 @@ class OrderReserveStockErrorCodeTest {
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
             transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
-            reservationFence, idempotencyTxRecorder
+            reservationFence, idempotencyTxRecorder,
+            OrderStockReservation(inventoryCommandPort)
         )
         val cartItem = CartItem.create(
             buyerId = 10L,
