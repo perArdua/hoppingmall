@@ -14,7 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.SingleConnectionDataSource
-import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.Collections
@@ -27,7 +26,6 @@ import java.util.concurrent.atomic.AtomicLong
 @DisplayName("ReservationFence MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(ReservationFence::class)
-@TestPropertySource(properties = ["order.reservation.fence.enabled=true"])
 class ReservationFenceMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired

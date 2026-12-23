@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
 import java.util.UUID
@@ -25,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("reservation_fence 정리와 주문 경로 동시 실행 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["order.reservation.fence.enabled=true"])
 class ReservationFenceCleanupConcurrencyMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     @Autowired
