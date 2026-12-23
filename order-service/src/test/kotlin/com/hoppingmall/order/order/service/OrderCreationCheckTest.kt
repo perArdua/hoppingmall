@@ -123,6 +123,16 @@ class OrderCreationCheckTest {
     }
 
     @Test
+    fun 없는_장바구니_행과_남의_행이_함께_있으면_400_ORD004로_먼저_거절한다() {
+        whenever(cartItemRepository.findAllById(listOf(1L, 2L)))
+            .thenReturn(listOf(cartItem(id = 1L, productId = 100L, buyerId = OTHER_BUYER_ID)))
+
+        assertRejected(OrderCreateRequest(cartItemIds = listOf(1L, 2L)), "OrderEmptyItemsException", "ORD004", HttpStatus.BAD_REQUEST)
+
+        verifyNoInteractions(productQueryPort)
+    }
+
+    @Test
     fun 남의_장바구니_행이_섞여_있으면_403_ORD002로_거절하고_상품을_조회하지_않는다() {
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(id = 1L, productId = 100L), cartItem(id = 2L, productId = 200L, buyerId = OTHER_BUYER_ID))
