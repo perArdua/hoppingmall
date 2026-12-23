@@ -7,8 +7,9 @@ import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import com.hoppingmall.dlq.dto.DLQRetryResultResponse
 import com.hoppingmall.dlq.metrics.DLQMetrics
-import com.hoppingmall.dlq.metrics.NoOpDLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -179,7 +180,7 @@ class DLQBulkRetryMySqlTransactionTest {
         fun secondPublishBlockingPublisher(): SecondPublishBlockingPublisher = SecondPublishBlockingPublisher()
 
         @Bean
-        fun dlqMetrics(): DLQMetrics = NoOpDLQMetrics()
+        fun dlqMetrics(): DLQMetrics = DefaultDLQMetrics(SimpleMeterRegistry())
 
         @Bean
         fun dlqArchivalService(): DLQArchivalService = NoOpDLQArchivalService()

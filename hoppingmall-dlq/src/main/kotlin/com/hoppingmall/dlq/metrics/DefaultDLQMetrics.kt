@@ -2,11 +2,9 @@ package com.hoppingmall.dlq.metrics
 
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.stereotype.Component
 
 @Component
-@ConditionalOnBean(MeterRegistry::class)
 class DefaultDLQMetrics(
     meterRegistry: MeterRegistry
 ) : DLQMetrics {

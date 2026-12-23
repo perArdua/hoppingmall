@@ -5,11 +5,12 @@ import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
-import com.hoppingmall.dlq.metrics.NoOpDLQMetrics
+import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.publisher.NoOpDLQMessagePublisher
 import com.hoppingmall.dlq.reprocess.DLQMessageReprocessor
 import com.hoppingmall.dlq.reprocess.DLQReprocessors
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -264,12 +265,24 @@ class DLQDirectReprocessTest {
             publisher: RecordingPublisher,
             reprocessors: DLQReprocessors
         ): DLQCommandService =
-            DLQCommandService(repository, publisher, NoOpDLQMetrics(), NoOpDLQArchivalService(), null, reprocessors)
+            DLQCommandService(
+                repository,
+                publisher,
+                DefaultDLQMetrics(SimpleMeterRegistry()),
+                NoOpDLQArchivalService(),
+                null,
+                reprocessors
+            )
 
         @Bean
         fun noKafkaService(repository: DLQMessageRepository, reprocessors: DLQReprocessors): DLQCommandService =
             DLQCommandService(
-                repository, NoOpDLQMessagePublisher(), NoOpDLQMetrics(), NoOpDLQArchivalService(), null, reprocessors
+                repository,
+                NoOpDLQMessagePublisher(),
+                DefaultDLQMetrics(SimpleMeterRegistry()),
+                NoOpDLQArchivalService(),
+                null,
+                reprocessors
             )
     }
 
