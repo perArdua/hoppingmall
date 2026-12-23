@@ -103,6 +103,27 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
     }
 
     @Test
+    fun 만료_시각과_바닥_시간이_지난_EXPIRED_예약은_묻지도_다시_복원하지도_않는다() {
+        seed(PRODUCT_ID)
+        val alreadyExpired = reserve(PRODUCT_ID, 3)
+        jdbcTemplate.update("UPDATE inventory_reservations SET status = 'EXPIRED' WHERE reservation_id = ?", alreadyExpired)
+        jdbcTemplate.update(
+            "UPDATE inventory_buckets SET stock_quantity = stock_quantity + 3 WHERE product_id = ? AND bucket_no = 0", PRODUCT_ID
+        )
+        makeExpired(alreadyExpired)
+        makeCreatedBefore(alreadyExpired, FLOOR_SECONDS + 1)
+
+        val result = job().runCycle(LocalDateTime.now())
+
+        assertThat(port.asked).isEmpty()
+        assertThat(result.batches).isZero()
+        assertThat(result.linked + result.aborted + result.floor).isZero()
+        assertThat(status(alreadyExpired)).isEqualTo("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
     fun 만료_시각이_지난_예약이_없으면_포트를_부르지_않는다() {
         seed(PRODUCT_ID)
         val alive = reserve(PRODUCT_ID, 3)
