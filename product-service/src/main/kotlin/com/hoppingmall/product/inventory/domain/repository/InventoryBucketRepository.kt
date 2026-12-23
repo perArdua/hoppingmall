@@ -23,8 +23,6 @@ interface InventoryBucketRepository : JpaRepository<InventoryBucket, InventoryBu
         @Param("bucketNos") bucketNos: List<Int>
     ): List<Array<Any>>
 
-    fun countByProductId(productId: Long): Long
-
     @Query(
         value = "SELECT i.product_id FROM inventories i WHERE i.product_id > :afterProductId " +
             "AND NOT EXISTS (SELECT 1 FROM inventory_buckets b WHERE b.product_id = i.product_id) " +

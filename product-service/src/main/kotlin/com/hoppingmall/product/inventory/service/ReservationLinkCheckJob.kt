@@ -7,7 +7,6 @@ import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Profile
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -19,7 +18,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 @Service
 @Profile("!test")
-@ConditionalOnProperty(name = ["inventory.mode"], havingValue = "bucket")
 class ReservationLinkCheckJob(
     private val inventoryReservationRepository: InventoryReservationRepository,
     private val bucketStockService: BucketStockService,

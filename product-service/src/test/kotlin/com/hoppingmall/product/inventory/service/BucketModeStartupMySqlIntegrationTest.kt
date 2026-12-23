@@ -93,7 +93,6 @@ class BucketModeStartupMySqlIntegrationTest {
             val controller = context.getBean(InternalInventoryController::class.java)
 
             assertThat(context.getBeansOfType(ReservationLinkCheckJob::class.java)).hasSize(1)
-            assertThat(context.getBeansOfType(ReservationExpiryScheduler::class.java)).isEmpty()
             assertThat(bucketStocks(jdbc, FIRST)).hasSize(8)
             assertThat(bucketStocks(jdbc, FIRST).sum()).isEqualTo(8)
             assertThat(bucketStocks(jdbc, SECOND)).hasSize(8)

@@ -24,14 +24,6 @@ import java.time.LocalDateTime
  *      `INSERT INTO inventory_runtime_mode (id, mode, bucket_count, updated_at) VALUES (1, 'bucket', <inventory.bucket.count 값>, NOW(6))
  *      ON DUPLICATE KEY UPDATE mode = 'bucket', bucket_count = <inventory.bucket.count 값>, updated_at = NOW(6);`
  *      버킷은 기동 후 채우기(BucketBackfillOnStartup)가 inventories 재고로 만든다.
- *    - bucket → single: 열린 예약이 있으면 바꾸지 않는다. single 모드는 CLAIMED 예약과 주문에 연결된 RESERVED 예약을
- *      링크 확인 잡처럼 다루지 못한다. 1단계 전에 주문 접수를 막고 아래 값이 0이 될 때까지 기다린다.
- *      `SELECT COUNT(*) FROM inventory_reservations WHERE status IN ('RESERVED', 'CLAIMED');`
- *      그다음 한 트랜잭션으로
- *      `UPDATE inventories i JOIN (SELECT product_id, SUM(stock_quantity) AS total FROM inventory_buckets GROUP BY product_id) b
- *      ON b.product_id = i.product_id SET i.stock_quantity = b.total;`
- *      `DELETE FROM inventory_buckets;`
- *      `UPDATE inventory_runtime_mode SET mode = 'single', bucket_count = NULL, updated_at = NOW(6) WHERE id = 1;`
  *    - 버킷 수 변경(mode는 bucket 그대로): 한 트랜잭션으로
  *      `UPDATE inventories i JOIN (SELECT product_id, SUM(stock_quantity) AS total FROM inventory_buckets GROUP BY product_id) b
  *      ON b.product_id = i.product_id SET i.stock_quantity = b.total;`
@@ -80,11 +72,7 @@ class InventoryModeGuard(
     }
 
     private fun myMode(): InventoryRuntimeMode =
-        if (bucketStockService.enabled) {
-            InventoryRuntimeMode(InventoryRuntimeMode.SINGLETON_ID, BucketStockService.MODE_BUCKET, bucketStockService.bucketCount, LocalDateTime.now())
-        } else {
-            InventoryRuntimeMode(InventoryRuntimeMode.SINGLETON_ID, BucketStockService.MODE_SINGLE, null, LocalDateTime.now())
-        }
+        InventoryRuntimeMode(InventoryRuntimeMode.SINGLETON_ID, BucketStockService.MODE_BUCKET, bucketStockService.bucketCount, LocalDateTime.now())
 
     private fun claim(mine: InventoryRuntimeMode): InventoryRuntimeMode {
         checkFirstBoot(mine)
@@ -98,23 +86,16 @@ class InventoryModeGuard(
 
     private fun checkFirstBoot(mine: InventoryRuntimeMode) {
         val hasBuckets = inventoryRuntimeModeStore.hasBuckets()
-        if (isBucket(mine)) {
-            check(hasBuckets || !inventoryRuntimeModeStore.hasInventoryStock()) {
-                "재고 모드 기록이 없는 DB에 inventory_buckets는 비어 있고 inventories에만 재고가 있어 기동하지 않는다: " +
-                    "DB=single로 쓰던 재고, 이 인스턴스=${describe(mine)}. single에서 bucket으로 바꾸는 절차: $PROCEDURE"
-            }
-        } else {
-            check(!hasBuckets) {
-                "재고 모드 기록이 없는 DB에 inventory_buckets 행이 있어 기동하지 않는다: " +
-                    "DB=bucket으로 쓰던 재고, 이 인스턴스=${describe(mine)}. bucket에서 single로 바꾸는 절차: $PROCEDURE"
-            }
+        check(hasBuckets || !inventoryRuntimeModeStore.hasInventoryStock()) {
+            "재고 모드 기록이 없는 DB에 inventory_buckets는 비어 있고 inventories에만 재고가 있어 기동하지 않는다: " +
+                "DB=single로 쓰던 재고, 이 인스턴스=${describe(mine)}. single에서 bucket으로 바꾸는 절차: $PROCEDURE"
         }
     }
 
     private fun isBucket(mode: InventoryRuntimeMode): Boolean = mode.mode.equals(BucketStockService.MODE_BUCKET, ignoreCase = true)
 
     private fun sameMode(recorded: InventoryRuntimeMode, mine: InventoryRuntimeMode): Boolean =
-        recorded.mode.equals(mine.mode, ignoreCase = true) && (!isBucket(mine) || recorded.bucketCount == mine.bucketCount)
+        recorded.mode.equals(mine.mode, ignoreCase = true) && recorded.bucketCount == mine.bucketCount
 
     private fun describe(mode: InventoryRuntimeMode): String =
         if (isBucket(mode)) "${mode.mode}(bucket.count=${mode.bucketCount})" else mode.mode

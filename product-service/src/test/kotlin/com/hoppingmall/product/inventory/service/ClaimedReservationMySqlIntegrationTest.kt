@@ -2,7 +2,6 @@ package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
-import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -11,16 +10,11 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import org.springframework.transaction.support.TransactionTemplate
-import java.time.LocalDateTime
 
 abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
     protected lateinit var inventoryCommandService: InventoryCommandService
-
-    @Autowired
-    protected lateinit var inventoryReservationRepository: InventoryReservationRepository
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
@@ -86,53 +80,11 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
         return reservationId
     }
 
-    protected fun expireNow(reservationId: String) {
-        jdbcTemplate.update(
-            "UPDATE inventory_reservations SET expires_at = ? WHERE reservation_id = ?",
-            LocalDateTime.now().minusMinutes(5), reservationId
-        )
-    }
-
     protected fun status(reservationId: String): String =
         jdbcTemplate.queryForObject("SELECT status FROM inventory_reservations WHERE reservation_id = ?", String::class.java, reservationId)!!
 
     companion object {
         const val PRODUCT_ID = 13_001L
-    }
-}
-
-@DisplayName("single 모드 CLAIMED 예약 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["inventory.mode=single"])
-class SingleClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios() {
-
-    @Autowired
-    private lateinit var transactionTemplate: TransactionTemplate
-
-    @Test
-    fun 만료_시각이_지난_CLAIMED_예약은_만료_처리_대상이_아니다() {
-        val claimed = claimedReservation()
-        val reserved = inventoryCommandService.reserveStock(PRODUCT_ID, 2)
-        expireNow(claimed)
-        expireNow(reserved)
-
-        runExpiry()
-
-        assertThat(status(claimed)).isEqualTo("CLAIMED")
-        assertThat(status(reserved)).isEqualTo("EXPIRED")
-        assertThat(stock(PRODUCT_ID)).isEqualTo(77)
-    }
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
-
-    private fun runExpiry() {
-        val scheduler = ReservationExpiryScheduler(inventoryReservationRepository, inventoryRepository)
-        transactionTemplate.execute { scheduler.expireReservations() }
     }
 }
 

@@ -7,7 +7,6 @@ import com.hoppingmall.product.inventory.domain.repository.InventoryReservationR
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.InventoryAlreadyExistsException
-import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
@@ -95,7 +94,6 @@ class InventoryCommandServiceImplTest {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
         val request = com.hoppingmall.product.inventory.dto.request.InventoryInitRequest(productId = 1L, stockQuantity = 100)
 
-        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(productRepository.existsById(1L)).thenReturn(true)
         whenever(inventoryRepository.existsByProductId(1L)).thenReturn(false)
         whenever(inventoryRepository.save(any<Inventory>())).thenReturn(inventory)
@@ -132,7 +130,6 @@ class InventoryCommandServiceImplTest {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
         val request = com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest(stockQuantity = 200, expectedStockQuantity = 100)
 
-        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
         whenever(bucketStockService.replaceTotal(1L, 100, 200)).thenReturn(true)
 
@@ -150,109 +147,6 @@ class InventoryCommandServiceImplTest {
 
         assertThatThrownBy { service.updateStock(999L, request) }
             .isInstanceOf(InventoryNotFoundException::class.java)
-    }
-
-    @Test
-    fun 재고를_차감한다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
-
-        service.decreaseStock(1L, 10)
-
-        assertThat(inventory.stockQuantity).isEqualTo(90)
-    }
-
-    @Test
-    fun 존재하지_않는_재고_차감_시_예외를_발생시킨다() {
-        whenever(inventoryRepository.findByProductIdForUpdate(999L)).thenReturn(null)
-
-        assertThatThrownBy { service.decreaseStock(999L, 10) }
-            .isInstanceOf(InventoryNotFoundException::class.java)
-    }
-
-    @Test
-    fun 재고를_증가시킨다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
-
-        service.increaseStock(1L, 10)
-
-        assertThat(inventory.stockQuantity).isEqualTo(110)
-    }
-
-    @Test
-    fun 존재하지_않는_재고_증가_시_예외를_발생시킨다() {
-        whenever(inventoryRepository.findByProductIdForUpdate(999L)).thenReturn(null)
-
-        assertThatThrownBy { service.increaseStock(999L, 10) }
-            .isInstanceOf(InventoryNotFoundException::class.java)
-    }
-
-    @Test
-    fun 단건_예약은_자기_트랜잭션을_열어_커밋한다() {
-        stubReservable(1L)
-
-        val reservationId = service.reserveStock(1L, 3)
-
-        assertThat(reservationId).isNotBlank()
-        verify(transactionManager).getTransaction(any())
-        verify(transactionManager).commit(any())
-        verify(transactionManager, never()).rollback(any())
-    }
-
-    @Test
-    fun 단건_예약이_실패하면_자기_트랜잭션을_롤백한다() {
-        whenever(inventoryRepository.findByProductIdForUpdate(1L))
-            .thenReturn(Inventory.create(productId = 1L, stockQuantity = 0))
-
-        assertThatThrownBy { service.reserveStock(1L, 3) }
-            .isInstanceOf(InventoryInsufficientStockException::class.java)
-
-        verify(transactionManager).rollback(any())
-        verify(transactionManager, never()).commit(any())
-    }
-
-    @Test
-    fun 배치_예약은_상품_수와_상관없이_자기_트랜잭션_하나를_열어_커밋한다() {
-        stubReservable(1L, 2L)
-
-        service.batchReserveStock(listOf(2L to 5, 1L to 3))
-
-        verify(transactionManager).getTransaction(any())
-        verify(transactionManager).commit(any())
-        verify(transactionManager, never()).rollback(any())
-    }
-
-    @Test
-    fun 배치_예약_중_실패_시_이전_예약을_모두_취소한다() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 100)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 0)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inv1)
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
-        whenever(inventoryRepository.findByProductIdForUpdate(2L)).thenReturn(inv2)
-
-        assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
-            .isInstanceOf(Exception::class.java)
-    }
-
-    @Test
-    fun 배치_예약_성공() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 100)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 100)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inv1)
-        whenever(inventoryRepository.findByProductIdForUpdate(2L)).thenReturn(inv2)
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
-
-        val result = service.batchReserveStock(listOf(2L to 5, 1L to 3))
-
-        assertThat(result).hasSize(2)
-        assertThat(result).containsKeys(1L, 2L)
     }
 
     @Test
@@ -290,33 +184,6 @@ class InventoryCommandServiceImplTest {
         }
     }
 
-    @Test
-    fun 배치_예약이_실패하면_재고_캐시를_지우지_않는다() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 100)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 0)
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inv1)
-        whenever(inventoryRepository.findByProductIdForUpdate(2L)).thenReturn(inv2)
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
-
-        assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
-            .isInstanceOf(InventoryInsufficientStockException::class.java)
-
-        verify(cacheManagerProvider, never()).getIfAvailable()
-        verify(transactionManager).rollback(any())
-        verify(transactionManager, never()).commit(any())
-    }
-
-    @Test
-    fun 캐시_매니저가_없어도_배치_예약은_성공한다() {
-        whenever(cacheManagerProvider.getIfAvailable()).thenReturn(null)
-        stubReservable(1L)
-
-        val result = service.batchReserveStock(listOf(1L to 3))
-
-        assertThat(result).containsKeys(1L)
-    }
-
     private fun stubInventoryCache(): Cache {
         val cache = mock<Cache>()
         val cacheManager = mock<CacheManager>()
@@ -325,57 +192,13 @@ class InventoryCommandServiceImplTest {
         return cache
     }
 
-    private fun stubReservable(vararg productIds: Long) {
-        productIds.forEach { productId ->
-            whenever(inventoryRepository.findByProductIdForUpdate(productId))
-                .thenReturn(Inventory.create(productId = productId, stockQuantity = 100))
-        }
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
-    }
-
     private fun stubBucketReservable() {
-        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
             (it.arguments[1] as () -> Any).invoke()
         }
         whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
             .thenAnswer { it.arguments[0] as InventoryReservation }
-    }
-
-    @Test
-    fun 여러_예약을_한번에_취소한다() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 0)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 0)
-
-        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1", "rsv-2"))).thenReturn(listOf(10L, 11L))
-        whenever(inventoryReservationRepository.lockCancellable(listOf(10L, 11L)))
-            .thenReturn(listOf(lockedRow(10L, 1L, 3), lockedRow(11L, 2L, 5)))
-        whenever(inventoryRepository.findByProductIdInForUpdate(listOf(1L, 2L)))
-            .thenReturn(listOf(inv1, inv2))
-
-        service.cancelReservations(listOf("rsv-1", "rsv-2"))
-
-        verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L, 11L)), any())
-        assertThat(inv1.stockQuantity).isEqualTo(3)
-        assertThat(inv2.stockQuantity).isEqualTo(5)
-    }
-
-    @Test
-    fun 잠근_시점에_RESERVED인_예약의_수량만_복원한다() {
-        val inventory = Inventory.create(productId = 1L, stockQuantity = 0)
-
-        whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("rsv-1", "rsv-2", "rsv-3"))).thenReturn(listOf(10L, 11L, 12L))
-        whenever(inventoryReservationRepository.lockCancellable(listOf(10L, 11L, 12L)))
-            .thenReturn(listOf(lockedRow(10L, 1L, 3), lockedRow(12L, 1L, 4)))
-        whenever(inventoryRepository.findByProductIdInForUpdate(listOf(1L)))
-            .thenReturn(listOf(inventory))
-
-        service.cancelReservations(listOf("rsv-1", "rsv-2", "rsv-3"))
-
-        verify(inventoryReservationRepository).cancelByIds(eq(listOf(10L, 12L)), any())
-        assertThat(inventory.stockQuantity).isEqualTo(7)
     }
 
     @Test
@@ -428,8 +251,6 @@ class InventoryCommandServiceImplTest {
 
         verify(inventoryReservationRepository, never()).batchConfirmByCas(any(), any(), any())
     }
-
-    private fun lockedRow(id: Long, productId: Long, quantity: Int): Array<Any> = arrayOf(id, productId, quantity)
 
     @Test
     fun 확정_시_일부_이미_확정된_예약이_있으면_성공으로_간주한다() {

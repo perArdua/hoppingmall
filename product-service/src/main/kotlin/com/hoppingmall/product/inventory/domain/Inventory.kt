@@ -1,7 +1,6 @@
 package com.hoppingmall.product.inventory.domain
 
 import com.hoppingmall.common.BaseEntity
-import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Table
@@ -14,19 +13,6 @@ class Inventory private constructor(
     @Column(nullable = false)
     var stockQuantity: Int
 ) : BaseEntity() {
-
-    fun decreaseStock(quantity: Int) {
-        if (!hasStock(quantity)) {
-            throw InventoryInsufficientStockException()
-        }
-        stockQuantity -= quantity
-    }
-
-    fun increaseStock(quantity: Int) {
-        stockQuantity += quantity
-    }
-
-    fun hasStock(quantity: Int): Boolean = stockQuantity >= quantity
 
     companion object {
         fun create(productId: Long, stockQuantity: Int): Inventory =

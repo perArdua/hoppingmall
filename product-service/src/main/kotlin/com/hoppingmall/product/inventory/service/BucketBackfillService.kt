@@ -3,13 +3,11 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.product.inventory.domain.repository.InventoryBucketRepository
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 @Service
-@ConditionalOnProperty(name = ["inventory.mode"], havingValue = "bucket")
 class BucketBackfillService(
     private val inventoryBucketRepository: InventoryBucketRepository,
     private val bucketStockService: BucketStockService,

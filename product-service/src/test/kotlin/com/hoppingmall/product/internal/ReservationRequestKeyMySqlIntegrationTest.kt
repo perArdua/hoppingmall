@@ -623,28 +623,6 @@ abstract class ReservationRequestKeyMySqlIntegrationTest : MySqlIntegrationTestS
     }
 }
 
-@DisplayName("single 모드 예약 요청 키 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["inventory.mode=single"])
-class SingleReservationRequestKeyMySqlIntegrationTest : ReservationRequestKeyMySqlIntegrationTest() {
-
-    override val lockedTable = "inventories"
-
-    override fun seed(productId: Long, stockQuantity: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
-    }
-
-    override fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
-
-    override fun lockStock(connection: Connection, productId: Long) {
-        connection.prepareStatement("SELECT stock_quantity FROM inventories WHERE product_id = ? FOR UPDATE").use {
-            it.setLong(1, productId)
-            it.executeQuery().close()
-        }
-    }
-}
-
 @DisplayName("bucket 모드 예약 요청 키 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=2", "inventory.semaphore.permits=64"])

@@ -5,12 +5,10 @@ import com.hoppingmall.reservation.grpc.ReservationLinkRequest
 import com.hoppingmall.reservation.grpc.ReservationLinkServiceGrpc
 import net.devh.boot.grpc.client.inject.GrpcClient
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
 @Component
-@ConditionalOnProperty(name = ["inventory.mode"], havingValue = "bucket")
 class GrpcReservationLinkAdapter(
     @GrpcClient("order-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: ReservationLinkServiceGrpc.ReservationLinkServiceBlockingStub,
     @Value("\${inventory.link-check.deadline-ms:2000}") private val deadlineMs: Long

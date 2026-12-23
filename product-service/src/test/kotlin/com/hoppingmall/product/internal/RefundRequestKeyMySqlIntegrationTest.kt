@@ -201,19 +201,6 @@ abstract class RefundRequestKeyScenarios : MySqlIntegrationTestSupport() {
     }
 }
 
-@DisplayName("single 모드 환불 항목 요청 키 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["inventory.mode=single"])
-class SingleRefundRequestKeyMySqlIntegrationTest : RefundRequestKeyScenarios() {
-
-    override fun seedInventory(productId: Long, stockQuantity: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = stockQuantity))
-    }
-
-    override fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
-}
-
 @DisplayName("bucket 모드 환불 항목 요청 키 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=2", "inventory.semaphore.permits=64"])

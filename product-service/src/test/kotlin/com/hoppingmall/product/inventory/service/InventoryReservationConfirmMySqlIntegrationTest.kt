@@ -134,22 +134,6 @@ abstract class InventoryReservationConfirmScenarios : MySqlIntegrationTestSuppor
     }
 }
 
-@DisplayName("single 모드 예약 확정 MySQL 통합 테스트")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["inventory.mode=single"])
-class SingleInventoryReservationConfirmMySqlIntegrationTest : InventoryReservationConfirmScenarios() {
-
-    @Autowired
-    private lateinit var inventoryRepository: InventoryRepository
-
-    override fun seedStock(productId: Long, total: Int) {
-        inventoryRepository.saveAndFlush(Inventory.create(productId = productId, stockQuantity = total))
-    }
-
-    override fun stock(productId: Long): Int =
-        jdbcTemplate.queryForObject("SELECT stock_quantity FROM inventories WHERE product_id = ?", Int::class.java, productId)!!
-}
-
 @DisplayName("bucket 모드 예약 확정 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
