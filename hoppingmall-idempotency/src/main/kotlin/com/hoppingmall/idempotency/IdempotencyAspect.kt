@@ -95,7 +95,7 @@ class IdempotencyAspect(
         scopedKey: String,
         fingerprint: String
     ): Any? {
-        val pending = PendingIdempotency(scopedKey, request.method, request.requestURI, fingerprint, idempotent.ttlHours, claimByCommit = true)
+        val pending = PendingIdempotency(scopedKey, request.method, request.requestURI, fingerprint, idempotent.ttlHours)
         IdempotencyRequestContext.open(pending)
         val result = try {
             joinPoint.proceed()

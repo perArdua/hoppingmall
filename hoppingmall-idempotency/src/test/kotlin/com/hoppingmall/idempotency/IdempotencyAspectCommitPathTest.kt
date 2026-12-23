@@ -101,7 +101,6 @@ class IdempotencyAspectCommitPathTest {
             val result = aspect.handleIdempotency(joinPoint, idempotent)
 
             assertThat(result).isEqualTo(response)
-            assertThat(opened!!.claimByCommit).isTrue()
             assertThat(opened!!.key).hasSize(64)
             assertThat(IdempotencyRequestContext.current()).isNull()
             verify(redissonClient, never()).getLock(any<String>())

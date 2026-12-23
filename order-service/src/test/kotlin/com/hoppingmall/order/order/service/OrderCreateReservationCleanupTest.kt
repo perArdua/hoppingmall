@@ -301,7 +301,7 @@ class OrderCreateReservationCleanupTest {
 
     private fun openClaimByCommitRequest() {
         IdempotencyRequestContext.open(
-            PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24, claimByCommit = true)
+            PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24)
         )
     }
 
