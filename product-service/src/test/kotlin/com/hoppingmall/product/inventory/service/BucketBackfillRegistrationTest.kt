@@ -11,7 +11,7 @@ import org.mockito.kotlin.mock
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.transaction.PlatformTransactionManager
 
-@DisplayName("버킷 채우기 조건부 등록")
+@DisplayName("버킷 채우기 등록")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class BucketBackfillRegistrationTest {
 
@@ -27,8 +27,8 @@ class BucketBackfillRegistrationTest {
         )
 
     @Test
-    fun bucket_모드면_버킷_채우기와_기동_때_채우기와_내부_입구를_등록한다() {
-        contextRunner.withPropertyValues("inventory.mode=bucket").run { context ->
+    fun 버킷_채우기와_기동_때_채우기와_내부_입구를_등록한다() {
+        contextRunner.run { context ->
             assertThat(context).hasSingleBean(BucketBackfillService::class.java)
             assertThat(context).hasSingleBean(BucketBackfillOnStartup::class.java)
             assertThat(context).hasSingleBean(InternalInventoryBucketController::class.java)
@@ -37,7 +37,7 @@ class BucketBackfillRegistrationTest {
 
     @Test
     fun 배치_크기가_0이하면_기동하지_않는다() {
-        contextRunner.withPropertyValues("inventory.mode=bucket", "inventory.bucket.backfill.batch-size=0").run { context ->
+        contextRunner.withPropertyValues("inventory.bucket.backfill.batch-size=0").run { context ->
             assertThat(context).hasFailed()
         }
     }
