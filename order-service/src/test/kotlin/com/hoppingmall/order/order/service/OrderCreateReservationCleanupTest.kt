@@ -95,11 +95,9 @@ class OrderCreateReservationCleanupTest {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            fence, recorder
         )
-        Mockito.lenient().`when`(fence.enabled).thenReturn(true)
-        service.reservationFence = fence
-        service.idempotencyTxRecorder = recorder
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(id = 1L, productId = 100L, quantity = 1), cartItem(id = 2L, productId = 200L, quantity = 2))
         )
@@ -166,30 +164,6 @@ class OrderCreateReservationCleanupTest {
     }
 
     @Test
-    fun 같은_멱등_키_주문이_먼저_커밋됐으면_공유된_예약을_취소하지_않고_원래_오류를_던진다() {
-        val failure = DataIntegrityViolationException("idempotency_records 중복")
-        whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
-        whenever(recorder.claimedByCommittedRequest()).thenReturn(true)
-
-        assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
-            .isSameAs(failure)
-
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-    }
-
-    @Test
-    fun 먼저_커밋된_같은_키_주문이_없으면_예전처럼_예약을_취소한다() {
-        val failure = DataIntegrityViolationException("order_items 저장 실패")
-        whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
-        whenever(recorder.claimedByCommittedRequest()).thenReturn(false)
-
-        assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
-            .isSameAs(failure)
-
-        verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-1", "rsv-2"))
-    }
-
-    @Test
     fun 주문_저장이_성공하면_트랜잭션_안에서_멱등_기록기를_한_번_부른다() {
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
@@ -202,7 +176,6 @@ class OrderCreateReservationCleanupTest {
         service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L)))
 
         verify(recorder, times(1)).recordIfPending(any())
-        verify(recorder, never()).claimedByCommittedRequest()
     }
 
     @Test
@@ -235,21 +208,6 @@ class OrderCreateReservationCleanupTest {
     }
 
     @Test
-    fun 커밋_선점_요청이면_같은_키_주문이_먼저_커밋됐어도_펜스가_취소로_정한_예약은_취소한다() {
-        Mockito.lenient().`when`(recorder.claimedByCommittedRequest()).thenReturn(true)
-        openClaimByCommitRequest()
-        val failure = DataIntegrityViolationException("idempotency_records 중복")
-        whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
-        whenever(fence.link(any())).thenReturn(emptyList())
-        whenever(fence.abortForCancel(listOf("rsv-1", "rsv-2"))).thenReturn(listOf("rsv-2"))
-
-        assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
-            .isSameAs(failure)
-
-        verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-2"))
-    }
-
-    @Test
     fun 커밋_선점_요청의_예약이_모두_유지거나_결정_전이면_취소하지_않는다() {
         openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
@@ -273,20 +231,6 @@ class OrderCreateReservationCleanupTest {
             .isSameAs(failure)
 
         verify(inventoryCommandPort, never()).cancelReservations(any())
-    }
-
-    @Test
-    fun 커밋_선점_요청이_아니면_결정_펜스를_쓰지_않고_예전처럼_예약을_취소한다() {
-        whenever(fence.enabled).thenReturn(false)
-        val failure = DataIntegrityViolationException("order_items 저장 실패")
-        whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
-
-        assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
-            .isSameAs(failure)
-
-        verify(fence, never()).link(any())
-        verify(fence, never()).abortForCancel(any())
-        verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-1", "rsv-2"))
     }
 
     private fun openClaimByCommitRequest() {

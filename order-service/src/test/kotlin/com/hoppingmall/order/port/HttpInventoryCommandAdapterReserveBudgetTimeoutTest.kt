@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.boot.web.client.RestTemplateBuilder
-import org.springframework.test.util.ReflectionTestUtils
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -47,7 +46,6 @@ class HttpInventoryCommandAdapterReserveBudgetTimeoutTest {
     @Test
     fun 상품이_예약_예산을_다_쓰고_답해도_order가_읽기_제한_시간으로_먼저_끊지_않는다() {
         val adapter = HttpInventoryCommandAdapter("http://127.0.0.1:${server.address.port}", RestTemplateBuilder())
-        ReflectionTestUtils.setField(adapter, "budgetHeaderEnabled", true)
 
         val reservations = adapter.batchReserveStock(listOf(PRODUCT_ID to 1))
 

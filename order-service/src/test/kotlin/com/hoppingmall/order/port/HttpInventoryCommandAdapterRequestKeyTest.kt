@@ -25,7 +25,6 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestTemplate
@@ -50,7 +49,6 @@ class HttpInventoryCommandAdapterRequestKeyTest {
         whenever(restTemplateBuilder.readTimeout(any())).thenReturn(restTemplateBuilder)
         whenever(restTemplateBuilder.build()).thenReturn(restTemplate)
         adapter = HttpInventoryCommandAdapter("http://localhost:8083", restTemplateBuilder)
-        ReflectionTestUtils.setField(adapter, "budgetHeaderEnabled", true)
     }
 
     @AfterEach

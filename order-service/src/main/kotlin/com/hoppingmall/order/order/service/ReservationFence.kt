@@ -12,7 +12,6 @@ import java.sql.Connection
 @Component
 class ReservationFence(
     private val jdbcTemplate: JdbcTemplate,
-    @Value("\${order.reservation.fence.enabled:false}") val enabled: Boolean,
     @Value("\${order.reservation.fence.cancel-lock-wait-seconds:1}") private val cancelLockWaitSeconds: Int
 ) {
 
@@ -60,8 +59,8 @@ class ReservationFence(
         }
 
     private fun insertAborted(connection: Connection, reservationId: String) {
-        val restoreTo = if (isMySql(connection)) sessionLockWait(connection) else null
-        restoreTo?.let { setSessionLockWait(connection, cancelLockWaitSeconds.toLong()) }
+        val restoreTo = sessionLockWait(connection)
+        setSessionLockWait(connection, cancelLockWaitSeconds.toLong())
         try {
             connection.prepareStatement(INSERT).use { statement ->
                 statement.setString(1, reservationId)
@@ -69,12 +68,9 @@ class ReservationFence(
                 statement.executeUpdate()
             }
         } finally {
-            restoreTo?.let { setSessionLockWait(connection, it) }
+            setSessionLockWait(connection, restoreTo)
         }
     }
-
-    private fun isMySql(connection: Connection): Boolean =
-        connection.metaData.databaseProductName.equals(MYSQL, ignoreCase = true)
 
     private fun sessionLockWait(connection: Connection): Long =
         connection.createStatement().use { statement ->
@@ -91,7 +87,6 @@ class ReservationFence(
     companion object {
         const val LINKED = "LINKED"
         const val ABORTED = "ABORTED"
-        private const val MYSQL = "MySQL"
         private const val INSERT = "INSERT INTO reservation_fence (reservation_id, decision, created_at) VALUES (?, ?, NOW(6))"
         private const val SELECT = "SELECT decision FROM reservation_fence WHERE reservation_id = ?"
         private const val SELECT_LOCK_WAIT = "SELECT @@SESSION.innodb_lock_wait_timeout"
