@@ -109,10 +109,14 @@ class OrderCommandServiceImplTest {
         }
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
-            productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            productQueryPort, inventoryCommandPort,
+            orderMetrics, transactionTemplate,
             fence, idempotencyTxRecorder,
-            OrderStockReservation(inventoryCommandPort)
+            OrderStockReservation(inventoryCommandPort),
+            OrderCancellation(
+                orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
+                transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            )
         )
     }
 

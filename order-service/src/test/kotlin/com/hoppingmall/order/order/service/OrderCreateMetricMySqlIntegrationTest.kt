@@ -39,6 +39,7 @@ import java.math.BigDecimal
 @Import(
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     OrderMetrics::class,
     OrderCreateMetricMySqlIntegrationTest.TestConfig::class

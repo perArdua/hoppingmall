@@ -55,6 +55,7 @@ import javax.sql.DataSource
 @Import(
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     ShippingCommandServiceImpl::class,
     OrderShipmentSagaTimeoutClaimMySqlIntegrationTest.TestConfig::class

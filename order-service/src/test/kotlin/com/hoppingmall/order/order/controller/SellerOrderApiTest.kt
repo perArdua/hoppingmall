@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.response.SellerOrderResponse
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
@@ -47,7 +48,7 @@ import java.time.LocalDateTime
 @DisplayName("판매자 주문 목록·상세 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [OrderController::class])
-@Import(SecurityConfig::class, OrderCommandServiceImpl::class, OrderStockReservation::class, ShippingCommandServiceImpl::class)
+@Import(SecurityConfig::class, OrderCommandServiceImpl::class, OrderStockReservation::class, OrderCancellation::class, ShippingCommandServiceImpl::class)
 class SellerOrderApiTest {
 
     @Autowired

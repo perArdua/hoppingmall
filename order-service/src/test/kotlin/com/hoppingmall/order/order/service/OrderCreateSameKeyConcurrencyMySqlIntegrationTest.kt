@@ -62,6 +62,7 @@ import java.util.concurrent.atomic.AtomicInteger
     JpaConfig::class,
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
+    OrderCancellation::class,
     ReservationFence::class,
     IdempotencyService::class,
     IdempotencyTxRecorder::class,
