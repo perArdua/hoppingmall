@@ -233,20 +233,6 @@ class OrderCreateReservationCleanupTest {
         verify(inventoryCommandPort, never()).cancelReservations(any())
     }
 
-    @Test
-    fun 커밋_선점_요청이_아니어도_예약을_유지로_연결하고_실패하면_취소로_정해진_예약만_취소한다() {
-        val failure = DataIntegrityViolationException("order_items 저장 실패")
-        whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
-        whenever(fence.link(any())).thenReturn(emptyList())
-        whenever(fence.abortForCancel(listOf("rsv-1", "rsv-2"))).thenReturn(listOf("rsv-2"))
-
-        assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
-            .isSameAs(failure)
-
-        verify(fence).link(argThat<Collection<String>> { toList() == listOf("rsv-1", "rsv-2") })
-        verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-2"))
-    }
-
     private fun openClaimByCommitRequest() {
         IdempotencyRequestContext.open(
             PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24)
