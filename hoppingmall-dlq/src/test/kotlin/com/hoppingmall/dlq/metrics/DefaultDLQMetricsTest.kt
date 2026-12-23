@@ -20,7 +20,7 @@ class DefaultDLQMetricsTest {
     fun DLQ_메시지_저장_카운터가_증가한다() {
         defaultDLQMetrics.recordDlqSaved("test-topic")
 
-        val counter = meterRegistry.find("dlq.messages.saved").counter()
+        val counter = meterRegistry.find("dlq.message.saved.count").counter()
         assertThat(counter).isNotNull
         assertThat(counter!!.count()).isEqualTo(1.0)
     }
@@ -31,7 +31,7 @@ class DefaultDLQMetricsTest {
         defaultDLQMetrics.recordDlqSaved("topic-2")
         defaultDLQMetrics.recordDlqSaved("topic-3")
 
-        val counter = meterRegistry.find("dlq.messages.saved").counter()
+        val counter = meterRegistry.find("dlq.message.saved.count").counter()
         assertThat(counter).isNotNull
         assertThat(counter!!.count()).isEqualTo(3.0)
     }
@@ -40,7 +40,7 @@ class DefaultDLQMetricsTest {
     fun DLQ_재시도_성공_카운터가_증가한다() {
         defaultDLQMetrics.recordDlqRetrySuccess()
 
-        val counter = meterRegistry.find("dlq.retry.success").counter()
+        val counter = meterRegistry.find("dlq.retry.success.count").counter()
         assertThat(counter).isNotNull
         assertThat(counter!!.count()).isEqualTo(1.0)
     }
@@ -49,7 +49,7 @@ class DefaultDLQMetricsTest {
     fun DLQ_재시도_실패_카운터가_증가한다() {
         defaultDLQMetrics.recordDlqRetryFailed()
 
-        val counter = meterRegistry.find("dlq.retry.failed").counter()
+        val counter = meterRegistry.find("dlq.retry.failed.count").counter()
         assertThat(counter).isNotNull
         assertThat(counter!!.count()).isEqualTo(1.0)
     }
