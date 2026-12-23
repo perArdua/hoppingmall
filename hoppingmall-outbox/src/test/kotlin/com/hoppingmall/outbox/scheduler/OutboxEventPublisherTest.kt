@@ -1006,6 +1006,7 @@ class OutboxEventPublisherTest {
         assertThat(event.processedAt).isNotNull()
         assertThat(warnings).noneMatch { it.contains("skipped failure mark") }
         verify(outboxMetrics).recordOutboxFailed("payment")
+        verify(outboxMetrics, times(1)).recordOutboxFailed(any())
         verify(outboxMetrics, never()).recordOutboxPublished(any())
         verify(kafkaTemplate, never()).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
     }
