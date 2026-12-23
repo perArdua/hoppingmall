@@ -21,6 +21,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
 import java.math.BigDecimal
+import java.util.UUID
 
 @DisplayName("주문 생성의 찾을 수 없는 장바구니 id MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -40,7 +41,7 @@ class OrderCreateMissingCartItemMySqlIntegrationTest : OrderMySqlServiceTestSupp
             invocation.getArgument<List<Long>>(0).map { product(it) }
         }
         whenever(inventoryCommandPort.batchReserveStock(any())).thenAnswer { invocation ->
-            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to "reservation-$productId" }
+            invocation.getArgument<List<Pair<Long, Int>>>(0).associate { (productId, _) -> productId to UUID.randomUUID().toString() }
         }
     }
 
