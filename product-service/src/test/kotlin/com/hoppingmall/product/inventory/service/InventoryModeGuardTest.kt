@@ -211,8 +211,7 @@ class InventoryModeGuardTest {
 
         assertThatThrownBy { guard.afterSingletonsInstantiated() }
             .isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("DB=single")
-            .hasMessageContaining("이 인스턴스=bucket(bucket.count=8)")
+            .hasMessageContaining("DB=single, 이 인스턴스=bucket(bucket.count=8)")
             .hasMessageContaining(InventoryModeGuard.PROCEDURE)
     }
 
