@@ -3,15 +3,10 @@ package com.hoppingmall.product.internal
 import com.hoppingmall.common.GlobalExceptionHandler
 import com.hoppingmall.product.common.web.InventoryBusyExceptionHandler
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
-import com.hoppingmall.product.inventory.domain.repository.InventoryBucketLocker
-import com.hoppingmall.product.inventory.domain.repository.InventoryBucketRepository
 import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededException
 import com.hoppingmall.product.inventory.exception.InventoryBusyException
-import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -37,10 +32,7 @@ class InternalInventoryReserveBudgetTest {
     private val contextRunner = ApplicationContextRunner()
         .withBean(InventoryCommandService::class.java, { inventoryCommandService })
         .withBean(AppliedRequestKeyGuard::class.java, { mock<AppliedRequestKeyGuard>() })
-        .withBean(InventoryBucketRepository::class.java, { mock<InventoryBucketRepository>() })
-        .withBean(InventoryBucketLocker::class.java, { mock<InventoryBucketLocker>() })
-        .withBean(MeterRegistry::class.java, { SimpleMeterRegistry() })
-        .withUserConfiguration(BucketStockService::class.java, InternalInventoryController::class.java)
+        .withUserConfiguration(InternalInventoryController::class.java)
 
     private val seenDeadline = AtomicReference<Long?>(NOT_CALLED)
 
@@ -50,7 +42,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 헤더가_있으면_받은_시각에_예산을_더한_기한이_설정된다() = inBucketMode { mockMvc ->
+    fun 헤더가_있으면_받은_시각에_예산을_더한_기한이_설정된다() = withController { mockMvc ->
         captureDeadlineOnBatchReserve()
         val before = System.currentTimeMillis()
 
@@ -62,19 +54,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 방식_값이_대문자_BUCKET이어도_헤더가_있으면_기한이_설정된다() = inMode("BUCKET") { mockMvc ->
-        captureDeadlineOnBatchReserve()
-        val before = System.currentTimeMillis()
-
-        mockMvc.batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
-
-        val after = System.currentTimeMillis()
-        assertThat(seenDeadline.get()).isNotNull()
-        assertThat(seenDeadline.get()!!).isBetween(before + 5000, after + 5000)
-    }
-
-    @Test
-    fun 헤더가_없거나_0_이하이면_기한이_없다() = inBucketMode { mockMvc ->
+    fun 헤더가_없거나_0_이하이면_기한이_없다() = withController { mockMvc ->
         captureDeadlineOnBatchReserve()
 
         listOf(null, "0", "-5").forEach { header ->
@@ -87,7 +67,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 요청이_예외로_끝나도_기한은_정리되어_다음_요청에_남지_않는다() = inBucketMode { mockMvc ->
+    fun 요청이_예외로_끝나도_기한은_정리되어_다음_요청에_남지_않는다() = withController { mockMvc ->
         whenever(inventoryCommandService.batchReserveStock(any())).thenAnswer {
             seenDeadline.set(ReserveDeadline.current())
             throw InventoryBusyException()
@@ -107,7 +87,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 요청이_정상으로_끝나도_기한은_정리된다() = inBucketMode { mockMvc ->
+    fun 요청이_정상으로_끝나도_기한은_정리된다() = withController { mockMvc ->
         captureDeadlineOnBatchReserve()
 
         mockMvc.batchReserve(budgetHeader = "5000").andExpect { status { isOk() } }
@@ -117,7 +97,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 단건_예약_엔드포인트는_예산_헤더를_읽지_않는다() = inBucketMode { mockMvc ->
+    fun 단건_예약_엔드포인트는_예산_헤더를_읽지_않는다() = withController { mockMvc ->
         whenever(inventoryCommandService.reserveStock(1L, 2)).thenAnswer {
             seenDeadline.set(ReserveDeadline.current())
             "rsv-1"
@@ -132,7 +112,7 @@ class InternalInventoryReserveBudgetTest {
     }
 
     @Test
-    fun 예산_초과로_거절되면_429와_INV006을_응답한다() = inBucketMode { mockMvc ->
+    fun 예산_초과로_거절되면_429와_INV006을_응답한다() = withController { mockMvc ->
         whenever(inventoryCommandService.batchReserveStock(any())).thenThrow(InventoryBudgetExceededException())
 
         mockMvc.batchReserve(budgetHeader = "5000").andExpect {
@@ -141,13 +121,8 @@ class InternalInventoryReserveBudgetTest {
         }
     }
 
-    private fun inBucketMode(test: (MockMvc) -> Unit) = inMode("bucket", test)
-
-    private fun inMode(mode: String, test: (MockMvc) -> Unit) =
-        withController(contextRunner.withPropertyValues("inventory.mode=$mode"), test)
-
-    private fun withController(runner: ApplicationContextRunner, test: (MockMvc) -> Unit) {
-        runner.run { context ->
+    private fun withController(test: (MockMvc) -> Unit) {
+        contextRunner.run { context ->
             assertThat(context).hasNotFailed()
             test(
                 MockMvcBuilders.standaloneSetup(context.getBean(InternalInventoryController::class.java))
