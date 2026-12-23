@@ -52,4 +52,7 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	inputs.files(fileTree("../docker/grafana"))
+		.withPropertyName("grafanaQueries")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }

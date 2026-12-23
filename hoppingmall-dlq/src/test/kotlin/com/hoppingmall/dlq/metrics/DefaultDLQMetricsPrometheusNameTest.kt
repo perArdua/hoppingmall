@@ -15,7 +15,7 @@ class DefaultDLQMetricsPrometheusNameTest {
 
     private val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
     private val defaultDLQMetrics = DefaultDLQMetrics(prometheusRegistry)
-    private val dlqSeriesName = Regex("""\bdlq_[a-z_]+_total\b""")
+    private val dlqSeriesName = Regex("""\bdlq_\w+""")
 
     @Test
     fun 대시보드와_경보가_조회하는_이름으로_나간다() {
@@ -41,12 +41,15 @@ class DefaultDLQMetricsPrometheusNameTest {
 
     @Test
     fun 저장소의_대시보드와_경보가_조회하는_DLQ_지표는_모두_내보내는_이름이다() {
-        val queriedNames = File("../docker/grafana").walkTopDown()
+        val grafanaDirectory = File("../docker/grafana").absoluteFile.normalize()
+        val queriedNames = grafanaDirectory.walkTopDown()
             .filter { it.isFile }
             .flatMap { file -> dlqSeriesName.findAll(file.readText()).map { it.value } }
             .toSet()
 
-        assertThat(queriedNames).isNotEmpty()
+        assertThat(queriedNames)
+            .describedAs("%s 아래 파일에서 찾은 DLQ 지표 이름", grafanaDirectory)
+            .isNotEmpty()
         assertThat(exportedSamples().map { it.substringBefore(' ') }).containsAll(queriedNames)
     }
 
