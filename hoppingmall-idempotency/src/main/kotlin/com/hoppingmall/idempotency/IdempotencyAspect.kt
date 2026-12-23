@@ -13,7 +13,6 @@ import org.aspectj.lang.reflect.MethodSignature
 import org.redisson.api.RedissonClient
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.RequestBody
@@ -27,7 +26,6 @@ import java.util.concurrent.TimeUnit
 
 @Aspect
 @Component
-@ConditionalOnBean(RedissonClient::class)
 class IdempotencyAspect(
     private val idempotencyService: IdempotencyService,
     private val redissonClient: RedissonClient,
