@@ -90,8 +90,9 @@ class OutboxEventPublisherTest {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
         startupCheck = OutboxPublisherStartupCheck(kafkaTemplate)
         outboxEventPublisher = OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics), startupCheck
+            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
+            OutboxBrokerBackoff(outboxMetrics), startupCheck,
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
         )
     }
 
@@ -1607,8 +1608,9 @@ class OutboxEventPublisherTest {
         backoff: OutboxBrokerBackoff = noJitterBackoff(clock)
     ): OutboxEventPublisher =
         OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager, backoff,
-            OutboxPublisherStartupCheck(kafkaTemplate), clock
+            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
+            OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }
@@ -1681,8 +1683,9 @@ class OutboxEventPublisherTest {
 
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
         OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, outboxMetrics, avroEventConverter, transactionManager,
+            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
             OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
             Clock.systemDefaultZone()
         )
 

@@ -114,11 +114,11 @@ class OutboxBatchClaimMySqlTest {
         val publisher = OutboxEventPublisher(
             outboxEventRepository,
             kafka.template,
-            Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafka.template, dataSource),
+            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             Clock.systemDefaultZone()
         )
 
@@ -309,11 +309,11 @@ class OutboxBatchClaimMySqlTest {
         return OutboxEventPublisher(
             outboxEventRepository,
             kafkaTemplate,
-            Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            OutboxPublisherStartupCheck(kafkaTemplate)
+            OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java))
         )
     }
 
@@ -360,11 +360,11 @@ class OutboxBatchClaimMySqlTest {
         return OutboxEventPublisher(
             outboxEventRepository,
             kafkaTemplate,
-            Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
             backoff,
             OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", maxClaimAgeMs)

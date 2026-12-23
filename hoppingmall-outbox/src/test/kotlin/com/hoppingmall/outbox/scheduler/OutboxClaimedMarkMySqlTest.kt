@@ -543,11 +543,11 @@ class OutboxClaimedMarkMySqlTest {
         OutboxEventPublisher(
             outboxEventRepository,
             kafkaTemplate,
-            Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", 500L)

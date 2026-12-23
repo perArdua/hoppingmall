@@ -484,11 +484,11 @@ class OutboxBatchClaimSkewMySqlTest {
         return OutboxEventPublisher(
             repository,
             kafkaTemplate,
-            Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            OutboxPublisherStartupCheck(kafkaTemplate)
+            OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java))
         )
     }
 
