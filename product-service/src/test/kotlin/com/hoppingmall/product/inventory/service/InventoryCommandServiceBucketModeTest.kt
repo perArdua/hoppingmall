@@ -37,6 +37,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.cache.Cache
@@ -323,7 +324,7 @@ class InventoryCommandServiceBucketModeTest {
         service.cancelReservation(reservation.reservationId)
 
         verify(bucketStockService).restore(1L, 2)
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository)
     }
 
     @Test
@@ -342,7 +343,7 @@ class InventoryCommandServiceBucketModeTest {
             verify(bucketStockService).restore(1L, 2)
             verify(bucketStockService).restore(2L, 4)
         }
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository)
     }
 
     @Test
