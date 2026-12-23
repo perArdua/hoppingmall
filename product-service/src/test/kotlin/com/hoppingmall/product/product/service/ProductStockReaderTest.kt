@@ -72,6 +72,7 @@ class ProductStockReaderTest {
 
     @Test
     fun 같은_상품이_여러_번_와도_한_번만_읽는다() {
+        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(inventoryRepository.findAllByProductIdIn(listOf(1L))).thenReturn(listOf(inventory(1L, 7)))
 
         assertThat(reader.stocks(listOf(1L, 1L))).isEqualTo(mapOf(1L to 7))
@@ -85,6 +86,7 @@ class ProductStockReaderTest {
 
     @Test
     fun 상품_하나의_재고_수량을_돌려주고_재고_정보가_없으면_0을_돌려준다() {
+        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(inventoryRepository.findAllByProductIdIn(listOf(1L))).thenReturn(listOf(inventory(1L, 7)))
         whenever(inventoryRepository.findAllByProductIdIn(listOf(9L))).thenReturn(emptyList())
 

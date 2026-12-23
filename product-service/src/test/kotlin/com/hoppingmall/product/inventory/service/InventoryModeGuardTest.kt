@@ -111,6 +111,19 @@ class InventoryModeGuardTest {
     }
 
     @Test
+    fun DB는_single인데_bucket으로_뜨면_두_값과_절차_문서를_담아_기동을_막는다() {
+        runAsBucket(8)
+        whenever(inventoryRuntimeModeStore.find()).thenReturn(recorded("single", null))
+
+        assertThatThrownBy { guard.afterSingletonsInstantiated() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("DB=single")
+            .hasMessageContaining("이 인스턴스=bucket(bucket.count=8)")
+            .hasMessageContaining(InventoryModeGuard.PROCEDURE)
+        verify(inventoryRuntimeModeStore, never()).insert(any())
+    }
+
+    @Test
     fun 버킷_수가_기록과_다르면_기동을_막는다() {
         runAsBucket(16)
         whenever(inventoryRuntimeModeStore.find()).thenReturn(recorded("bucket", 8))
@@ -165,6 +178,19 @@ class InventoryModeGuardTest {
     }
 
     @Test
+    fun 동시에_버킷_수가_다른_인스턴스가_먼저_기록했으면_다시_읽은_기록과_비교해_기동을_막는다() {
+        runAsBucket(16)
+        whenever(inventoryRuntimeModeStore.find()).thenReturn(null, recorded("bucket", 8))
+        whenever(inventoryRuntimeModeStore.hasBuckets()).thenReturn(false)
+        doThrow(DuplicateKeyException("duplicate id")).whenever(inventoryRuntimeModeStore).insert(any())
+
+        assertThatThrownBy { guard.afterSingletonsInstantiated() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("DB=bucket(bucket.count=8)")
+            .hasMessageContaining("이 인스턴스=bucket(bucket.count=16)")
+    }
+
+    @Test
     fun 동시에_같은_모드의_인스턴스가_먼저_기록했으면_다시_읽은_기록으로_뜬다() {
         runAsBucket(8)
         whenever(inventoryRuntimeModeStore.find()).thenReturn(null, recorded("bucket", 8))
@@ -176,7 +202,7 @@ class InventoryModeGuardTest {
 
     @Test
     fun 중복_키로_실패했는데_다시_읽어도_기록이_없으면_원래_예외를_던진다() {
-        runAsSingle()
+        runAsBucket(8)
         whenever(inventoryRuntimeModeStore.find()).thenReturn(null, null)
         whenever(inventoryRuntimeModeStore.hasBuckets()).thenReturn(false)
         doThrow(DuplicateKeyException("duplicate id")).whenever(inventoryRuntimeModeStore).insert(any())
@@ -208,6 +234,22 @@ class InventoryModeGuardTest {
         assertThat(reason.firstValue)
             .contains("DB=bucket(bucket.count=8)")
             .contains("이 인스턴스=single")
+            .contains(InventoryModeGuard.PROCEDURE)
+    }
+
+    @Test
+    fun 실행_중_기록이_single로_바뀌면_두_값을_담아_한_번만_인스턴스를_내린다() {
+        runAsBucket(8)
+        whenever(inventoryRuntimeModeStore.find()).thenReturn(recorded("single", null))
+
+        guard.recheck()
+        guard.recheck()
+
+        val reason = argumentCaptor<String>()
+        verify(inventoryModeTerminator).terminate(reason.capture())
+        assertThat(reason.firstValue)
+            .contains("DB=single")
+            .contains("이 인스턴스=bucket(bucket.count=8)")
             .contains(InventoryModeGuard.PROCEDURE)
     }
 

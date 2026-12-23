@@ -32,6 +32,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
@@ -90,6 +91,7 @@ class InventoryCommandServiceImplTest {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
         val request = com.hoppingmall.product.inventory.dto.request.InventoryInitRequest(productId = 1L, stockQuantity = 100)
 
+        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(productRepository.existsById(1L)).thenReturn(true)
         whenever(inventoryRepository.existsByProductId(1L)).thenReturn(false)
         whenever(inventoryRepository.save(any<Inventory>())).thenReturn(inventory)
@@ -125,7 +127,9 @@ class InventoryCommandServiceImplTest {
         val inventory = Inventory.create(productId = 1L, stockQuantity = 100).withId(1L)
         val request = com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest(stockQuantity = 200, expectedStockQuantity = 100)
 
+        whenever(bucketStockService.enabled).thenReturn(true)
         whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inventory)
+        whenever(bucketStockService.replaceTotal(1L, 100, 200)).thenReturn(true)
 
         val result = service.updateStock(1L, request)
 
@@ -182,7 +186,7 @@ class InventoryCommandServiceImplTest {
 
     @Test
     fun 단건_예약은_자기_트랜잭션을_열어_커밋한다() {
-        stubReservable(1L)
+        stubReservable()
 
         val reservationId = service.reserveStock(1L, 3)
 
@@ -194,8 +198,8 @@ class InventoryCommandServiceImplTest {
 
     @Test
     fun 단건_예약이_실패하면_자기_트랜잭션을_롤백한다() {
-        whenever(inventoryRepository.findByProductIdForUpdate(1L))
-            .thenReturn(Inventory.create(productId = 1L, stockQuantity = 0))
+        stubReserveGate()
+        whenever(bucketStockService.reserve(eq(1L), eq(3), any())).thenThrow(InventoryInsufficientStockException())
 
         assertThatThrownBy { service.reserveStock(1L, 3) }
             .isInstanceOf(InventoryInsufficientStockException::class.java)
@@ -206,7 +210,7 @@ class InventoryCommandServiceImplTest {
 
     @Test
     fun 배치_예약은_상품_수와_상관없이_자기_트랜잭션_하나를_열어_커밋한다() {
-        stubReservable(1L, 2L)
+        stubReservable()
 
         service.batchReserveStock(listOf(2L to 5, 1L to 3))
 
@@ -231,13 +235,7 @@ class InventoryCommandServiceImplTest {
 
     @Test
     fun 배치_예약_성공() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 100)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 100)
-
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inv1)
-        whenever(inventoryRepository.findByProductIdForUpdate(2L)).thenReturn(inv2)
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
+        stubReservable()
 
         val result = service.batchReserveStock(listOf(2L to 5, 1L to 3))
 
@@ -248,7 +246,7 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 배치_예약의_자기_트랜잭션에_동기화가_없으면_예약한_상품의_재고_캐시를_바로_지운다() {
         val cache = stubInventoryCache()
-        stubReservable(1L, 2L)
+        stubReservable()
 
         service.batchReserveStock(listOf(2L to 5, 1L to 3))
 
@@ -260,7 +258,7 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 배치_예약의_자기_트랜잭션에_동기화가_있으면_커밋된_뒤에_재고_캐시를_지운다() {
         val cache = stubInventoryCache()
-        stubReservable(1L, 2L)
+        stubReservable()
         TransactionSynchronizationManager.initSynchronization()
         try {
             service.batchReserveStock(listOf(2L to 5, 1L to 3))
@@ -278,12 +276,8 @@ class InventoryCommandServiceImplTest {
 
     @Test
     fun 배치_예약이_실패하면_재고_캐시를_지우지_않는다() {
-        val inv1 = Inventory.create(productId = 1L, stockQuantity = 100)
-        val inv2 = Inventory.create(productId = 2L, stockQuantity = 0)
-        whenever(inventoryRepository.findByProductIdForUpdate(1L)).thenReturn(inv1)
-        whenever(inventoryRepository.findByProductIdForUpdate(2L)).thenReturn(inv2)
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
+        stubReservable()
+        whenever(bucketStockService.reserve(eq(2L), eq(5), any())).thenThrow(InventoryInsufficientStockException())
 
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 3, 2L to 5)) }
             .isInstanceOf(InventoryInsufficientStockException::class.java)
@@ -296,7 +290,7 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 캐시_매니저가_없어도_배치_예약은_성공한다() {
         whenever(cacheManagerProvider.getIfAvailable()).thenReturn(null)
-        stubReservable(1L)
+        stubReservable()
 
         val result = service.batchReserveStock(listOf(1L to 3))
 
@@ -311,13 +305,18 @@ class InventoryCommandServiceImplTest {
         return cache
     }
 
-    private fun stubReservable(vararg productIds: Long) {
-        productIds.forEach { productId ->
-            whenever(inventoryRepository.findByProductIdForUpdate(productId))
-                .thenReturn(Inventory.create(productId = productId, stockQuantity = 100))
-        }
+    private fun stubReservable() {
+        stubReserveGate()
         whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
             .thenAnswer { it.arguments[0] as InventoryReservation }
+    }
+
+    private fun stubReserveGate() {
+        whenever(bucketStockService.enabled).thenReturn(true)
+        whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
+            @Suppress("UNCHECKED_CAST")
+            (it.arguments[1] as () -> Any).invoke()
+        }
     }
 
     @Test
@@ -363,7 +362,7 @@ class InventoryCommandServiceImplTest {
         service.cancelReservations(listOf("rsv-1", "rsv-2"))
 
         verify(inventoryReservationRepository, never()).cancelByIds(any(), any())
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository, bucketStockService)
     }
 
     @Test
@@ -455,8 +454,7 @@ class InventoryCommandServiceImplTest {
         assertThatThrownBy { service.confirmReservations(reservationIds) }
             .isInstanceOf(ReservationConfirmFailedException::class.java)
 
-        verify(inventoryRepository, never()).findByProductIdForUpdate(any())
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository, bucketStockService)
     }
 
     @Test
