@@ -13,7 +13,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import org.springframework.transaction.PlatformTransactionManager
 
 @DisplayName("재고 모드 설정 값 검증")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -24,7 +23,6 @@ class InventoryModeValidationTest {
         .withBean(InventoryRepository::class.java, { mock<InventoryRepository>() })
         .withBean(InventoryBucketRepository::class.java, { mock<InventoryBucketRepository>() })
         .withBean(InventoryBucketLocker::class.java, { mock<InventoryBucketLocker>() })
-        .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withBean(MeterRegistry::class.java, { SimpleMeterRegistry() })
         .withUserConfiguration(
             BucketStockService::class.java,
