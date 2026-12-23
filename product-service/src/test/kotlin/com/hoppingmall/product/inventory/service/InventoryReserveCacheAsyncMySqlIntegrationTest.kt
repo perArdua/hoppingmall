@@ -74,7 +74,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
 
         inventoryCommandService.batchReserveStock(listOf(PRODUCT_B to 5, PRODUCT_A to 3))
 
-        awaitUntil("캐시 삭제가 두 번 실행되지 않았다") { evictions.size == 2 }
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).containsExactlyInAnyOrder(
             Eviction(PRODUCT_A, 7, EVICT_THREAD),
             Eviction(PRODUCT_B, 15, EVICT_THREAD)
@@ -92,6 +92,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
             .isInstanceOf(InventoryInsufficientStockException::class.java)
 
         assertThat(asyncEvictor.queueSize()).isZero()
+        awaitAsyncInventoryCacheEvictions()
         assertThat(evictions).isEmpty()
         assertThat(inventoryQueryService.getStock(PRODUCT_A).stockQuantity).isEqualTo(10)
     }
@@ -105,6 +106,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
     }
 
     private fun recordInventoryEvictions(): List<Eviction> {
+        awaitAsyncInventoryCacheEvictions()
         val evictions = Collections.synchronizedList(mutableListOf<Eviction>())
         val manager = cacheManager as SimpleCacheManager
         val caches = manager.cacheNames.map { manager.getCache(it)!! }
@@ -143,7 +145,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
         override fun put(key: Any, value: Any?) = delegate.put(key, value)
         override fun clear() = delegate.clear()
         override fun evict(key: Any) {
-            onEvict(key as Long)
+            if (key != MySqlIntegrationTestSupport.ASYNC_EVICTION_MARKER) onEvict(key as Long)
             delegate.evict(key)
         }
     }
@@ -157,7 +159,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
     }
 }
 
-@DisplayName("single 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayName("single 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (비동기 삭제)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class SingleInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {
 
@@ -168,7 +170,7 @@ class SingleInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCac
     override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
 }
 
-@DisplayName("bucket 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayName("bucket 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (비동기 삭제)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class BucketInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {

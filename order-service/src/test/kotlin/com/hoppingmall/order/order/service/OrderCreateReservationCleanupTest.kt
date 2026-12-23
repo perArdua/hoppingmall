@@ -122,8 +122,10 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 예약_성공_뒤_주문_항목_저장이_실패하면_받은_예약을_한_번_취소하고_원래_오류를_던진다() {
+        openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
+        whenever(fence.abortForCancel(listOf("rsv-1", "rsv-2"))).thenReturn(listOf("rsv-1", "rsv-2"))
 
         assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isSameAs(failure)
@@ -135,8 +137,10 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 예약_취소_호출이_실패해도_주문_생성의_원래_오류를_그대로_던진다() {
+        openClaimByCommitRequest()
         val failure = DataIntegrityViolationException("order_items 저장 실패")
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenThrow(failure)
+        whenever(fence.abortForCancel(listOf("rsv-1", "rsv-2"))).thenReturn(listOf("rsv-1", "rsv-2"))
         whenever(inventoryCommandPort.cancelReservations(any())).thenThrow(RuntimeException("재고 서비스 연결 실패"))
 
         assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
@@ -203,8 +207,10 @@ class OrderCreateReservationCleanupTest {
 
     @Test
     fun 장바구니_차지에_실패하면_멱등_기록기를_부르지_않고_그_주문의_예약을_취소한다() {
+        openClaimByCommitRequest()
         whenever(orderItemRepository.saveAll(any<List<OrderItem>>())).thenAnswer { it.arguments[0] }
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(0)
+        whenever(fence.abortForCancel(listOf("rsv-1", "rsv-2"))).thenReturn(listOf("rsv-1", "rsv-2"))
 
         assertThatThrownBy { service.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderCartChangedException::class.java)

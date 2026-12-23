@@ -1,6 +1,8 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
+import com.hoppingmall.idempotency.PendingIdempotency
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.order.domain.Order
@@ -26,6 +28,7 @@ import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -111,6 +114,11 @@ class OrderCommandServiceImplTest {
         Mockito.lenient().`when`(fence.enabled).thenReturn(true)
         service.reservationFence = fence
         service.idempotencyTxRecorder = idempotencyTxRecorder
+    }
+
+    @AfterEach
+    fun clearRequestContext() {
+        IdempotencyRequestContext.clear()
     }
 
     @Test
@@ -236,6 +244,7 @@ class OrderCommandServiceImplTest {
 
     @Test
     fun fence_충돌이면_ORD009로_끝나고_주문을_저장하지_않으며_예약을_중복_없이_한_번_배치_취소한다() {
+        openClaimByCommitRequest()
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(
                 createCartItem(id = 1L, buyerId = 10L, productId = 100L, quantity = 1),
@@ -247,6 +256,7 @@ class OrderCommandServiceImplTest {
         whenever(inventoryCommandPort.batchReserveStock(listOf(100L to 1, 200L to 2)))
             .thenReturn(mapOf(100L to "rsv-1", 200L to "rsv-1"))
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderReservationFencedException::class.java)
@@ -262,8 +272,10 @@ class OrderCommandServiceImplTest {
 
     @Test
     fun fence_충돌_뒤_예약_취소가_실패해도_ORD009가_그대로_나간다() {
+        openClaimByCommitRequest()
         stubCartOfTwoRowsForOneProduct()
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
         whenever(inventoryCommandPort.cancelReservations(any())).thenThrow(RuntimeException("재고 서비스 연결 실패"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
@@ -304,10 +316,12 @@ class OrderCommandServiceImplTest {
 
     @Test
     fun 읽은_장바구니_행_하나라도_수량이_바뀌었거나_없어서_지우지_못하면_409_ORD017로_끝나고_받은_예약을_한_번_취소한다() {
+        openClaimByCommitRequest()
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         whenever(cartItemRepository.deleteUnchanged(1L, 10L, 1)).thenReturn(1)
         whenever(cartItemRepository.deleteUnchanged(2L, 10L, 2)).thenReturn(0)
+        whenever(fence.abortForCancel(listOf("rsv-1"))).thenReturn(listOf("rsv-1"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderCartChangedException::class.java)
@@ -343,6 +357,12 @@ class OrderCommandServiceImplTest {
 
     private fun stubCartClaim() {
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(1)
+    }
+
+    private fun openClaimByCommitRequest() {
+        IdempotencyRequestContext.open(
+            PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24)
+        )
     }
 
     private fun stubCartOfTwoRowsForOneProduct() {

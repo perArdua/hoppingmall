@@ -6,7 +6,9 @@ import com.hoppingmall.common.BusinessException
 import com.hoppingmall.common.UserPrincipal
 import com.hoppingmall.idempotency.IdempotencyAspect
 import com.hoppingmall.idempotency.IdempotencyRecord
+import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyService
+import com.hoppingmall.idempotency.PendingIdempotency
 import com.hoppingmall.order.cartItem.dto.request.CartItemCreateRequest
 import com.hoppingmall.order.cartItem.dto.response.CartItemResponse
 import com.hoppingmall.order.cartItem.service.CartItemCommandServiceImpl
@@ -41,6 +43,7 @@ import org.springframework.web.context.request.ServletRequestAttributes
 import java.math.BigDecimal
 import java.sql.Connection
 import java.time.LocalDateTime
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -130,10 +133,10 @@ class OrderCreateMergedCartItemMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         }
 
         val secondOrder = executor.submit<OrderResponse> {
-            orderCommandService.createOrder(BUYER_ID, request(second.id))
+            createOrderWithClaimKey(second.id)
         }
         assertThat(secondReserving.await(LIMIT_SECONDS, TimeUnit.SECONDS)).isTrue()
-        val firstOrder = orderCommandService.createOrder(BUYER_ID, request(first.id))
+        val firstOrder = createOrderWithClaimKey(first.id)
         assertThat(cartRows()).isEmpty()
         releaseSecond.countDown()
         val secondResult = outcome(secondOrder)
@@ -189,7 +192,7 @@ class OrderCreateMergedCartItemMySqlIntegrationTest : OrderMySqlServiceTestSuppo
             reserve(invocation.getArgument(0), reservationSequence.incrementAndGet())
         }
 
-        val order = executor.submit<OrderResponse> { orderCommandService.createOrder(BUYER_ID, request(cartItemId)) }
+        val order = executor.submit<OrderResponse> { createOrderWithClaimKey(cartItemId) }
         assertThat(reserving.await(LIMIT_SECONDS, TimeUnit.SECONDS)).isTrue()
         cartItemCommandService.removeCartItem(BUYER_ID, cartItemId)
         release.countDown()
@@ -260,6 +263,17 @@ class OrderCreateMergedCartItemMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         return action()
     }
 
+    private fun createOrderWithClaimKey(cartItemId: Long): OrderResponse {
+        IdempotencyRequestContext.open(
+            PendingIdempotency("order-${UUID.randomUUID()}", "POST", "/api/v1/orders", "fingerprint", 24)
+        )
+        try {
+            return orderCommandService.createOrder(BUYER_ID, request(cartItemId))
+        } finally {
+            IdempotencyRequestContext.clear()
+        }
+    }
+
     private fun orderOneThenTwoAfterMergedAdd(): Pair<Result<OrderResponse>, Result<OrderResponse>> {
         val reserving = listOf(CountDownLatch(1), CountDownLatch(1))
         val releases = listOf(CountDownLatch(1), CountDownLatch(1))
@@ -272,12 +286,12 @@ class OrderCreateMergedCartItemMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         val cartItemId = add().id
         assertThat(cartRows()).containsExactly(listOf(cartItemId, 1L))
 
-        val firstOrder = executor.submit<OrderResponse> { orderCommandService.createOrder(BUYER_ID, request(cartItemId)) }
+        val firstOrder = executor.submit<OrderResponse> { createOrderWithClaimKey(cartItemId) }
         assertThat(reserving[0].await(LIMIT_SECONDS, TimeUnit.SECONDS)).isTrue()
         assertThat(add().id).isEqualTo(cartItemId)
         assertThat(cartRows()).containsExactly(listOf(cartItemId, 2L))
 
-        val secondOrder = executor.submit<OrderResponse> { orderCommandService.createOrder(BUYER_ID, request(cartItemId)) }
+        val secondOrder = executor.submit<OrderResponse> { createOrderWithClaimKey(cartItemId) }
         assertThat(reserving[1].await(LIMIT_SECONDS, TimeUnit.SECONDS)).isTrue()
 
         releases[0].countDown()
@@ -331,7 +345,7 @@ class OrderCreateMergedCartItemMySqlIntegrationTest : OrderMySqlServiceTestSuppo
                 it.executeQuery().close()
             }
             val orders = cartItemIds.map { cartItemId ->
-                executor.submit<OrderResponse> { orderCommandService.createOrder(BUYER_ID, request(cartItemId)) }
+                executor.submit<OrderResponse> { createOrderWithClaimKey(cartItemId) }
             }
             awaitBothWaitingOnCartRow(orders)
             holder.rollback()

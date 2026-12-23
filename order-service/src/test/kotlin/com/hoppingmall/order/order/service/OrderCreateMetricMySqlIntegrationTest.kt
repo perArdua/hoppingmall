@@ -1,6 +1,8 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
+import com.hoppingmall.idempotency.PendingIdempotency
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -70,8 +72,14 @@ class OrderCreateMetricMySqlIntegrationTest : MySqlJpaTestSupport() {
         jdbcTemplate.execute("DROP TRIGGER IF EXISTS $FAILING_TRIGGER")
     }
 
+    @AfterEach
+    fun clearRequestContext() {
+        IdempotencyRequestContext.clear()
+    }
+
     @Test
     fun 주문_저장_트랜잭션이_커밋에서_실패하면_주문_생성_지표가_오르지_않는다() {
+        openClaimByCommitRequest()
         stubCart()
         val countBefore = createdCount()
         val amountBefore = amountTotal()
@@ -103,6 +111,12 @@ class OrderCreateMetricMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun createOrder() = orderCommandService.createOrder(BUYER_ID, OrderCreateRequest(cartItemIds = listOf(1L)))
+
+    private fun openClaimByCommitRequest() {
+        IdempotencyRequestContext.open(
+            PendingIdempotency("scoped-key", "POST", "/api/v1/orders", "fingerprint", 24)
+        )
+    }
 
     private fun stubCart() {
         val cartItem = CartItem.create(
