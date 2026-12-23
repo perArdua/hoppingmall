@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 @Service
 @Profile("!test")
-@ConditionalOnProperty(name = ["inventory.link-check.enabled"], havingValue = "true")
+@ConditionalOnProperty(name = ["inventory.mode"], havingValue = "bucket")
 class ReservationLinkCheckJob(
     private val inventoryReservationRepository: InventoryReservationRepository,
     private val bucketStockService: BucketStockService,
@@ -48,7 +48,6 @@ class ReservationLinkCheckJob(
     private var inventoryCacheEvictor: InventoryCacheEvictor? = null
 
     init {
-        require(bucketStockService.enabled) { "inventory.link-check.enabled requires inventory.mode=bucket" }
         Gauge.builder("inventory.linkcheck.queue_oldest_age_seconds", oldestAgeMs) { it.get() / 1000.0 }
             .description("now - oldest expires_at among RESERVED rows past expiry")
             .register(meterRegistry)

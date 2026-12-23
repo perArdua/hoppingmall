@@ -12,7 +12,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Duration
 import java.time.LocalDateTime
@@ -396,22 +395,6 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertThat(reservations.map { status(it) }).containsOnly("EXPIRED")
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
         assertConserved(PRODUCT_ID)
-    }
-
-    @Test
-    fun 링크_확인이_켜져_있으면_버킷_만료_잡은_아무것도_하지_않는다() {
-        seed(PRODUCT_ID)
-        val reservationId = reserve(PRODUCT_ID, 3)
-        makeExpired(reservationId)
-        val expiryJob = BucketReservationExpiryJob(
-            reservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000
-        )
-        ReflectionTestUtils.setField(expiryJob, "linkCheckEnabled", true)
-
-        expiryJob.expireReservations()
-
-        assertThat(status(reservationId)).isEqualTo("RESERVED")
-        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
     }
 
     private fun job(batchSize: Int = 500, budgetMs: Long = 2500) = ReservationLinkCheckJob(

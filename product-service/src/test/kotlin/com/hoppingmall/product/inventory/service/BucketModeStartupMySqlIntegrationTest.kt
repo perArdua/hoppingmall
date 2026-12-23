@@ -76,12 +76,6 @@ class BucketModeStartupMySqlIntegrationTest {
     }
 
     @Test
-    fun docker와_k8s_프로필은_링크_확인을_켠다() {
-        assertThat(inventorySwitches("application-docker.yml")).containsEntry("inventory.link-check.enabled", "true")
-        assertThat(inventorySwitches("application-k8s.yml")).containsEntry("inventory.link-check.enabled", "true")
-    }
-
-    @Test
     fun 단일_모드로_쌓인_재고와_예약이_있는_DB를_모드_변경_절차대로_배포_프로필_스위치로_켜면_버킷이_채워지고_예약_확정_취소_만료가_된다() {
         val pendingFromSingleMode = boot(mapOf("inventory.mode" to "single")).use { context ->
             val inventories = context.getBean(InventoryRepository::class.java)

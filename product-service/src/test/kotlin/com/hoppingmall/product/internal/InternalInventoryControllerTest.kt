@@ -2,6 +2,7 @@ package com.hoppingmall.product.internal
 
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
+import com.hoppingmall.product.inventory.service.BucketStockService
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -26,6 +27,9 @@ class InternalInventoryControllerTest {
 
     @Mock
     private lateinit var appliedRequestKeyGuard: AppliedRequestKeyGuard
+
+    @Mock
+    private lateinit var bucketStockService: BucketStockService
 
     @InjectMocks
     private lateinit var controller: InternalInventoryController

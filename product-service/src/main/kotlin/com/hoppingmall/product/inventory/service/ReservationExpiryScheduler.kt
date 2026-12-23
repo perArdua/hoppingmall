@@ -23,9 +23,6 @@ class ReservationExpiryScheduler(
 ) {
     private val logger = LoggerFactory.getLogger(ReservationExpiryScheduler::class.java)
 
-    @Value("\${inventory.expiry.enabled:true}")
-    private var expiryEnabled: Boolean = true
-
     @Value("\${inventory.expiry.limit:100}")
     private var expiryLimit: Int = 100
 
@@ -35,8 +32,6 @@ class ReservationExpiryScheduler(
     @Scheduled(fixedDelayString = "\${inventory.reservation.expiry-interval-ms:60000}")
     @Transactional
     fun expireReservations() {
-        if (!expiryEnabled) return
-
         val expiredReservations = inventoryReservationRepository.findExpiredReservations(
             status = ReservationStatus.RESERVED,
             now = LocalDateTime.now(),

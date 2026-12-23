@@ -197,33 +197,6 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
     }
 
     @Test
-    fun 버킷_만료_잡이_재고를_되돌린_뒤_재고를_조회하면_되돌아온_수량이_보인다() {
-        seedStock(PRODUCT_A, 80)
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
-        val reservationId = inventoryCommandService.reserveStock(PRODUCT_A, 3)
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(77)
-        makeExpired(reservationId)
-
-        expiryJob().expireReservations()
-
-        assertThat(status(reservationId)).isEqualTo("EXPIRED")
-        assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
-    }
-
-    @Test
-    fun 버킷_만료_잡의_캐시_삭제는_상품마다_복원이_커밋된_뒤에_실행된다() {
-        seedStock(PRODUCT_A, 80)
-        seedStock(PRODUCT_B, 40)
-        val reservations = inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
-        makeExpired(*reservations.values.toTypedArray())
-        val evictions = recordInventoryEvictions()
-
-        expiryJob().expireReservations()
-
-        assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 80), Eviction(PRODUCT_B, 40))
-    }
-
-    @Test
     fun 링크_확인_잡이_연결되지_않은_예약을_만료한_뒤_재고를_조회하면_되돌아온_수량이_보인다() {
         seedStock(PRODUCT_A, 80)
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
@@ -266,10 +239,6 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
 
         assertThat(evictions).containsExactlyInAnyOrder(Eviction(PRODUCT_A, 80), Eviction(PRODUCT_B, 40))
     }
-
-    private fun expiryJob() = wired(
-        BucketReservationExpiryJob(inventoryReservationRepository, bucketStockService, transactionManager, SimpleMeterRegistry(), true, 1000)
-    )
 
     private fun linkCheckJob() = wired(
         ReservationLinkCheckJob(
