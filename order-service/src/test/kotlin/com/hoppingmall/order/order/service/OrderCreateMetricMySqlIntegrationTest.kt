@@ -40,6 +40,7 @@ import java.math.BigDecimal
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    OrderCreationCheck::class,
     ReservationFence::class,
     OrderMetrics::class,
     OrderCreateMetricMySqlIntegrationTest.TestConfig::class

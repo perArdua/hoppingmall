@@ -131,7 +131,7 @@ class OrderAutoCancelAtTest {
         val inventoryCommandPort = mock<InventoryCommandPort>()
         val transactionTemplate = mock<TransactionTemplate>()
         val service = OrderCommandServiceImpl(
-            orderRepository, orderItemRepository, cartItemRepository, productQueryPort, inventoryCommandPort,
+            orderRepository, orderItemRepository, cartItemRepository, inventoryCommandPort,
             mock<OrderMetrics>(), transactionTemplate,
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
@@ -139,7 +139,8 @@ class OrderAutoCancelAtTest {
                 orderRepository, orderItemRepository, inventoryCommandPort,
                 mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
                 mock<RefundRepository>()
-            )
+            ),
+            OrderCreationCheck(cartItemRepository, productQueryPort)
         )
         val cartItem = CartItem.create(
             buyerId = BUYER_ID, productId = PRODUCT_ID, productName = "상품",

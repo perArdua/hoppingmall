@@ -95,14 +95,15 @@ class OrderCreateReservationCleanupTest {
         }
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
-            productQueryPort, inventoryCommandPort,
+            inventoryCommandPort,
             orderMetrics, transactionTemplate,
             fence, recorder,
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
                 orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
                 transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
-            )
+            ),
+            OrderCreationCheck(cartItemRepository, productQueryPort)
         )
         whenever(cartItemRepository.findAllById(listOf(1L, 2L))).thenReturn(
             listOf(cartItem(id = 1L, productId = 100L, quantity = 1), cartItem(id = 2L, productId = 200L, quantity = 2))

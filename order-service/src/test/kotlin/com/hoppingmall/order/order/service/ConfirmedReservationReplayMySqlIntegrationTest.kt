@@ -76,6 +76,7 @@ import java.util.concurrent.atomic.AtomicBoolean
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    OrderCreationCheck::class,
     OrderSagaConsumer::class,
     ReservationFence::class,
     IdempotencyService::class,
