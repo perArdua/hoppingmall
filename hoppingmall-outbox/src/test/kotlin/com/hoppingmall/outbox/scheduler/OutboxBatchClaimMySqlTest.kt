@@ -111,6 +111,7 @@ class OutboxBatchClaimMySqlTest {
         val kafka = countingKafka()
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone())
         val publisher = OutboxEventPublisher(
             outboxEventRepository,
             kafka.template,
@@ -119,7 +120,7 @@ class OutboxBatchClaimMySqlTest {
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafka.template, dataSource),
             OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
-            Clock.systemDefaultZone()
+            claimer
         )
 
         publisher.configureClaimMode()
@@ -306,6 +307,7 @@ class OutboxBatchClaimMySqlTest {
     private fun publisher(kafkaTemplate: KafkaTemplate<String, Any>): OutboxEventPublisher {
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
         return OutboxEventPublisher(
             outboxEventRepository,
             kafkaTemplate,
@@ -313,7 +315,8 @@ class OutboxBatchClaimMySqlTest {
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java))
+            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
+            claimer
         )
     }
 
@@ -357,6 +360,9 @@ class OutboxBatchClaimMySqlTest {
     ): OutboxEventPublisher {
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
+            ReflectionTestUtils.setField(it, "maxClaimAgeMs", maxClaimAgeMs)
+        }
         return OutboxEventPublisher(
             outboxEventRepository,
             kafkaTemplate,
@@ -365,10 +371,8 @@ class OutboxBatchClaimMySqlTest {
             backoff,
             OutboxPublisherStartupCheck(kafkaTemplate),
             OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
-            clock
-        ).also {
-            ReflectionTestUtils.setField(it, "maxClaimAgeMs", maxClaimAgeMs)
-        }
+            claimer
+        )
     }
 
     private class TransactionalKafka(

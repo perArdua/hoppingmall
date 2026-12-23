@@ -37,6 +37,7 @@ class OutboxPublisherMockMySqlStartupTest {
         .withBean(OutboxBrokerBackoff::class.java)
         .withBean(OutboxPublisherStartupCheck::class.java)
         .withBean(OutboxPublishResultRecorder::class.java)
+        .withBean(OutboxEventClaimer::class.java)
         .withBean(OutboxEventPublisher::class.java)
         .withBean(DataSource::class.java, { dataSourceReportingMySql() })
 

@@ -481,6 +481,7 @@ class OutboxBatchClaimSkewMySqlTest {
     private fun publisher(repository: OutboxEventRepository, kafkaTemplate: KafkaTemplate<String, Any>): OutboxEventPublisher {
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
+        val claimer = OutboxEventClaimer(repository, transactionManager)
         return OutboxEventPublisher(
             repository,
             kafkaTemplate,
@@ -488,7 +489,8 @@ class OutboxBatchClaimSkewMySqlTest {
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
             OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java))
+            OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java)),
+            claimer
         )
     }
 

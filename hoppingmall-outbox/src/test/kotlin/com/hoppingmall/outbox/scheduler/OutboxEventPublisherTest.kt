@@ -88,11 +88,12 @@ class OutboxEventPublisherTest {
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
         startupCheck = OutboxPublisherStartupCheck(kafkaTemplate)
         outboxEventPublisher = OutboxEventPublisher(
             outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
             OutboxBrokerBackoff(outboxMetrics), startupCheck,
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
         )
     }
 
@@ -1208,7 +1209,7 @@ class OutboxEventPublisherTest {
         val clock = MutableClock(START)
         val backoff = noJitterBackoff(clock)
         val publisher = batchClaimPublisher(clock, backoff)
-        ReflectionTestUtils.setField(publisher, "maxClaimAgeMs", 300_000L)
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(publisher, "claimer")!!, "maxClaimAgeMs", 300_000L)
         val now = LocalDateTime.now()
         val events = (1L..5L).map { createOutboxEvent(id = it, createdAt = now.minusSeconds(10 - it), partitionKey = "k$it") }
         stubClaim(*events.toTypedArray())
@@ -1607,12 +1608,14 @@ class OutboxEventPublisherTest {
         clock: Clock,
         backoff: OutboxBrokerBackoff = noJitterBackoff(clock)
     ): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
-            OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), clock
-        ).also {
+        OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
+        }.let { claimer ->
+            OutboxEventPublisher(
+                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
+                OutboxPublisherStartupCheck(kafkaTemplate),
+                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
+            )
         }
 
     private fun verifySkippedAfterRead(eventId: Long) {
@@ -1682,12 +1685,14 @@ class OutboxEventPublisherTest {
     }
 
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
-            Clock.systemDefaultZone()
-        )
+        OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
+            OutboxEventPublisher(
+                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
+                OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
+                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
+                claimer
+            )
+        }
 
     private fun dataSource(productName: String): DataSource {
         val metaData = mock<DatabaseMetaData>()

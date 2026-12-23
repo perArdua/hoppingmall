@@ -4,21 +4,17 @@ import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.repository.OutboxEventRepository
+import com.hoppingmall.outbox.scheduler.OutboxEventClaimer.ClaimExpiredException
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.support.SendResult
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.Clock
-import java.time.Duration
 import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -32,20 +28,14 @@ class OutboxEventPublisher(
     private val brokerBackoff: OutboxBrokerBackoff,
     private val startupCheck: OutboxPublisherStartupCheck,
     private val resultRecorder: OutboxPublishResultRecorder,
-    private val clock: Clock = Clock.systemDefaultZone()
+    private val claimer: OutboxEventClaimer
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
-    private val maxRetries = OutboxPublishResultRecorder.MAX_RETRIES
     private val transactionTemplate = TransactionTemplate(transactionManager)
-    private val claimTransactionTemplate = TransactionTemplate(transactionManager).apply {
-        isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED
-    }
     private val batchLock = ReentrantLock()
-    private val emptyClaim = ClaimedBatch(emptyList(), LocalDateTime.MIN)
-
-    @Value("\${outbox.publish.max-claim-age-ms:300000}")
-    private var maxClaimAgeMs: Long = 300_000
+    private val maxClaimAgeMs: Long
+        get() = claimer.maxClaimAgeMs()
 
     @PostConstruct
     fun configureClaimMode() {
@@ -66,7 +56,7 @@ class OutboxEventPublisher(
     }
 
     private fun publishLockedBatch(): BatchOutcome {
-        val claim = claimLockedBatch()
+        val claim = claimer.claimLockedBatch()
         if (claim.ids.isEmpty()) return BatchOutcome(locked = 0, halted = false)
 
         val claimedEvents = transactionTemplate.execute {
@@ -79,30 +69,6 @@ class OutboxEventPublisher(
         val outcome = publishClaimed(preparedEvents, claim.claimedAt)
         return BatchOutcome(locked = claim.ids.size, halted = outcome != PublishOutcome.PUBLISHED)
     }
-
-    private fun claimLockedBatch(): ClaimedBatch =
-        claimTransactionTemplate.execute {
-            val ids = outboxEventRepository.lockUnprocessedEventIds(
-                status = OutboxStatus.PENDING.name,
-                retryStatus = OutboxStatus.FAILED.name,
-                maxRetries = maxRetries,
-                limit = BATCH_LIMIT
-            )
-            if (ids.isEmpty()) return@execute emptyClaim
-            val claimedAt = claimTimestamp()
-            val updated = outboxEventRepository.claimEventsForPublish(
-                ids = ids,
-                nextStatus = OutboxStatus.RETRYING.name,
-                updatedAt = claimedAt,
-                pendingStatus = OutboxStatus.PENDING.name,
-                failedStatus = OutboxStatus.FAILED.name,
-                maxRetries = maxRetries
-            )
-            if (updated != ids.size) {
-                logger.warn("Outbox batch claim updated $updated rows for ${ids.size} locked ids")
-            }
-            ClaimedBatch(ids, claimedAt)
-        } ?: emptyClaim
 
     private fun prepareEvents(
         events: List<OutboxEvent>,
@@ -387,26 +353,10 @@ class OutboxEventPublisher(
         event.partitionKey ?: "${event.aggregateType}:${event.aggregateId}"
 
     private fun claimExpired(claimedAt: LocalDateTime): Boolean =
-        claimAgeMs(claimedAt) > maxClaimAgeMs
+        claimer.claimExpired(claimedAt)
 
     private fun releaseClaims(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
-        if (events.isEmpty()) return
-        transactionTemplate.executeWithoutResult {
-            val ids = events.mapNotNull { it.id }
-            val released = outboxEventRepository.releaseClaimedEvents(
-                ids = ids,
-                pendingStatus = OutboxStatus.PENDING,
-                updatedAt = LocalDateTime.now(),
-                claimedStatus = OutboxStatus.RETRYING,
-                claimedAt = claimedAt
-            )
-            if (released < ids.size) {
-                logger.warn(
-                    "Outbox released $released of ${ids.size} claimed events to PENDING; " +
-                        "the rest were re-claimed after claim at $claimedAt: ids=$ids"
-                )
-            }
-        }
+        claimer.releaseClaims(events, claimedAt)
     }
 
     private fun backOffAfterBrokerFailure(failure: Exception, events: List<OutboxEvent>) {
@@ -426,7 +376,7 @@ class OutboxEventPublisher(
 
     fun isBrokerBackingOff(): Boolean = brokerBackoff.isBackingOff()
 
-    fun staleClaimTimestamp(): LocalDateTime = claimTimestamp()
+    fun staleClaimTimestamp(): LocalDateTime = claimer.claimTimestamp()
 
     fun publishEvent(eventId: Long, claimedAt: LocalDateTime) {
         val event = transactionTemplate.execute {
@@ -440,19 +390,9 @@ class OutboxEventPublisher(
         publishPrepared(prepareEvents(listOf(event), claimedAt), claimedAt, STALE_CLAIM)
     }
 
-    private fun claimTimestamp(): LocalDateTime = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS)
-
     private fun ensureClaimFresh(claimedAt: LocalDateTime) {
-        val ageMs = claimAgeMs(claimedAt)
-        if (ageMs > maxClaimAgeMs) throw ClaimExpiredException(ageMs)
+        claimer.ensureClaimFresh(claimedAt)
     }
-
-    private fun claimAgeMs(claimedAt: LocalDateTime): Long =
-        Duration.between(claimedAt, LocalDateTime.now(clock)).toMillis()
-
-    private class ClaimExpiredException(val ageMs: Long) : RuntimeException("Outbox claim expired after ${ageMs}ms")
-
-    private data class ClaimedBatch(val ids: List<Long>, val claimedAt: LocalDateTime)
 
     private data class BatchOutcome(val locked: Int, val halted: Boolean)
 
@@ -466,7 +406,7 @@ class OutboxEventPublisher(
     }
 
     companion object {
-        private const val BATCH_LIMIT = 100
+        private const val BATCH_LIMIT = OutboxEventClaimer.BATCH_LIMIT
         private const val BATCH_CLAIM = "batch"
         private const val STALE_CLAIM = "stale"
     }
