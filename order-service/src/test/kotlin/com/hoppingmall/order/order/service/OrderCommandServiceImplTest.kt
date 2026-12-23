@@ -20,6 +20,7 @@ import com.hoppingmall.order.order.exception.OrderOutOfStockException
 import com.hoppingmall.order.order.exception.OrderReservationFencedException
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
@@ -110,7 +111,8 @@ class OrderCommandServiceImplTest {
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
             transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
-            fence, idempotencyTxRecorder
+            fence, idempotencyTxRecorder,
+            OrderStockReservation(inventoryCommandPort)
         )
     }
 

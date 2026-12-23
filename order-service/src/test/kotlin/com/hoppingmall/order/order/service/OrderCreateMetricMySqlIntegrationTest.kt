@@ -8,6 +8,7 @@ import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
@@ -37,6 +38,7 @@ import java.math.BigDecimal
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     ReservationFence::class,
     OrderMetrics::class,
     OrderCreateMetricMySqlIntegrationTest.TestConfig::class

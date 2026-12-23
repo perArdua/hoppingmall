@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.HttpPaymentQueryAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -126,7 +127,8 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             mock<ProductQueryPort>(), inventoryCommandPort,
             HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
             transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>(),
-            mock<ReservationFence>(), mock<IdempotencyTxRecorder>()
+            mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
+            OrderStockReservation(inventoryCommandPort)
         )
         return OrderTimeoutScheduler(
             orderRepository,

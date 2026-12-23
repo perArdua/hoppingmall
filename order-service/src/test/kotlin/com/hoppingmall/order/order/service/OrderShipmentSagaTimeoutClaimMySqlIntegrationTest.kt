@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.shipping.domain.Shipping
@@ -53,6 +54,7 @@ import javax.sql.DataSource
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     ReservationFence::class,
     ShippingCommandServiceImpl::class,
     OrderShipmentSagaTimeoutClaimMySqlIntegrationTest.TestConfig::class
