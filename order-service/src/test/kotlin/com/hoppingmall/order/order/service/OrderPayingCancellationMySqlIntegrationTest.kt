@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -62,6 +63,7 @@ import javax.sql.DataSource
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     ReservationFence::class,
     OrderSagaConsumer::class,
     HttpPaymentCommandAdapter::class,

@@ -8,6 +8,7 @@ import com.hoppingmall.order.internal.InternalOrderController
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate
     CartItemCommandServiceImpl::class,
     CartItemQueryServiceImpl::class,
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     ReservationFence::class,
     OrderMetrics::class,
     InternalOrderController::class,

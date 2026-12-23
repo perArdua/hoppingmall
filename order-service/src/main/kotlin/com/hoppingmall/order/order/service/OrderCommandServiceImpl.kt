@@ -17,8 +17,6 @@ import com.hoppingmall.order.order.exception.OrderCartChangedException
 import com.hoppingmall.order.order.exception.OrderEmptyItemsException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
-import com.hoppingmall.order.order.exception.OrderBusyException
-import com.hoppingmall.order.order.exception.OrderOutOfStockException
 import com.hoppingmall.order.order.exception.OrderPartiallyRefundedException
 import com.hoppingmall.order.order.exception.OrderPriceChangedException
 import com.hoppingmall.order.order.exception.OrderProductNotFoundException
@@ -29,6 +27,7 @@ import com.hoppingmall.order.order.exception.OrderTotalAmountExceededException
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
@@ -37,15 +36,11 @@ import com.hoppingmall.order.port.ProductQueryUnavailableException
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
-import com.hoppingmall.idempotency.IdempotencyConflictException
-import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.HttpClientErrorException
 import java.math.BigDecimal
 
 @Service
@@ -61,7 +56,8 @@ class OrderCommandServiceImpl(
     private val transactionTemplate: TransactionTemplate,
     private val refundRepository: RefundRepository,
     private val reservationFence: ReservationFence,
-    private val idempotencyTxRecorder: IdempotencyTxRecorder
+    private val idempotencyTxRecorder: IdempotencyTxRecorder,
+    private val orderStockReservation: OrderStockReservation
 ) : OrderCommandService {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -103,7 +99,7 @@ class OrderCommandServiceImpl(
         }
 
         val items = cartItems.groupBy { it.productId }.map { (productId, rows) -> productId to rows.sumOf { it.quantity } }
-        val reservationMap = reserveStock(items)
+        val reservationMap = orderStockReservation.reserveStock(items)
 
         val response = try {
             createOrderInTransaction(buyerId, request, cartItems, productMap, reservationMap, totalAmount)
@@ -201,22 +197,6 @@ class OrderCommandServiceImpl(
         } catch (e: ProductQueryUnavailableException) {
             throw OrderProductUnavailableException()
         }
-
-    private fun reserveStock(items: List<Pair<Long, Int>>): Map<Long, String> =
-        try {
-            inventoryCommandPort.batchReserveStock(items)
-        } catch (e: HttpClientErrorException.BadRequest) {
-            if (productErrorCode(e) == PRODUCT_INSUFFICIENT_STOCK) throw OrderOutOfStockException()
-            throw e
-        } catch (e: HttpClientErrorException.TooManyRequests) {
-            throw OrderBusyException()
-        } catch (e: HttpClientErrorException.Conflict) {
-            if (IdempotencyRequestContext.claimKey() != null) throw IdempotencyConflictException()
-            throw e
-        }
-
-    private fun productErrorCode(e: HttpClientErrorException): String? =
-        runCatching { errorBodyReader.readTree(e.responseBodyAsString).path("code").textValue() }.getOrNull()
 
     override fun cancelOrder(buyerId: Long, orderId: Long): OrderResponse {
         val order = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException() 
@@ -317,10 +297,5 @@ class OrderCommandServiceImpl(
                 inventoryCommandPort.increaseStock(orderItem.productId, orderItem.quantity)
             }
         }
-    }
-
-    companion object {
-        private const val PRODUCT_INSUFFICIENT_STOCK = "INV002"
-        private val errorBodyReader = ObjectMapper()
     }
 }

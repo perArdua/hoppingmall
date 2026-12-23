@@ -16,6 +16,7 @@ import com.hoppingmall.order.order.controller.OrderController
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.order.dto.response.OrderResponse
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
@@ -60,6 +61,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Import(
     JpaConfig::class,
     OrderCommandServiceImpl::class,
+    OrderStockReservation::class,
     ReservationFence::class,
     IdempotencyService::class,
     IdempotencyTxRecorder::class,

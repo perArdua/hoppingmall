@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -41,7 +42,7 @@ import java.util.Optional
 @DisplayName("공개 주문 상태 변경 API로 REFUNDED 요청")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [OrderController::class])
-@Import(SecurityConfig::class, OrderCommandServiceImpl::class, ShippingCommandServiceImpl::class)
+@Import(SecurityConfig::class, OrderCommandServiceImpl::class, OrderStockReservation::class, ShippingCommandServiceImpl::class)
 class OrderRefundedStatusRequestTest {
 
     @Autowired
