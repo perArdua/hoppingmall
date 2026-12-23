@@ -229,7 +229,7 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         val transactionTemplate = TransactionTemplate(transactionManager)
         val orderCommandService = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, mock<CartItemRepository>(),
-            mock<ProductQueryPort>(), inventoryCommandPort,
+            inventoryCommandPort,
             mock<OrderMetrics>(), transactionTemplate,
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
@@ -237,7 +237,8 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
                 orderRepository, orderItemRepository, inventoryCommandPort,
                 HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
                 transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
-            )
+            ),
+            OrderCreationCheck(mock<CartItemRepository>(), mock<ProductQueryPort>())
         )
         return OrderTimeoutScheduler(
             orderRepository,

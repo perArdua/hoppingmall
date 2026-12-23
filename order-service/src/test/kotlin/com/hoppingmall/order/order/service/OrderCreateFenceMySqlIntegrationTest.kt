@@ -41,6 +41,7 @@ import java.math.BigDecimal
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    OrderCreationCheck::class,
     ReservationFence::class,
     OrderCreateFenceScenarios.TestConfig::class
 )

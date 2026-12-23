@@ -50,6 +50,7 @@ import java.math.BigDecimal
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    OrderCreationCheck::class,
     OrderSagaConsumer::class,
     OrderTransactionalRollbackTest.TestConfig::class
 )

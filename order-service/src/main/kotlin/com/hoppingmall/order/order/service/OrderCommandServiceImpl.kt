@@ -7,25 +7,15 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
-import com.hoppingmall.order.order.dto.response.OrderPriceChange
 import com.hoppingmall.order.order.dto.response.OrderResponse
 import com.hoppingmall.order.order.dto.response.toCreatedResponse
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderCartChangedException
-import com.hoppingmall.order.order.exception.OrderEmptyItemsException
-import com.hoppingmall.order.order.exception.OrderPriceChangedException
-import com.hoppingmall.order.order.exception.OrderProductNotFoundException
-import com.hoppingmall.order.order.exception.OrderProductUnavailableException
 import com.hoppingmall.order.order.exception.OrderReservationFencedException
-import com.hoppingmall.order.order.exception.OrderSelfPurchaseException
-import com.hoppingmall.order.order.exception.OrderTotalAmountExceededException
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.ProductInfo
-import com.hoppingmall.order.port.ProductQueryPort
-import com.hoppingmall.order.port.ProductQueryUnavailableException
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -38,14 +28,14 @@ class OrderCommandServiceImpl(
     private val orderRepository: OrderRepository,
     private val orderItemRepository: OrderItemRepository,
     private val cartItemRepository: CartItemRepository,
-    private val productQueryPort: ProductQueryPort,
     private val inventoryCommandPort: InventoryCommandPort,
     private val orderMetrics: OrderMetrics,
     private val transactionTemplate: TransactionTemplate,
     private val reservationFence: ReservationFence,
     private val idempotencyTxRecorder: IdempotencyTxRecorder,
     private val orderStockReservation: OrderStockReservation,
-    private val orderCancellation: OrderCancellation
+    private val orderCancellation: OrderCancellation,
+    private val orderCreationCheck: OrderCreationCheck
 ) : OrderCommandService {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -54,35 +44,7 @@ class OrderCommandServiceImpl(
     private var payingTimeoutMinutes: Long = 15
 
     override fun createOrder(buyerId: Long, request: OrderCreateRequest): OrderResponse {
-        val cartItems = cartItemRepository.findAllById(request.cartItemIds)
-
-        if (cartItems.isEmpty() || cartItems.size != request.cartItemIds.distinct().size) {
-            throw OrderEmptyItemsException()
-        }
-
-        val hasOtherBuyerItem = cartItems.any { it.buyerId != buyerId }
-        if (hasOtherBuyerItem) {
-            throw OrderAccessDeniedException()
-        }
-
-        val productIds = cartItems.map { it.productId }.distinct()
-        val productMap = findProducts(productIds).associateBy { it.id }
-        productIds.forEach { productId ->
-            if (!productMap.containsKey(productId)) throw OrderProductNotFoundException()
-        }
-        if (productMap.values.any { it.sellerId == buyerId }) {
-            throw OrderSelfPurchaseException()
-        }
-
-        val priceChanges = priceChanges(cartItems, productMap, request)
-        if (priceChanges.isNotEmpty()) {
-            throw OrderPriceChangedException(priceChanges)
-        }
-
-        val totalAmount = cartItems.fold(BigDecimal.ZERO) { acc, it -> acc.add(productMap.getValue(it.productId).price.multiply(BigDecimal(it.quantity))) }
-        if (totalAmount > Order.MAX_TOTAL_AMOUNT) {
-            throw OrderTotalAmountExceededException()
-        }
+        val (cartItems, productMap, totalAmount) = orderCreationCheck.check(buyerId, request)
 
         val items = cartItems.groupBy { it.productId }.map { (productId, rows) -> productId to rows.sumOf { it.quantity } }
         val reservationMap = orderStockReservation.reserveStock(items)
@@ -157,32 +119,6 @@ class OrderCommandServiceImpl(
             throw OrderCartChangedException()
         }
     }
-
-    private fun priceChanges(
-        cartItems: List<CartItem>,
-        productMap: Map<Long, ProductInfo>,
-        request: OrderCreateRequest
-    ): List<OrderPriceChange> {
-        val expectedPrices = request.expectedPrices.associate { it.cartItemId to it.productPrice }
-        return cartItems.mapNotNull { cartItem ->
-            val expectedPrice = expectedPrices[cartItem.id] ?: return@mapNotNull null
-            val currentPrice = productMap.getValue(cartItem.productId).price
-            if (expectedPrice.compareTo(currentPrice) == 0) return@mapNotNull null
-            OrderPriceChange(
-                cartItemId = cartItem.id!!,
-                productId = cartItem.productId,
-                expectedPrice = expectedPrice,
-                currentPrice = currentPrice
-            )
-        }
-    }
-
-    private fun findProducts(productIds: List<Long>): List<ProductInfo> =
-        try {
-            productQueryPort.findProductsByIds(productIds)
-        } catch (e: ProductQueryUnavailableException) {
-            throw OrderProductUnavailableException()
-        }
 
     override fun cancelOrder(buyerId: Long, orderId: Long): OrderResponse =
         orderCancellation.cancelOrder(buyerId, orderId)
