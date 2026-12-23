@@ -203,6 +203,19 @@ class InventoryModeGuardTest {
     }
 
     @Test
+    fun 동시에_single_인스턴스가_먼저_기록했으면_bucket_인스턴스는_다시_읽은_기록과_비교해_기동을_막는다() {
+        runAsBucket(8)
+        whenever(inventoryRuntimeModeStore.find()).thenReturn(null, recorded("single", null))
+        whenever(inventoryRuntimeModeStore.hasBuckets()).thenReturn(false)
+        doThrow(DuplicateKeyException("duplicate id")).whenever(inventoryRuntimeModeStore).insert(any())
+
+        assertThatThrownBy { guard.afterSingletonsInstantiated() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("DB=single, 이 인스턴스=bucket(bucket.count=8)")
+            .hasMessageContaining(InventoryModeGuard.PROCEDURE)
+    }
+
+    @Test
     fun 동시에_같은_모드의_인스턴스가_먼저_기록했으면_다시_읽은_기록으로_뜬다() {
         runAsBucket(8)
         whenever(inventoryRuntimeModeStore.find()).thenReturn(null, recorded("bucket", 8))
