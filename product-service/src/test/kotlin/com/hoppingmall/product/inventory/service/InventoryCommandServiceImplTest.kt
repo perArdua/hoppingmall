@@ -280,7 +280,7 @@ class InventoryCommandServiceImplTest {
         val cache = stubInventoryCache()
         val asyncEvictor = mock<InventoryCacheAsyncEvictor>()
         service.asyncCacheEvictor = asyncEvictor
-        stubReservable(1L, 2L)
+        stubReservable()
         TransactionSynchronizationManager.initSynchronization()
         try {
             service.batchReserveStock(listOf(2L to 5, 1L to 3))
