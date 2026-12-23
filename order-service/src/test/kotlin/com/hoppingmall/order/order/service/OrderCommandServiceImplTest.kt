@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.order.domain.Order
@@ -87,6 +88,12 @@ class OrderCommandServiceImplTest {
     @Mock
     private lateinit var refundRepository: RefundRepository
 
+    @Mock
+    private lateinit var fence: ReservationFence
+
+    @Mock
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
     private lateinit var service: OrderCommandServiceImpl
 
     @BeforeEach
@@ -101,6 +108,9 @@ class OrderCommandServiceImplTest {
             productQueryPort, inventoryCommandPort, paymentCommandPort,
             transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
         )
+        Mockito.lenient().`when`(fence.enabled).thenReturn(true)
+        service.reservationFence = fence
+        service.idempotencyTxRecorder = idempotencyTxRecorder
     }
 
     @Test
@@ -236,9 +246,7 @@ class OrderCommandServiceImplTest {
             .thenReturn(listOf(createProductInfo(id = 100L, sellerId = 5L), createProductInfo(id = 200L, sellerId = 5L)))
         whenever(inventoryCommandPort.batchReserveStock(listOf(100L to 1, 200L to 2)))
             .thenReturn(mapOf(100L to "rsv-1", 200L to "rsv-1"))
-        val fence = enabledFence()
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
-        service.reservationFence = fence
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderReservationFencedException::class.java)
@@ -255,10 +263,8 @@ class OrderCommandServiceImplTest {
     @Test
     fun fence_충돌_뒤_예약_취소가_실패해도_ORD009가_그대로_나간다() {
         stubCartOfTwoRowsForOneProduct()
-        val fence = enabledFence()
         whenever(fence.link(any())).thenReturn(listOf("rsv-1"))
         whenever(inventoryCommandPort.cancelReservations(any())).thenThrow(RuntimeException("재고 서비스 연결 실패"))
-        service.reservationFence = fence
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L))) }
             .isInstanceOf(OrderReservationFencedException::class.java)
@@ -271,9 +277,7 @@ class OrderCommandServiceImplTest {
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         stubCartClaim()
-        val fence = enabledFence()
         whenever(fence.link(any())).thenReturn(emptyList())
-        service.reservationFence = fence
 
         val result = service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L)))
 
@@ -289,9 +293,7 @@ class OrderCommandServiceImplTest {
         stubCartOfTwoRowsForOneProduct()
         stubOrderSave()
         stubCartClaim()
-        val fence = mock<ReservationFence>()
         whenever(fence.enabled).thenReturn(false)
-        service.reservationFence = fence
 
         val result = service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L, 2L)))
 
@@ -341,12 +343,6 @@ class OrderCommandServiceImplTest {
 
     private fun stubCartClaim() {
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(1)
-    }
-
-    private fun enabledFence(): ReservationFence {
-        val fence = mock<ReservationFence>()
-        whenever(fence.enabled).thenReturn(true)
-        return fence
     }
 
     private fun stubCartOfTwoRowsForOneProduct() {

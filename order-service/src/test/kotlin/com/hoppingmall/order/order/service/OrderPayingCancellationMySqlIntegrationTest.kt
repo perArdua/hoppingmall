@@ -3,6 +3,7 @@ package com.hoppingmall.order.order.service
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.hoppingmall.common.event.KafkaEventMapper
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.domain.Order
@@ -61,6 +62,7 @@ import javax.sql.DataSource
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(
     OrderCommandServiceImpl::class,
+    ReservationFence::class,
     OrderSagaConsumer::class,
     HttpPaymentCommandAdapter::class,
     OrderPayingCancellationMySqlIntegrationTest.TestConfig::class
@@ -103,6 +105,9 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @MockitoBean
     private lateinit var sagaCompensationMetrics: SagaCompensationMetrics
+
+    @MockitoBean
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @BeforeEach
     fun setUp() {
