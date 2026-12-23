@@ -625,6 +625,7 @@ abstract class ReservationRequestKeyMySqlIntegrationTest : MySqlIntegrationTestS
 
 @DisplayName("single 모드 예약 요청 키 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleReservationRequestKeyMySqlIntegrationTest : ReservationRequestKeyMySqlIntegrationTest() {
 
     override val lockedTable = "inventories"

@@ -116,6 +116,7 @@ abstract class ProductStatisticsSchedulerConcurrentUpdateScenarios : MySqlIntegr
 
 @DisplayName("single 모드 장바구니·재고 집계 스케줄러 동시 갱신 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleProductStatisticsSchedulerConcurrentUpdateMySqlIntegrationTest : ProductStatisticsSchedulerConcurrentUpdateScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

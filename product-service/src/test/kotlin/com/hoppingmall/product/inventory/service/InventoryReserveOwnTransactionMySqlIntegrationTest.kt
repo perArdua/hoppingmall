@@ -195,6 +195,7 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
 
 @DisplayName("single 모드 재고 예약의 자기 트랜잭션 실행 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleInventoryReserveOwnTransactionMySqlIntegrationTest : InventoryReserveOwnTransactionScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

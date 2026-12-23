@@ -108,6 +108,7 @@ abstract class ReserveQuantityValidationScenarios : MySqlIntegrationTestSupport(
 
 @DisplayName("single 모드 재고 예약 수량 검증 MySQL 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleReserveQuantityValidationMySqlIntegrationTest : ReserveQuantityValidationScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

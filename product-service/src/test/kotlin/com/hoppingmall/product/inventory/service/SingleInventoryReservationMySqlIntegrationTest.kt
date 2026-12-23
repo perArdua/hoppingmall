@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
+import org.springframework.test.context.TestPropertySource
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,7 @@ import kotlin.random.Random
 
 @DisplayName("single 모드 재고 예약 MySQL 회귀 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleInventoryReservationMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
@@ -34,7 +36,7 @@ class SingleInventoryReservationMySqlIntegrationTest : MySqlIntegrationTestSuppo
     private lateinit var inventoryRepository: InventoryRepository
 
     @Test
-    fun 기본_설정은_single_모드이고_예약이_버킷_행을_쓰지_않는다() {
+    fun single_모드는_예약이_버킷_행을_쓰지_않는다() {
         seed(PRODUCT_A, 10)
 
         inventoryCommandService.reserveStock(PRODUCT_A, 3)

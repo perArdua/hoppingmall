@@ -185,6 +185,7 @@ abstract class ConfirmedReservationCancelScenarios : MySqlIntegrationTestSupport
 
 @DisplayName("single 모드 확정된 예약 취소 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleConfirmedReservationCancelMySqlIntegrationTest : ConfirmedReservationCancelScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {
