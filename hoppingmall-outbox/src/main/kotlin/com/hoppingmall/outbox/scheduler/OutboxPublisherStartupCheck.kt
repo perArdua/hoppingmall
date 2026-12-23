@@ -11,13 +11,13 @@ import javax.sql.DataSource
 @Component
 class OutboxPublisherStartupCheck(
     private val kafkaTemplate: KafkaTemplate<String, Any>,
+    private val claimer: OutboxEventClaimer,
     private val dataSource: DataSource? = null
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
-
-    @Value("\${outbox.publish.max-claim-age-ms:300000}")
-    private var maxClaimAgeMs: Long = 300_000
+    private val maxClaimAgeMs: Long
+        get() = claimer.maxClaimAgeMs()
 
     @Value("\${outbox.maintenance.stale-threshold-ms:600000}")
     private var staleThresholdMs: Long = 600_000

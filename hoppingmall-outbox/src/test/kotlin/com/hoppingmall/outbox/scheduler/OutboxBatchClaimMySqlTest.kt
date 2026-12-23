@@ -118,7 +118,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            OutboxPublisherStartupCheck(kafka.template, dataSource),
+            OutboxPublisherStartupCheck(kafka.template, claimer, dataSource),
             OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             claimer
         )
@@ -314,7 +314,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublisherStartupCheck(kafkaTemplate, claimer),
             OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             claimer
         )
@@ -369,7 +369,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             backoff,
-            OutboxPublisherStartupCheck(kafkaTemplate),
+            OutboxPublisherStartupCheck(kafkaTemplate, claimer),
             OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
             claimer
         )

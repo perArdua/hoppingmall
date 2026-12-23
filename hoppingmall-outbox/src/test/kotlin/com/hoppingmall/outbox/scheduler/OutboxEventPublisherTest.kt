@@ -89,7 +89,7 @@ class OutboxEventPublisherTest {
     fun setUp() {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
-        startupCheck = OutboxPublisherStartupCheck(kafkaTemplate)
+        startupCheck = OutboxPublisherStartupCheck(kafkaTemplate, claimer)
         outboxEventPublisher = OutboxEventPublisher(
             outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
             OutboxBrokerBackoff(outboxMetrics), startupCheck,
@@ -1613,7 +1613,7 @@ class OutboxEventPublisherTest {
         }.let { claimer ->
             OutboxEventPublisher(
                 outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
-                OutboxPublisherStartupCheck(kafkaTemplate),
+                OutboxPublisherStartupCheck(kafkaTemplate, claimer),
                 OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
             )
         }
@@ -1688,7 +1688,7 @@ class OutboxEventPublisherTest {
         OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
             OutboxEventPublisher(
                 outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
-                OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
+                OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
                 OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
                 claimer
             )
