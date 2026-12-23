@@ -58,6 +58,9 @@ class InventoryReservationServiceTest {
     private lateinit var cacheManagerProvider: ObjectProvider<CacheManager>
 
     @Mock
+    private lateinit var asyncCacheEvictor: InventoryCacheAsyncEvictor
+
+    @Mock
     private lateinit var keyedReservationInserter: KeyedReservationInserter
 
     @Spy

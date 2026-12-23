@@ -69,6 +69,9 @@ class InventoryCommandServiceBucketModeTest {
     private lateinit var cacheManagerProvider: ObjectProvider<CacheManager>
 
     @Mock
+    private lateinit var asyncCacheEvictor: InventoryCacheAsyncEvictor
+
+    @Mock
     private lateinit var keyedReservationInserter: KeyedReservationInserter
 
     @Spy
@@ -233,47 +236,31 @@ class InventoryCommandServiceBucketModeTest {
     }
 
     @Test
-    fun 비동기_삭제가_켜지면_커밋_뒤_삭제를_실행기에_넘기고_직접_지우지_않는다() {
+    fun 배치_예약의_캐시_삭제는_커밋_뒤_실행기에_넘기고_직접_지우지_않는다() {
         val cacheManager = mock<CacheManager>()
         val cache = mock<Cache>()
-        val asyncEvictor = mock<InventoryCacheAsyncEvictor>()
         whenever(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager)
         whenever(cacheManager.getCache("inventory")).thenReturn(cache)
-        service.asyncCacheEvictor = asyncEvictor
 
         runAfterCommit { service.batchReserveStock(listOf(1L to 1)) }
 
-        verify(asyncEvictor).submit(argThat { toList() == listOf(1L) })
+        verify(asyncCacheEvictor).submit(argThat { toList() == listOf(1L) })
         verify(cache, never()).evict(any())
     }
 
     @Test
-    fun 비동기_삭제가_꺼져_있으면_커밋_뒤_직접_지운다() {
+    fun 예약_취소의_캐시_삭제는_실행기에_넘기지_않고_직접_한다() {
         val cacheManager = mock<CacheManager>()
         val cache = mock<Cache>()
-        whenever(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager)
-        whenever(cacheManager.getCache("inventory")).thenReturn(cache)
-
-        runAfterCommit { service.batchReserveStock(listOf(1L to 1)) }
-
-        verify(cache).evict(1L)
-    }
-
-    @Test
-    fun 비동기_삭제가_켜져도_예약_취소의_캐시_삭제는_직접_한다() {
-        val cacheManager = mock<CacheManager>()
-        val cache = mock<Cache>()
-        val asyncEvictor = mock<InventoryCacheAsyncEvictor>()
         whenever(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager)
         whenever(cacheManager.getCache("inventory")).thenReturn(cache)
         whenever(inventoryReservationRepository.findIdsByReservationIdIn(listOf("r1"))).thenReturn(listOf(11L))
         whenever(inventoryReservationRepository.lockCancellable(listOf(11L))).thenReturn(listOf(arrayOf<Any>(11L, 1L, 2)))
-        service.asyncCacheEvictor = asyncEvictor
 
         runAfterCommit { service.cancelReservation("r1") }
 
         verify(cache).evict(1L)
-        verify(asyncEvictor, never()).submit(any())
+        verify(asyncCacheEvictor, never()).submit(any())
     }
 
     private fun runAfterCommit(block: () -> Unit) {
