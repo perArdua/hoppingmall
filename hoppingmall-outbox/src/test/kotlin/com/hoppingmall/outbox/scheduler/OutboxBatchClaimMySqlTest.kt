@@ -118,8 +118,8 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            Clock.systemDefaultZone(),
-            dataSource
+            OutboxPublisherStartupCheck(kafka.template, dataSource),
+            Clock.systemDefaultZone()
         )
 
         publisher.configureClaimMode()
@@ -312,7 +312,8 @@ class OutboxBatchClaimMySqlTest {
             Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java))
+            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+            OutboxPublisherStartupCheck(kafkaTemplate)
         )
     }
 
@@ -363,6 +364,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             backoff,
+            OutboxPublisherStartupCheck(kafkaTemplate),
             clock
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", maxClaimAgeMs)

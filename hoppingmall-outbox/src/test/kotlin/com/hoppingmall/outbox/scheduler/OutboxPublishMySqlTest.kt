@@ -173,7 +173,13 @@ class OutboxPublishMySqlTest {
     @Configuration
     @EntityScan(basePackageClasses = [OutboxEvent::class])
     @EnableJpaRepositories(basePackageClasses = [OutboxEventRepository::class])
-    @Import(OutboxEventPublisher::class, OutboxBrokerBackoff::class, OutboxPublishWaker::class, OutboxEventWriter::class)
+    @Import(
+        OutboxEventPublisher::class,
+        OutboxBrokerBackoff::class,
+        OutboxPublisherStartupCheck::class,
+        OutboxPublishWaker::class,
+        OutboxEventWriter::class
+    )
     class TestConfig {
 
         @Bean

@@ -487,7 +487,8 @@ class OutboxBatchClaimSkewMySqlTest {
             Mockito.mock(OutboxMetrics::class.java),
             converter,
             transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java))
+            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+            OutboxPublisherStartupCheck(kafkaTemplate)
         )
     }
 
