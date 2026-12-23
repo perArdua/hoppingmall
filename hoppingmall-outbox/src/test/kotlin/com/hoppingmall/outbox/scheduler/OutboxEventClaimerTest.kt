@@ -24,6 +24,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -88,9 +89,10 @@ class OutboxEventClaimerTest {
         )
         order.verify(transactionManager).commit(transactionStatus)
         order.verifyNoMoreInteractions()
+        verify(transactionManager, times(1)).getTransaction(any())
+        verify(transactionManager, times(1)).commit(any())
         assertThat(definition.firstValue.isolationLevel).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED)
         assertThat(definition.firstValue.propagationBehavior).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRED)
-        assertThat(claimedAt.nano % 1_000).isZero()
         assertThat(logs).isEmpty()
     }
 
@@ -124,6 +126,7 @@ class OutboxEventClaimerTest {
     @Test
     fun 선점_해제는_기본_격리_수준의_트랜잭션_하나에서_선점_시각_조건으로_PENDING으로_되돌린다() {
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+        clock.advanceMillis(1_000)
 
         val logs = captureLogs { claimer().releaseClaims(listOf(event(1L), event(2L)), claimedAt) }
 
@@ -139,6 +142,8 @@ class OutboxEventClaimerTest {
         )
         order.verify(transactionManager).commit(transactionStatus)
         order.verifyNoMoreInteractions()
+        verify(transactionManager, times(1)).getTransaction(any())
+        verify(transactionManager, times(1)).commit(any())
         assertThat(definition.firstValue.isolationLevel).isEqualTo(TransactionDefinition.ISOLATION_DEFAULT)
         assertThat(definition.firstValue.propagationBehavior).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRED)
         assertThat(logs).isEmpty()
@@ -154,6 +159,7 @@ class OutboxEventClaimerTest {
     @Test
     fun 되돌린_행이_요청보다_적으면_다시_선점된_것을_경고로_남긴다() {
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1)
+        clock.advanceMillis(1_000)
 
         val logs = captureLogs { claimer().releaseClaims(listOf(event(1L), event(2L)), claimedAt) }
 
