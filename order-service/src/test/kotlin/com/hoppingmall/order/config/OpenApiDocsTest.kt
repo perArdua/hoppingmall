@@ -11,14 +11,19 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.mock
+import org.redisson.api.RedissonClient
 import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.context.annotation.Bean
 import org.springframework.http.MediaType
 import org.springframework.test.context.DynamicPropertyRegistry
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.util.UUID
 
 @DisplayName("API 명세와 실제 응답 모양 비교")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -65,6 +70,7 @@ class OpenApiDocsTest {
         val response = send(
             request("/api/v1/orders").buyer()
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
         )
 
@@ -159,6 +165,13 @@ class OpenApiDocsTest {
 
     private fun fieldNames(node: JsonNode): List<String> = node.fieldNames().asSequence().toList()
 
+    @TestConfiguration(proxyBeanMethods = false)
+    class RedissonClientStandIn {
+
+        @Bean
+        fun redissonClient(): RedissonClient = mock()
+    }
+
     companion object {
         private val objectMapper = ObjectMapper()
         private val httpClient: HttpClient = HttpClient.newHttpClient()
@@ -188,7 +201,7 @@ class OpenApiDocsTest {
                 DynamicPropertyRegistry { name, valueSupplier -> properties[name] = valueSupplier.get().toString() },
                 "order_api_docs_test"
             )
-            context = SpringApplicationBuilder(OrderServiceApplication::class.java)
+            context = SpringApplicationBuilder(OrderServiceApplication::class.java, RedissonClientStandIn::class.java)
                 .run(*properties.map { (key, value) -> "--$key=$value" }.toTypedArray())
             port = context.environment.getRequiredProperty("local.server.port", Int::class.java)
         }

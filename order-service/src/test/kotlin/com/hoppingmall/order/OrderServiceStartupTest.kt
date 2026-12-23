@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.redisson.api.RedissonClient
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
@@ -16,6 +17,7 @@ import org.springframework.security.web.SecurityFilterChain
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 
 @DisplayName("gRPC 서버·보안 자동 구성을 포함한 order 전체 컨텍스트 기동")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -33,6 +35,9 @@ class OrderServiceStartupTest {
 
     @Autowired
     private lateinit var context: ApplicationContext
+
+    @MockitoBean
+    private lateinit var redissonClient: RedissonClient
 
     @Test
     fun grpc_프로필에서_gRPC_서버와_보안_설정을_포함한_컨텍스트가_뜬다() {
