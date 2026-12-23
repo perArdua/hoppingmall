@@ -159,7 +159,7 @@ abstract class InventoryReserveCacheAsyncScenarios : MySqlIntegrationTestSupport
     }
 }
 
-@DisplayName("single 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayName("single 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (비동기 삭제)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class SingleInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {
 
@@ -170,7 +170,7 @@ class SingleInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCac
     override fun committedStockSql(): String = "SELECT stock_quantity FROM inventories WHERE product_id = ?"
 }
 
-@DisplayName("bucket 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (기본값, 비동기 삭제)")
+@DisplayName("bucket 모드 재고 예약 뒤 재고 캐시 MySQL 통합 테스트 (비동기 삭제)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class BucketInventoryReserveCacheAsyncMySqlIntegrationTest : InventoryReserveCacheAsyncScenarios() {
