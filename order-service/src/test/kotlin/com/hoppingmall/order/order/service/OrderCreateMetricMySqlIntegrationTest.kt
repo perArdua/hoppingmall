@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -60,6 +61,9 @@ class OrderCreateMetricMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @MockitoBean
     private lateinit var transactionalEventPublisher: TransactionalEventPublisher
+
+    @MockitoBean
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @AfterEach
     fun dropTrigger() {

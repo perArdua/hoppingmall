@@ -166,47 +166,6 @@ class OutboxClaimedMarkMySqlTest {
     }
 
     @Test
-    fun 정상_완료_뒤_행의_모든_열이_기존_save_방식과_같다() {
-        val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
-
-        val (old, oldWindow) = runAndSnapshot(Seed("same", "PENDING", 0, createdAt)) {
-            plainPublisher(fakeKafka().template).publishPendingEvents()
-        }
-        val (new, newWindow) = runAndSnapshot(Seed("same", "PENDING", 0, createdAt)) {
-            batchPublisher(fakeKafka().template).publishPendingEvents()
-        }
-
-        assertSameExceptTimes(old, new)
-        assertThat(new["status"]).isEqualTo("PUBLISHED")
-        assertThat(new["processed"]).isEqualTo(true)
-        assertTimeRule(old, oldWindow)
-        assertTimeRule(new, newWindow)
-    }
-
-    @Test
-    fun 실패_표시_뒤_행의_모든_열이_기존_save_방식과_같다() {
-        listOf(0, 2).forEach { retry ->
-            val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
-            val status = if (retry == 0) "PENDING" else "FAILED"
-
-            val (old, _) = runAndSnapshot(Seed("same", status, retry, createdAt)) {
-                plainPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
-                    .publishPendingEvents()
-            }
-            val (new, _) = runAndSnapshot(Seed("same", status, retry, createdAt)) {
-                batchPublisher(fakeKafka(failWith = RecordTooLargeException("record too large")).template)
-                    .publishPendingEvents()
-            }
-
-            assertSameExceptTimes(old, new)
-            assertThat(new["retry_count"]).isEqualTo(retry + 1)
-            assertThat(new["processed"]).isEqualTo(retry == 2)
-            assertThat(new["processed_at"] != null).isEqualTo(retry == 2)
-            assertThat(old["processed_at"] != null).isEqualTo(retry == 2)
-        }
-    }
-
-    @Test
     fun 복구가_선점한_뒤_한도_안이면_보내고_완료로_표시한다() {
         insertStale("s1")
         val kafka = fakeKafka()
@@ -328,27 +287,6 @@ class OutboxClaimedMarkMySqlTest {
     }
 
     @Test
-    fun 브로커_실패_뒤_행의_모든_열이_기존_save_방식과_같다() {
-        listOf(0, 2).forEach { retry ->
-            val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
-            val status = if (retry == 0) "PENDING" else "FAILED"
-
-            val (old, _) = runAndSnapshot(Seed("same", status, retry, createdAt)) {
-                plainPublisher(fakeKafka(failWith = TimeoutException("broker down")).template).publishPendingEvents()
-            }
-            val (new, _) = runAndSnapshot(Seed("same", status, retry, createdAt)) {
-                batchPublisher(fakeKafka(failWith = TimeoutException("broker down")).template).publishPendingEvents()
-            }
-
-            assertSameExceptTimes(old, new)
-            assertThat(new["status"]).isEqualTo("PENDING")
-            assertThat(new["retry_count"]).isEqualTo(retry)
-            assertThat(new["processed"]).isEqualTo(false)
-            assertThat(new["processed_at"]).isNull()
-        }
-    }
-
-    @Test
     fun 정상_완료_뒤_행은_PUBLISHED로_처리가_끝나고_완료_시각과_갱신_시각만_새로_찍힌다() {
         val createdAt = LocalDateTime.now().minusMinutes(1).truncatedTo(ChronoUnit.MICROS)
 
@@ -447,24 +385,6 @@ class OutboxClaimedMarkMySqlTest {
 
         assertThat(kafka.committed.keys).containsExactly("parked")
         assertThat(row("parked")["status"]).isEqualTo("PUBLISHED")
-    }
-
-    @Test
-    fun 일괄_선점이_꺼져_있으면_복구는_시계를_보지_않고_현재_시각으로_선점해_기존처럼_발행한다() {
-        insertStale("s1")
-        val kafka = fakeKafka()
-        val clock = TestClock(Instant.now().minus(Duration.ofDays(1)), stepMillis = 60_000)
-        val publisher = plainPublisher(kafka.template, clock = clock).also {
-            ReflectionTestUtils.setField(it, "maxClaimAgeMs", 1L)
-        }
-        val before = LocalDateTime.now().minusSeconds(1)
-
-        scheduler(publisher).handleStaleEvents()
-
-        assertThat(kafka.committed.keys).containsExactly("s1")
-        val published = row("s1")
-        assertThat(published["status"]).isEqualTo("PUBLISHED")
-        assertThat(time(published["updated_at"])).isAfter(before)
     }
 
     @Test
@@ -577,16 +497,6 @@ class OutboxClaimedMarkMySqlTest {
         else -> value as LocalDateTime
     }
 
-    private fun runAndSnapshot(seed: Seed, action: () -> Unit): Pair<Map<String, Any?>, Pair<LocalDateTime, LocalDateTime>> {
-        insert(listOf(seed))
-        val start = LocalDateTime.now().minusSeconds(1)
-        action()
-        val end = LocalDateTime.now().plusSeconds(1)
-        val snapshot = row(seed.key)
-        jdbcTemplate.update("DELETE FROM outbox_events")
-        return snapshot to (start to end)
-    }
-
     private class Tracked(
         val before: Map<String, Any?>,
         val after: Map<String, Any?>,
@@ -616,16 +526,6 @@ class OutboxClaimedMarkMySqlTest {
         }
     }
 
-    private fun assertSameExceptTimes(old: Map<String, Any?>, new: Map<String, Any?>) {
-        assertThat(new.keys).isEqualTo(old.keys)
-        old.keys.filter { it !in TIME_RULE_COLUMNS && it != "id" }.forEach { column ->
-            assertThat(new[column]).describedAs(column).isEqualTo(old[column])
-        }
-        TIME_RULE_COLUMNS.forEach { column ->
-            assertThat(new[column] == null).describedAs(column).isEqualTo(old[column] == null)
-        }
-    }
-
     private fun assertTimeRule(row: Map<String, Any?>, window: Pair<LocalDateTime, LocalDateTime>) {
         val processedAt = time(row["processed_at"])!!
         val updatedAt = time(row["updated_at"])!!
@@ -651,20 +551,6 @@ class OutboxClaimedMarkMySqlTest {
         ).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", 500L)
         }
-
-    private fun plainPublisher(
-        kafkaTemplate: KafkaTemplate<String, Any>,
-        clock: Clock = Clock.systemDefaultZone()
-    ): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository,
-            kafkaTemplate,
-            Mockito.mock(OutboxMetrics::class.java),
-            passingConverter(),
-            transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            clock
-        ).also { ReflectionTestUtils.setField(it, "batchClaim", false) }
 
     private fun scheduler(publisher: OutboxEventPublisher): OutboxMaintenanceScheduler =
         OutboxMaintenanceScheduler(outboxEventRepository, publisher, transactionManager)
@@ -742,7 +628,6 @@ class OutboxClaimedMarkMySqlTest {
     class TestConfig
 
     companion object {
-        private val TIME_RULE_COLUMNS = setOf("processed_at", "updated_at")
         private val CLAIM_SEED_AT: LocalDateTime = LocalDateTime.of(2026, 11, 20, 0, 0, 0, 111_111_000)
         private val CLAIM_SEEDS = listOf(
             ClaimSeed("pending", "PENDING", 0, false),

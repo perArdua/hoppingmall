@@ -76,7 +76,7 @@ class OutboxMaintenanceScheduler(
                 outboxEventRepository.claimStaleEvent(
                     id = eventId,
                     nextStatus = OutboxStatus.RETRYING,
-                    updatedAt = guardedClaimAt ?: LocalDateTime.now(),
+                    updatedAt = guardedClaimAt,
                     cutoffDate = cutoffDate,
                     maxRetries = maxRetries,
                     statuses = listOf(OutboxStatus.PENDING, OutboxStatus.FAILED, OutboxStatus.RETRYING)

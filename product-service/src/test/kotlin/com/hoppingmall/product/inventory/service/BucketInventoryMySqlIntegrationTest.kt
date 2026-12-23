@@ -34,7 +34,7 @@ import kotlin.random.Random
 
 @DisplayName("bucket 모드 재고 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64", "inventory.cache.evict-async=false"])
+@TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
@@ -431,6 +431,7 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(queryService.getStock(productId).stockQuantity).isEqualTo(77)
 
         commandService.batchReserveStock(listOf(productId to 2))
+        awaitAsyncInventoryCacheEvictions()
 
         assertThat(queryService.getStock(productId).stockQuantity).isEqualTo(75)
         assertThat(inventoryRowStock(productId)).isEqualTo(80)

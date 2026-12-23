@@ -69,7 +69,7 @@ class InventoryCommandServiceBucketModeTest {
     private lateinit var cacheManagerProvider: ObjectProvider<CacheManager>
 
     @Mock
-    private lateinit var asyncCacheEvictor: InventoryCacheAsyncEvictor
+    private lateinit var asyncEvictor: InventoryCacheAsyncEvictor
 
     @Mock
     private lateinit var keyedReservationInserter: KeyedReservationInserter
@@ -241,10 +241,18 @@ class InventoryCommandServiceBucketModeTest {
         val cache = mock<Cache>()
         whenever(cacheManagerProvider.getIfAvailable()).thenReturn(cacheManager)
         whenever(cacheManager.getCache("inventory")).thenReturn(cache)
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.batchReserveStock(listOf(1L to 1))
 
-        runAfterCommit { service.batchReserveStock(listOf(1L to 1)) }
+            verify(asyncEvictor, never()).submit(any())
 
-        verify(asyncCacheEvictor).submit(argThat { toList() == listOf(1L) })
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
+
+        verify(asyncEvictor).submit(argThat { toList() == listOf(1L) })
         verify(cache, never()).evict(any())
     }
 
@@ -260,7 +268,7 @@ class InventoryCommandServiceBucketModeTest {
         runAfterCommit { service.cancelReservation("r1") }
 
         verify(cache).evict(1L)
-        verify(asyncCacheEvictor, never()).submit(any())
+        verify(asyncEvictor, never()).submit(any())
     }
 
     private fun runAfterCommit(block: () -> Unit) {

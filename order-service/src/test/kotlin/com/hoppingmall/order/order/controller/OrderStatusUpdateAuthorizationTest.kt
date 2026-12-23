@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.controller
 
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.config.SecurityConfig
@@ -9,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryService
+import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -85,6 +87,12 @@ class OrderStatusUpdateAuthorizationTest {
 
     @MockitoBean
     private lateinit var shippingRepository: ShippingRepository
+
+    @MockitoBean
+    private lateinit var reservationFence: ReservationFence
+
+    @MockitoBean
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
 
     @Test
     fun 구매자가_자기_PAYING_주문을_PAID로_바꾸면_403이고_주문은_PAYING에_남는다() {

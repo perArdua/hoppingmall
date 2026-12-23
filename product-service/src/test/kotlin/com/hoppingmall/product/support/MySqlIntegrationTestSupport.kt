@@ -1,7 +1,9 @@
 package com.hoppingmall.product.support
 
+import com.hoppingmall.product.inventory.service.InventoryCacheAsyncEvictor
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
@@ -32,6 +34,9 @@ abstract class MySqlIntegrationTestSupport {
     @Autowired
     private lateinit var cacheManager: CacheManager
 
+    @Autowired
+    private lateinit var inventoryCacheAsyncEvictor: ObjectProvider<InventoryCacheAsyncEvictor>
+
     protected val executor: ExecutorService = Executors.newCachedThreadPool()
 
     @BeforeEach
@@ -47,6 +52,20 @@ abstract class MySqlIntegrationTestSupport {
     @AfterEach
     fun shutdownExecutor() {
         executor.shutdownNow()
+    }
+
+    protected fun awaitAsyncInventoryCacheEvictions() {
+        val evictor = inventoryCacheAsyncEvictor.getIfAvailable() ?: return
+        val cache = cacheManager.getCache(INVENTORY_CACHE) ?: return
+        cache.put(ASYNC_EVICTION_MARKER, ASYNC_EVICTION_MARKER)
+        evictor.submit(listOf(ASYNC_EVICTION_MARKER))
+        val deadline = System.currentTimeMillis() + ASYNC_EVICTION_LIMIT_MS
+        while (cache.get(ASYNC_EVICTION_MARKER) != null) {
+            if (System.currentTimeMillis() > deadline) {
+                throw AssertionError("재고 캐시 비동기 삭제가 ${ASYNC_EVICTION_LIMIT_MS}ms 안에 끝나지 않았다")
+            }
+            Thread.onSpinWait()
+        }
     }
 
     protected fun runWhileHolding(
@@ -123,6 +142,9 @@ abstract class MySqlIntegrationTestSupport {
 
     companion object {
         private const val LOCK_WAIT_LIMIT_MS = 15_000L
+        private const val ASYNC_EVICTION_LIMIT_MS = 5_000L
+        private const val INVENTORY_CACHE = "inventory"
+        const val ASYNC_EVICTION_MARKER = Long.MIN_VALUE
         private const val DATABASE = "product_mysql_test"
         private val CLEANED_TABLES = listOf("inventory_reservations", "inventory_buckets", "inventories")
 
