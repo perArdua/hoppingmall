@@ -7,7 +7,6 @@ import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.cache.CacheManager
 import org.springframework.stereotype.Component
 import java.util.concurrent.ConcurrentHashMap
@@ -17,7 +16,6 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 @Component
-@ConditionalOnProperty(name = ["inventory.cache.evict-async"], havingValue = "true", matchIfMissing = true)
 class InventoryCacheAsyncEvictor(
     private val cacheManagerProvider: ObjectProvider<CacheManager>,
     meterRegistry: MeterRegistry,
