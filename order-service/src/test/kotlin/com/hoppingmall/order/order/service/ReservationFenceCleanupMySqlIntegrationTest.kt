@@ -49,7 +49,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
         jdbcTemplate.seedFenceRows(10_000, "ABORTED", emptyList(), hoursAgo = 48)
         jdbcTemplate.seedFenceRows(20_000, "LINKED", listOf("CANCELLED", "DELIVERED", "REFUNDED"), hoursAgo = 30)
 
-        val deleted = cleaner(enabled = true).cleanUp()
+        val deleted = cleaner().cleanUp()
 
         assertThat(deleted).isEqualTo(30_000)
         assertThat(remaining()).containsExactlyInAnyOrderElementsOf(unfinished)
@@ -68,7 +68,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
                 val enteredAt = AtomicLong()
                 val cleanup = executor.submit(Callable {
                     enteredAt.set(System.currentTimeMillis())
-                    cleaner(enabled = true).cleanUp()
+                    cleaner().cleanUp()
                 })
                 awaitLockWait(cleanup, enteredAt, "fence 정리", "reservation_fence")
 
@@ -102,7 +102,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
                 val enteredAt = AtomicLong()
                 val cleanup = executor.submit(Callable {
                     enteredAt.set(System.currentTimeMillis())
-                    cleaner(enabled = true).cleanUp()
+                    cleaner().cleanUp()
                 })
                 awaitLockWait(cleanup, enteredAt, "fence 정리", "reservation_fence")
                 holder.commit()
@@ -125,7 +125,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
             makeOrderItemStatsStale()
             val scannedBefore = scannedRows()
 
-            val deleted = cleaner(enabled = true).cleanUp()
+            val deleted = cleaner().cleanUp()
 
             assertThat(scannedRows() - scannedBefore).isLessThan(STALE_STATS_ROWS * SCANS_PER_ROW_LIMIT)
             assertThat(deleted).isEqualTo(rows.size - unfinished.size)
@@ -142,7 +142,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
         val cancelled = fence("LINKED", hoursAgo = 25, orderStatus = "CANCELLED")
         val delivered = fence("LINKED", hoursAgo = 25, orderStatus = "DELIVERED")
 
-        val deleted = cleaner(enabled = true).cleanUp()
+        val deleted = cleaner().cleanUp()
 
         assertThat(deleted).isEqualTo(3)
         assertThat(remaining()).doesNotContain(aborted, cancelled, delivered)
@@ -157,7 +157,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
         val recentAborted = fence("ABORTED", hoursAgo = 23)
         val recentCancelled = fence("LINKED", hoursAgo = 23, orderStatus = "CANCELLED")
 
-        val deleted = cleaner(enabled = true).cleanUp()
+        val deleted = cleaner().cleanUp()
 
         assertThat(deleted).isZero()
         assertThat(remaining()).containsExactlyInAnyOrder(paying, paid, shipped, cancelFailed, recentAborted, recentCancelled)
@@ -167,7 +167,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 묶음_크기보다_많아도_한_번에_남김없이_지운다() {
         repeat(5) { fence("ABORTED", hoursAgo = 30) }
 
-        val deleted = cleaner(enabled = true, batchSize = 2).cleanUp()
+        val deleted = cleaner(batchSize = 2).cleanUp()
 
         assertThat(deleted).isEqualTo(5)
         assertThat(remaining()).isEmpty()
@@ -176,7 +176,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 시간_한도에_걸리면_한_묶음만_지우고_다음_주기에_이어서_모두_지운다() {
         jdbcTemplate.seedFenceRows(30_000, "ABORTED", emptyList(), hoursAgo = 48)
-        val cleaner = cleaner(enabled = true, maxRunMs = 0)
+        val cleaner = cleaner(maxRunMs = 0)
 
         val first = cleaner.cleanUp()
         ReflectionTestUtils.setField(cleaner, "maxRunMs", MAX_RUN_MS)
@@ -191,7 +191,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 시간_한도가_매번_걸려도_끝나지_않은_행이_앞을_막지_않고_끝난_행까지_간다() {
         val unfinished = jdbcTemplate.seedFenceRows(UNFINISHED_ROWS, "LINKED", listOf("PAID"), hoursAgo = 72)
         jdbcTemplate.seedFenceRows(1_500, "ABORTED", emptyList(), hoursAgo = 48)
-        val cleaner = cleaner(enabled = true, maxRunMs = 0)
+        val cleaner = cleaner(maxRunMs = 0)
 
         val deleted = List(5) { cleaner.cleanUp() }
 
@@ -203,7 +203,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 이어서_돌_때_지나온_앞쪽에서_새로_끝난_주문의_행도_같은_주기에_지운다() {
         val becomesDelivered = fence("LINKED", hoursAgo = 72, orderStatus = "SHIPPED")
         repeat(3) { fence("ABORTED", hoursAgo = 30) }
-        val cleaner = cleaner(enabled = true, batchSize = 2, maxRunMs = 0)
+        val cleaner = cleaner(batchSize = 2, maxRunMs = 0)
         cleaner.cleanUp()
         jdbcTemplate.update("UPDATE orders SET status = 'DELIVERED'")
         ReflectionTestUtils.setField(cleaner, "maxRunMs", MAX_RUN_MS)
@@ -225,7 +225,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
                 val enteredAt = AtomicLong()
                 val cleanup = executor.submit(Callable {
                     enteredAt.set(System.currentTimeMillis())
-                    cleaner(enabled = true, batchSize = 2).cleanUp()
+                    cleaner(batchSize = 2).cleanUp()
                 })
                 awaitLockWait(cleanup, enteredAt, "fence 정리", "reservation_fence")
 
@@ -241,7 +241,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 두_인스턴스가_같이_돌아도_교착_없이_한_번씩만_지운다() {
         jdbcTemplate.seedFenceRows(10_000, "ABORTED", emptyList(), hoursAgo = 48)
-        val cleaners = List(2) { cleaner(enabled = true) }
+        val cleaners = List(2) { cleaner() }
 
         val deleted = cleaners.map { executor.submit(Callable { it.cleanUp() }) }.map { it.get(60, TimeUnit.SECONDS) }
 
@@ -251,24 +251,13 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Test
     fun 묶음_크기가_0이면_만들_때_거절한다() {
-        assertThatThrownBy { cleaner(enabled = true, batchSize = 0) }
+        assertThatThrownBy { cleaner(batchSize = 0) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("batch-size")
     }
 
-    @Test
-    fun fence가_꺼져_있으면_아무것도_지우지_않는다() {
-        val aborted = fence("ABORTED", hoursAgo = 25)
-        val cancelled = fence("LINKED", hoursAgo = 25, orderStatus = "CANCELLED")
-
-        val deleted = cleaner(enabled = false).cleanUp()
-
-        assertThat(deleted).isZero()
-        assertThat(remaining()).containsExactlyInAnyOrder(aborted, cancelled)
-    }
-
-    private fun cleaner(enabled: Boolean, batchSize: Int = 1000, maxRunMs: Long = MAX_RUN_MS) =
-        ReservationFenceCleanupScheduler(jdbcTemplate, transactionManager, enabled, RETENTION_HOURS, batchSize, maxRunMs)
+    private fun cleaner(batchSize: Int = 1000, maxRunMs: Long = MAX_RUN_MS) =
+        ReservationFenceCleanupScheduler(jdbcTemplate, transactionManager, RETENTION_HOURS, batchSize, maxRunMs)
 
     private fun newConnection(): Connection =
         DriverManager.getConnection(jdbcUrl, MySqlContainerSupport.username, MySqlContainerSupport.password)
@@ -345,7 +334,7 @@ class ReservationFenceCleanupMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 }
 
-@DisplayName("reservation_fence 행 정리 켜짐 조건 MySQL 통합 테스트")
+@DisplayName("reservation_fence 행 정리 fence 스위치 끔 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(ReservationFenceCleanupScheduler::class)
 @TestPropertySource(properties = ["order.reservation.fence.enabled=false"])
@@ -355,7 +344,7 @@ class ReservationFenceCleanupClaimByCommitMySqlIntegrationTest : MySqlJpaTestSup
     private lateinit var cleaner: ReservationFenceCleanupScheduler
 
     @Test
-    fun fence_플래그가_꺼져도_기본으로_켜진_커밋_선점_때문에_보관_기간이_지난_취소_결정을_지운다() {
+    fun fence_플래그가_꺼져도_커밋_선점_때문에_보관_기간이_지난_취소_결정을_지운다() {
         jdbcTemplate.update(
             "INSERT INTO reservation_fence (reservation_id, decision, created_at) VALUES (?, 'ABORTED', NOW(6) - INTERVAL 25 HOUR)",
             UUID.randomUUID().toString()
