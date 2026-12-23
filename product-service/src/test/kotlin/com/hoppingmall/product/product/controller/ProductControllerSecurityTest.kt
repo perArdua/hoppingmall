@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import java.util.UUID
 
 @DisplayName("상품 엔드포인트 보안 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -64,6 +65,7 @@ class ProductControllerSecurityTest {
                 content = productJson
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isCreated() } }
         }
 
@@ -74,6 +76,7 @@ class ProductControllerSecurityTest {
                 content = productJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isCreated() } }
         }
 

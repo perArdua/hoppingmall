@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.startup
 
+import com.hoppingmall.idempotency.IdempotencyAspect
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
@@ -34,7 +35,12 @@ class ProfileStartupCheckTest {
             .environment(requiredEnvironment())
             .profiles(profile)
             .run(*infrastructureArguments())
-            .use { context -> assertThat(context.isActive).isTrue() }
+            .use { context ->
+                assertThat(context.isActive).isTrue()
+                assertThat(context.getBeanNamesForType(IdempotencyAspect::class.java))
+                    .describedAs("%s 프로필에 등록된 IdempotencyAspect 빈", profile)
+                    .containsExactly("idempotencyAspect")
+            }
     }
 
     private fun requiredEnvironment(): StandardEnvironment = StandardEnvironment().apply {

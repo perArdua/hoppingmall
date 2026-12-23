@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import java.math.BigDecimal
+import java.util.UUID
 
 @DisplayName("요청 본문의 필수 숫자 필드가 빠졌을 때의 응답")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -79,6 +80,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"category_id":$categoryId,"name":"관리자 상품","description":"설명","price":1000}"""
             header("X-User-Id", ADMIN.toString())
             header("x-user-role", "ADMIN")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(productRepository.count()).isZero()
@@ -91,6 +93,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"name":"새 상품","description":"설명","price":1000}"""
             header("X-User-Id", SELLER.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(productRepository.count()).isZero()
@@ -119,6 +122,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"product_id":$productId}"""
             header("X-User-Id", SELLER.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(inventoryRepository.existsByProductId(productId)).isFalse()
@@ -131,6 +135,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"stock_quantity":100}"""
             header("X-User-Id", SELLER.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
     }
 
@@ -143,6 +148,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"stockQuantity":50,"expected_stock_quantity":10}"""
             header("X-User-Id", SELLER.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(inventoryRepository.findByProductId(productId)!!.stockQuantity).isEqualTo(10)
@@ -157,6 +163,7 @@ class RequiredNumberFieldRequestTest {
             content = """{"stock_quantity":null,"expected_stock_quantity":10}"""
             header("X-User-Id", SELLER.toString())
             header("x-user-role", "SELLER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(inventoryRepository.findByProductId(productId)!!.stockQuantity).isEqualTo(10)
@@ -169,6 +176,7 @@ class RequiredNumberFieldRequestTest {
             content = """{}"""
             header("X-User-Id", BUYER.toString())
             header("x-user-role", "BUYER")
+            header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect { status { isBadRequest() } }
 
         assertThat(wishlistRepository.count()).isZero()

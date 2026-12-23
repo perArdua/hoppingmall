@@ -8,6 +8,7 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlContainerSupport
+import com.hoppingmall.product.support.TestRedissonConfig
 import com.hoppingmall.reservation.grpc.ReservationLinkRequest
 import com.hoppingmall.reservation.grpc.ReservationLinkResponse
 import com.hoppingmall.reservation.grpc.ReservationLinkServiceGrpc
@@ -32,6 +33,7 @@ import org.springframework.cache.support.NoOpCacheManager
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
@@ -276,6 +278,7 @@ class BucketModeStartupMySqlIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableCaching
+    @Import(TestRedissonConfig::class)
     class NoOpCacheTestConfig {
 
         @Bean

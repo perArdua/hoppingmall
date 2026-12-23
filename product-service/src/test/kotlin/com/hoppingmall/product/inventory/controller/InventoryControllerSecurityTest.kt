@@ -22,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import java.util.UUID
 
 @DisplayName("재고 엔드포인트 보안 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -53,6 +54,7 @@ class InventoryControllerSecurityTest {
                 content = inventoryJson
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isCreated() } }
         }
 
@@ -63,6 +65,7 @@ class InventoryControllerSecurityTest {
                 content = inventoryJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isCreated() } }
         }
 
@@ -98,6 +101,7 @@ class InventoryControllerSecurityTest {
                 content = updateJson
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isOk() } }
         }
 
@@ -108,6 +112,7 @@ class InventoryControllerSecurityTest {
                 content = updateJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isOk() } }
         }
 
@@ -135,6 +140,7 @@ class InventoryControllerSecurityTest {
                 content = adjustJson
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isOk() } }
         }
 
@@ -145,6 +151,7 @@ class InventoryControllerSecurityTest {
                 content = adjustJson
                 header("X-User-Id", "1")
                 header("x-user-role", "ADMIN")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isOk() } }
         }
 
@@ -173,6 +180,7 @@ class InventoryControllerSecurityTest {
                 content = "{}"
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isBadRequest() } }
         }
 
@@ -197,6 +205,7 @@ class InventoryControllerSecurityTest {
                 content = """{"stock_quantity":50}"""
                 header("X-User-Id", "1")
                 header("x-user-role", "SELLER")
+                header("Idempotency-Key", UUID.randomUUID().toString())
             }.andExpect { status { isBadRequest() } }
         }
     }
