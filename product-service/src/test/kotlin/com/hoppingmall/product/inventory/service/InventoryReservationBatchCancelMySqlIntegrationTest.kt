@@ -86,6 +86,7 @@ abstract class InventoryReservationBatchCancelScenarios : MySqlIntegrationTestSu
 
 @DisplayName("single 모드 재고 예약 배치 취소 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleInventoryReservationBatchCancelMySqlIntegrationTest : InventoryReservationBatchCancelScenarios() {
 
     override fun seedStock(productId: Long, total: Int) {

@@ -20,7 +20,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.http.ResponseEntity
-import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.web.client.RestTemplate
 
 @DisplayName("HttpInventoryCommandAdapter")
@@ -42,7 +41,6 @@ class HttpInventoryCommandAdapterTest {
         whenever(restTemplateBuilder.readTimeout(any())).thenReturn(restTemplateBuilder)
         whenever(restTemplateBuilder.build()).thenReturn(restTemplate)
         adapter = HttpInventoryCommandAdapter("http://localhost:8083", restTemplateBuilder)
-        ReflectionTestUtils.setField(adapter, "budgetHeaderEnabled", true)
     }
 
     @Test
@@ -173,7 +171,7 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 예산_헤더_플래그가_켜지면_배치_재고_예약_요청에_예산_헤더를_붙인다() {
+    fun 배치_재고_예약_요청에_예산_헤더를_붙인다() {
         stubBatchReserve()
 
         adapter.batchReserveStock(listOf(100L to 1))
@@ -187,19 +185,7 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 예산_헤더_플래그가_꺼져_있으면_배치_재고_예약_요청에_예산_헤더를_붙이지_않는다() {
-        ReflectionTestUtils.setField(adapter, "budgetHeaderEnabled", false)
-        stubBatchReserve()
-
-        adapter.batchReserveStock(listOf(100L to 1))
-
-        val request = capturedBatchReserveRequest()
-        assertThat(request.headers.containsKey("X-Reserve-Budget-Ms")).isFalse()
-        assertThat(request.body).isEqualTo(listOf(HttpInventoryCommandAdapter.BatchReserveRequest(100L, 1)))
-    }
-
-    @Test
-    fun 예산_헤더_플래그가_켜져도_확정과_취소와_단건_예약_요청에는_헤더를_붙이지_않는다() {
+    fun 확정과_취소와_단건_예약_요청에는_예산_헤더를_붙이지_않는다() {
         whenever(restTemplate.postForEntity(any<String>(), any(), eq(HttpInventoryCommandAdapter.ConfirmationResponse::class.java)))
             .thenReturn(ResponseEntity.ok(HttpInventoryCommandAdapter.ConfirmationResponse(true)))
         whenever(restTemplate.postForEntity(any<String>(), eq(null), eq(HttpInventoryCommandAdapter.ReservationResponse::class.java)))

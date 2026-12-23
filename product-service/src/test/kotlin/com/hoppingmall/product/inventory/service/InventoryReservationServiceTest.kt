@@ -28,6 +28,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.cache.CacheManager
@@ -200,6 +201,6 @@ class InventoryReservationServiceTest {
         service.cancelReservation("rsv-1")
 
         verify(inventoryReservationRepository, never()).cancelByIds(any(), any())
-        verify(inventoryRepository, never()).findByProductIdInForUpdate(any())
+        verifyNoInteractions(inventoryRepository, bucketStockService)
     }
 }

@@ -133,6 +133,7 @@ abstract class ReservationExpiryCacheSupport : MySqlIntegrationTestSupport() {
 
 @DisplayName("single 모드 예약 만료 뒤 재고 캐시 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheSupport() {
 
     @Test

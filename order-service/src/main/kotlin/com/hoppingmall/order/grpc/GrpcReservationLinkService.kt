@@ -7,10 +7,8 @@ import com.hoppingmall.reservation.grpc.ReservationLinkServiceGrpcKt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.devh.boot.grpc.server.service.GrpcService
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 
 @GrpcService
-@ConditionalOnProperty(name = ["order.reservation.fence.enabled"], havingValue = "true")
 class GrpcReservationLinkService(
     private val fence: ReservationFence
 ) : ReservationLinkServiceGrpcKt.ReservationLinkServiceCoroutineImplBase() {

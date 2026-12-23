@@ -266,7 +266,7 @@ class ReservationFenceMySqlIntegrationTest : MySqlJpaTestSupport() {
         val single = SingleConnectionDataSource(MySqlContainerSupport.jdbcUrl(DATABASE), MySqlContainerSupport.username, MySqlContainerSupport.password, true)
         try {
             val singleJdbc = JdbcTemplate(single)
-            val singleFence = ReservationFence(singleJdbc, false, CANCEL_LOCK_WAIT_SECONDS)
+            val singleFence = ReservationFence(singleJdbc, CANCEL_LOCK_WAIT_SECONDS)
             val before = sessionLockWait(singleJdbc)
             lateinit var cancellable: List<String>
 

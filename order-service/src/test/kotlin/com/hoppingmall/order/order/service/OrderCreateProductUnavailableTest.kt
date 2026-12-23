@@ -2,6 +2,7 @@ package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.BusinessException
 import com.hoppingmall.common.GlobalExceptionHandler
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.CartItem
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
@@ -71,6 +72,12 @@ class OrderCreateProductUnavailableTest {
     @Mock
     private lateinit var refundRepository: RefundRepository
 
+    @Mock
+    private lateinit var reservationFence: ReservationFence
+
+    @Mock
+    private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
     private lateinit var service: OrderCommandServiceImpl
 
     private val handler = GlobalExceptionHandler()
@@ -80,7 +87,8 @@ class OrderCreateProductUnavailableTest {
         service = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, cartItemRepository,
             productQueryPort, inventoryCommandPort, paymentCommandPort,
-            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
+            transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository,
+            reservationFence, idempotencyTxRecorder
         )
         whenever(cartItemRepository.findAllById(listOf(CART_ITEM_ID))).thenReturn(listOf(cartItem()))
     }

@@ -100,6 +100,7 @@ abstract class ReusedRequestKeyRaceMySqlIntegrationTest : MySqlIntegrationTestSu
 
 @DisplayName("single 모드 지운 요청 키 재사용 경합 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleReusedRequestKeyRaceMySqlIntegrationTest : ReusedRequestKeyRaceMySqlIntegrationTest() {
 
     override fun seed(productId: Long, stockQuantity: Int) {

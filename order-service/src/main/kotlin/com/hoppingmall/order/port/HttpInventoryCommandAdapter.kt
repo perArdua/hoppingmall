@@ -20,9 +20,6 @@ class HttpInventoryCommandAdapter(
 
     private val logger = LoggerFactory.getLogger(HttpInventoryCommandAdapter::class.java)
 
-    @Value("\${order.reservation.fence.enabled:false}")
-    private var budgetHeaderEnabled: Boolean = false
-
     private val restTemplate: RestTemplate = restTemplateBuilder
         .connectTimeout(Duration.ofSeconds(2))
         .readTimeout(Duration.ofMillis(RESERVE_BUDGET_MS + RESPONSE_MARGIN_MS))
@@ -120,7 +117,7 @@ class HttpInventoryCommandAdapter(
     private fun reserveHeaders(requestKey: String): org.springframework.http.HttpHeaders {
         val headers = org.springframework.http.HttpHeaders()
         headers.set(REQUEST_KEY_HEADER, requestKey)
-        if (budgetHeaderEnabled) headers.set(RESERVE_BUDGET_HEADER, RESERVE_BUDGET_MS.toString())
+        headers.set(RESERVE_BUDGET_HEADER, RESERVE_BUDGET_MS.toString())
         return headers
     }
 

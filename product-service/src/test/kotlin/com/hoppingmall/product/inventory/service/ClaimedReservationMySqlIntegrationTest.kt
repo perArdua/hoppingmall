@@ -103,6 +103,7 @@ abstract class ClaimedReservationScenarios : MySqlIntegrationTestSupport() {
 
 @DisplayName("single 모드 CLAIMED 예약 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@TestPropertySource(properties = ["inventory.mode=single"])
 class SingleClaimedReservationMySqlIntegrationTest : ClaimedReservationScenarios() {
 
     @Autowired

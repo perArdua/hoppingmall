@@ -1,6 +1,7 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.order.domain.Order
@@ -124,7 +125,8 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             orderRepository, orderItemRepository, mock<CartItemRepository>(),
             mock<ProductQueryPort>(), inventoryCommandPort,
             HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
-            transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
+            transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>(),
+            mock<ReservationFence>(), mock<IdempotencyTxRecorder>()
         )
         return OrderTimeoutScheduler(
             orderRepository,
