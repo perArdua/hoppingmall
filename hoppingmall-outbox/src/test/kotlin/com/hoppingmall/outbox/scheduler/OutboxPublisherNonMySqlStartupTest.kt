@@ -30,6 +30,7 @@ class OutboxPublisherNonMySqlStartupTest {
         .withBean(OutboxPublishResultRecorder::class.java)
         .withBean(OutboxEventClaimer::class.java)
         .withBean(OutboxKafkaSender::class.java)
+        .withBean(OutboxClaimedEventDeliverer::class.java)
         .withBean(OutboxEventPublisher::class.java)
 
     @Test

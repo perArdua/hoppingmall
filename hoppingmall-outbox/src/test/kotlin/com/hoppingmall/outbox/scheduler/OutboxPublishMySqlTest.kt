@@ -180,6 +180,7 @@ class OutboxPublishMySqlTest {
         OutboxPublishResultRecorder::class,
         OutboxEventClaimer::class,
         OutboxKafkaSender::class,
+        OutboxClaimedEventDeliverer::class,
         OutboxPublishWaker::class,
         OutboxEventWriter::class
     )

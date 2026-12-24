@@ -112,15 +112,19 @@ class OutboxBatchClaimMySqlTest {
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone())
+        val backoff = OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java))
+        val recorder = OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java))
         val publisher = OutboxEventPublisher(
             outboxEventRepository,
             converter,
             transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+            backoff,
             OutboxPublisherStartupCheck(kafka.template, claimer, dataSource),
-            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
+            recorder,
             claimer,
-            OutboxKafkaSender(kafka.template, claimer)
+            OutboxClaimedEventDeliverer(
+                transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafka.template, claimer)
+            )
         )
 
         publisher.configureClaimMode()
@@ -308,15 +312,19 @@ class OutboxBatchClaimMySqlTest {
         val converter = Mockito.mock(AvroEventConverter::class.java)
         whenever(converter.convertJsonToAvro(any(), any())).thenReturn(Mockito.mock(GenericRecord::class.java))
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
+        val backoff = OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java))
+        val recorder = OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java))
         return OutboxEventPublisher(
             outboxEventRepository,
             converter,
             transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+            backoff,
             OutboxPublisherStartupCheck(kafkaTemplate, claimer),
-            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
+            recorder,
             claimer,
-            OutboxKafkaSender(kafkaTemplate, claimer)
+            OutboxClaimedEventDeliverer(
+                transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+            )
         )
     }
 
@@ -363,15 +371,18 @@ class OutboxBatchClaimMySqlTest {
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", maxClaimAgeMs)
         }
+        val recorder = OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java))
         return OutboxEventPublisher(
             outboxEventRepository,
             converter,
             transactionManager,
             backoff,
             OutboxPublisherStartupCheck(kafkaTemplate, claimer),
-            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
+            recorder,
             claimer,
-            OutboxKafkaSender(kafkaTemplate, claimer)
+            OutboxClaimedEventDeliverer(
+                transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+            )
         )
     }
 
