@@ -20,6 +20,20 @@ class InventoryCacheEvictor(
         })
     }
 
+    fun evictInventoryCacheAfterCommit(productIds: Collection<Long>, asyncEvictor: InventoryCacheAsyncEvictor? = null) {
+        if (productIds.isEmpty()) return
+        val cache = cacheManagerProvider.getIfAvailable()?.getCache(INVENTORY_CACHE) ?: return
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            productIds.forEach { cache.evict(it) }
+            return
+        }
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() {
+                if (asyncEvictor != null) asyncEvictor.submit(productIds) else productIds.forEach { cache.evict(it) }
+            }
+        })
+    }
+
     companion object {
         private const val INVENTORY_CACHE = "inventory"
     }
