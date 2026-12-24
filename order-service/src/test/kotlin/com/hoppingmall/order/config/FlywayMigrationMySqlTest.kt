@@ -154,6 +154,31 @@ class FlywayMigrationMySqlTest {
     }
 
     @Test
+    fun 표를_다시_만들어야_열을_더할_수_있는_아웃박스_표에서는_마이그레이션이_실패해_기동하지_않고_표와_이력을_그대로_둔다() {
+        val database = freshDatabase("not_instant")
+        legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE outbox_events DROP COLUMN next_attempt_at, DROP COLUMN deferral_count")
+        runner(database, "docker")
+            .withPropertyValues("spring.flyway.target=6", "spring.jpa.hibernate.ddl-auto=none")
+            .run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE outbox_events ROW_FORMAT=COMPRESSED")
+        val columnsBefore = columns(database)
+
+        runner(database, "docker").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).hasStackTraceContaining("FlywaySqlException")
+        }
+        val historyAfterFailure = history(database)
+        val columnsAfterFailure = columns(database)
+        jdbc(database).execute("ALTER TABLE outbox_events ROW_FORMAT=DYNAMIC")
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+
+        assertThat(historyAfterFailure).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true")
+        assertThat(columnsAfterFailure).isEqualTo(columnsBefore)
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true")
+    }
+
+    @Test
     fun 마이그레이션이_만든_스키마가_엔티티가_만든_스키마와_같다() {
         val fromEntities = freshDatabase("entities")
         val fromMigrations = freshDatabase("migrations")
