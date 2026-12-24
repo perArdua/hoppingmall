@@ -70,22 +70,30 @@ class InventoryReservationServiceTest {
 
     @BeforeEach
     fun setUp() {
+        val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
+        val reservationAttempt = InventoryReservationAttempt(
+            inventoryReservationRepository,
+            keyedReservationInserter,
+            bucketStockService,
+            inventoryCacheEvictor,
+            asyncEvictor,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
-            keyedReservationInserter,
             productRepository,
             bucketStockService,
             reservationGate,
-            InventoryCacheEvictor(cacheManagerProvider),
-            asyncEvictor,
+            inventoryCacheEvictor,
+            reservationAttempt,
             meterRegistry,
             transactionManager
         )
         lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
-        val field = InventoryCommandServiceImpl::class.java.getDeclaredField("ttlSeconds")
+        val field = InventoryReservationAttempt::class.java.getDeclaredField("ttlSeconds")
         field.isAccessible = true
-        field.set(service, 600L)
+        field.set(reservationAttempt, 600L)
     }
 
     @Test

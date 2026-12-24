@@ -42,12 +42,11 @@ import java.time.LocalDateTime
 class InventoryCommandServiceImpl(
     private val inventoryRepository: InventoryRepository,
     private val inventoryReservationRepository: InventoryReservationRepository,
-    private val keyedReservationInserter: KeyedReservationInserter,
     private val productRepository: ProductRepository,
     private val bucketStockService: BucketStockService,
     private val reservationGate: InventoryReservationGate,
     private val inventoryCacheEvictor: InventoryCacheEvictor,
-    private val asyncCacheEvictor: InventoryCacheAsyncEvictor,
+    private val reservationAttempt: InventoryReservationAttempt,
     meterRegistry: MeterRegistry,
     transactionManager: PlatformTransactionManager
 ) : InventoryCommandService {
@@ -70,9 +69,6 @@ class InventoryCommandServiceImpl(
         .tag("reason", "deadlock")
         .description("Request key reserves rolled back by an InnoDB deadlock and run again")
         .register(meterRegistry)
-
-    @Value("\${inventory.reservation.ttl-seconds:600}")
-    private var ttlSeconds: Long = 600
 
     @Value("\${inventory.semaphore.same-key-wait-ms:2000}")
     private var sameKeyWaitMs: Long = 2000
@@ -145,7 +141,7 @@ class InventoryCommandServiceImpl(
     override fun reserveStock(productId: Long, quantity: Int): String {
         requirePositiveQuantity(quantity)
         return withReserveGate(listOf(productId)) {
-            inReserveTransaction { lockAll -> reserveOne(productId, quantity, lockAll) }
+            reservationAttempt.inReserveTransaction { lockAll -> reservationAttempt.reserveOne(productId, quantity, lockAll) }
         }
     }
 
@@ -207,7 +203,7 @@ class InventoryCommandServiceImpl(
     override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> {
         items.forEach { (_, quantity) -> requirePositiveQuantity(quantity) }
         return withReserveGate(items.map { it.first }) {
-            inReserveTransaction { lockAll -> batchReserveInTransaction(items, lockAll) }
+            reservationAttempt.inReserveTransaction { lockAll -> reservationAttempt.batchReserveInTransaction(items, lockAll) }
         }
     }
 
@@ -220,7 +216,7 @@ class InventoryCommandServiceImpl(
         return try {
             withReserveGate(items.map { it.first }, requestKey) {
                 try {
-                    retryingDeadlock(requestKey) { inReserveTransaction { lockAll -> replayOrReserve(requestKey, items, lockAll) } }
+                    retryingDeadlock(requestKey) { reservationAttempt.inReserveTransaction { lockAll -> replayOrReserve(requestKey, items, lockAll) } }
                 } catch (e: DataIntegrityViolationException) {
                     replayAfterViolation(requestKey, items, e)
                 } catch (e: InventoryInsufficientStockException) {
@@ -261,10 +257,10 @@ class InventoryCommandServiceImpl(
 
     private fun replayOrReserve(requestKey: String, items: List<Pair<Long, Int>>, lockAll: Boolean): Map<Long, String> {
         val existing = inventoryReservationRepository.findByRequestKey(requestKey)
-        if (existing.isEmpty()) return batchReserveInTransaction(items, lockAll, requestKey)
+        if (existing.isEmpty()) return reservationAttempt.batchReserveInTransaction(items, lockAll, requestKey)
         if (existing.all { it.status in CLOSED }) {
             inventoryReservationRepository.releaseRequestKey(existing.mapNotNull { it.id }, requestKey, LocalDateTime.now())
-            return batchReserveInTransaction(items, lockAll, requestKey)
+            return reservationAttempt.batchReserveInTransaction(items, lockAll, requestKey)
         }
         return replay(existing, items)
     }
@@ -313,61 +309,11 @@ class InventoryCommandServiceImpl(
         if (quantity <= 0) throw InventoryInvalidQuantityException()
     }
 
-    private fun batchReserveInTransaction(
-        items: List<Pair<Long, Int>>,
-        lockAll: Boolean,
-        requestKey: String? = null
-    ): Map<Long, String> {
-        val sorted = items.sortedBy { it.first }
-        val reservationMap = mutableMapOf<Long, String>()
-        sorted.forEach { (productId, quantity) ->
-            val reservationId = reserveOne(productId, quantity, lockAll, requestKey)
-            reservationMap[productId] = reservationId
-        }
-        ReserveDeadline.check()
-        inventoryCacheEvictor.evictInventoryCacheAfterCommit(reservationMap.keys, asyncCacheEvictor)
-        return reservationMap
-    }
-
     private fun <T> withReserveGate(productIds: List<Long>, block: () -> T): T =
         reservationGate.withPermits(productIds, block)
 
     private fun <T> withReserveGate(productIds: List<Long>, requestKey: String, block: () -> T): T =
         reservationGate.withPermits(productIds, requestKey, block)
-
-    private fun <T : Any> inReserveTransaction(block: (Boolean) -> T): T {
-        try {
-            return reserveTransaction.execute { block(false) }!!
-        } catch (e: BucketWalkExhaustedException) {
-            bucketStockService.recordRestart()
-            return reserveTransaction.execute { block(true) }!!
-        }
-    }
-
-    private fun reserveOne(productId: Long, quantity: Int, lockAll: Boolean, requestKey: String? = null): String {
-        val deadline = ReserveDeadline.current()
-        val reservation = if (deadline != null) {
-            InventoryReservation.create(
-                productId, quantity,
-                LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(deadline + ReserveDeadline.EXPIRY_GRACE_MS), java.time.ZoneId.systemDefault()),
-                requestKey = requestKey
-            )
-        } else {
-            InventoryReservation.create(productId, quantity, ttlSeconds, requestKey)
-        }
-        if (lockAll) {
-            bucketStockService.reserveLockingAll(productId, quantity)
-        } else {
-            bucketStockService.reserve(productId, quantity, reservation.reservationId)
-        }
-
-        if (requestKey != null) {
-            keyedReservationInserter.insert(reservation)
-        } else {
-            inventoryReservationRepository.save(reservation)
-        }
-        return reservation.reservationId
-    }
 
     private fun restoreStock(productId: Long, quantity: Int) {
         bucketStockService.restore(productId, quantity)
