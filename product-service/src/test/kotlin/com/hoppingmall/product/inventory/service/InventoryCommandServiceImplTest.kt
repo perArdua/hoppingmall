@@ -90,6 +90,13 @@ class InventoryCommandServiceImplTest {
             asyncEvictor,
             transactionManager
         )
+        val requestKeyReservation = InventoryRequestKeyReservation(
+            inventoryReservationRepository,
+            reservationGate,
+            reservationAttempt,
+            meterRegistry,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
@@ -98,8 +105,7 @@ class InventoryCommandServiceImplTest {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            meterRegistry,
-            transactionManager
+            requestKeyReservation
         )
         lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
         val field = InventoryReservationAttempt::class.java.getDeclaredField("ttlSeconds")
