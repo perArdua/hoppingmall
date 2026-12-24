@@ -106,10 +106,11 @@ class OutboxEventPublisherTest {
         retryCount: Int = 0,
         createdAt: LocalDateTime = LocalDateTime.now(),
         partitionKey: String? = "1",
-        aggregateId: String = "1"
+        aggregateId: String = "1",
+        aggregateType: String = "Payment"
     ): OutboxEvent {
         val event = OutboxEvent(
-            aggregateType = "Payment",
+            aggregateType = aggregateType,
             aggregateId = aggregateId,
             eventType = "PaymentCompleted",
             eventData = """{"paymentId":1}""",
@@ -1798,11 +1799,14 @@ class OutboxEventPublisherTest {
         val clock = MutableClock(START)
         val publisher = batchClaimPublisher(clock)
         val now = LocalDateTime.now()
-        val rejected = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(3), partitionKey = null, aggregateId = "10")
-        val sameAggregate = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(2), partitionKey = null, aggregateId = "10")
-        val otherAggregate = createOutboxEvent(id = 3L, createdAt = now.minusSeconds(1), partitionKey = null, aggregateId = "20")
+        val rejected = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(4), partitionKey = null, aggregateId = "10")
+        val sameAggregate = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(3), partitionKey = null, aggregateId = "10")
+        val otherAggregate = createOutboxEvent(id = 3L, createdAt = now.minusSeconds(2), partitionKey = null, aggregateId = "20")
+        val otherType = createOutboxEvent(
+            id = 4L, createdAt = now.minusSeconds(1), partitionKey = null, aggregateId = "10", aggregateType = "Order"
+        )
         val rejectedRecord = mock<GenericRecord>()
-        stubClaim(rejected, sameAggregate, otherAggregate)
+        stubClaim(rejected, sameAggregate, otherAggregate, otherType)
         whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(rejectedRecord, mock<GenericRecord>())
         stubSendsFailing(setOf(rejectedRecord)) { RecordTooLargeException("record too large") }
         runKafkaCallbackDirectly()
@@ -1815,14 +1819,16 @@ class OutboxEventPublisherTest {
 
         val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
         verifyReleased(listOf(2L), claimedAt)
-        verify(outboxEventRepository).markClaimedEventsProcessed(
-            ids = eq(listOf(3L)),
-            publishedStatus = any(),
-            processedAt = any(),
-            updatedAt = any(),
-            claimedStatus = any(),
-            claimedAt = eq(claimedAt)
-        )
+        listOf(3L, 4L).forEach { id ->
+            verify(outboxEventRepository).markClaimedEventsProcessed(
+                ids = eq(listOf(id)),
+                publishedStatus = any(),
+                processedAt = any(),
+                updatedAt = any(),
+                claimedStatus = any(),
+                claimedAt = eq(claimedAt)
+            )
+        }
         assertThat(rejected.retryCount).isEqualTo(1)
         assertThat(sameAggregate.retryCount).isZero()
     }
@@ -1861,6 +1867,7 @@ class OutboxEventPublisherTest {
         }
         runKafkaCallbackDirectly()
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1, 2)
+        backoff.recordIsolatedHeadFailure(1L)
         repeat(3) { backoff.recordFailure() }
         clock.advanceMillis(60_000)
 
@@ -1874,6 +1881,7 @@ class OutboxEventPublisherTest {
             .markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any())
         assertThat(events).allMatch { it.retryCount == 0 }
         assertThat(publisher.isBrokerBackingOff()).isFalse()
+        assertThat(backoff.recordIsolatedHeadFailure(1L)).isFalse()
     }
 
     @Test
@@ -1893,6 +1901,7 @@ class OutboxEventPublisherTest {
                 1
             }
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+        backoff.recordIsolatedHeadFailure(1L)
         repeat(3) { backoff.recordFailure() }
         clock.advanceMillis(60_000)
 
@@ -1902,6 +1911,7 @@ class OutboxEventPublisherTest {
         verifyReleased(listOf(2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
         verify(outboxEventRepository, times(1)).releaseClaimedEvents(any(), any(), any(), any(), any())
         assertThat(events.map { it.retryCount }).containsExactly(1, 0, 0)
+        assertThat(backoff.recordIsolatedHeadFailure(1L)).isFalse()
     }
 
     @Test
@@ -1918,6 +1928,7 @@ class OutboxEventPublisherTest {
             throw KafkaException("Failed to construct kafka producer")
         }
         whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(3)
+        backoff.recordIsolatedHeadFailure(1L)
         repeat(3) { backoff.recordFailure() }
         clock.advanceMillis(60_000)
 
@@ -1927,6 +1938,7 @@ class OutboxEventPublisherTest {
         verifyReleased(listOf(1L, 2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
         assertThat(events).allMatch { it.retryCount == 0 }
         assertThat(publisher.isBrokerBackingOff()).isTrue()
+        assertThat(backoff.recordIsolatedHeadFailure(1L)).isFalse()
     }
 
     @Test
@@ -1953,6 +1965,320 @@ class OutboxEventPublisherTest {
         verify(outboxEventRepository, times(1)).releaseClaimedEvents(any(), any(), any(), any(), any())
         assertThat(events.map { it.retryCount }).containsExactly(0, 1, 0)
         assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 꽉_찬_배치를_선점이_한도를_넘긴_뒤_전송이_실패하면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE_AFTER_EXPIRY)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_브로커_실패로_되돌리면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_하나씩_보내다가_한도를_넘기면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT_THEN_EXPIRED)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_하나씩_보내다가_브로커_실패가_나면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.BROKER_FAILURE)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_하나씩_보내다가_커밋_여부를_모르는_행이_나오면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.NO_RESULT)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_하나씩_보내서_거부된_행이_남으면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리를_보내기_전에_한도를_넘기면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.EXPIRED_BEFORE_SEND, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리의_커밋_여부를_모르면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.NO_RESULT, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리가_한도를_넘겨_거부되면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE_AFTER_EXPIRY, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리만_거부되고_나머지가_나가도_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리가_한도를_넘겨_브로커_쪽으로_실패하면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE_AFTER_EXPIRY, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리만_브로커_쪽으로_실패하고_나머지가_나가도_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.SENT, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_머리와_나머지가_모두_브로커_쪽으로_실패하면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.BROKER_FAILURE, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_나머지가_거부되면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.MESSAGE_FAILURE, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_나머지를_보내기_전에_한도를_넘기면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.EXPIRED_BEFORE_SEND, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치를_격리_회차에서_나머지의_커밋_여부를_모르면_다음_배치를_잠그지_않는다() {
+        publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.NO_RESULT, isolated = true)
+
+        verifyLockedBatches(1)
+    }
+
+    @Test
+    fun 꽉_찬_배치가_묶음은_거부됐지만_하나씩은_모두_나가면_다음_배치를_이어서_잠근다() {
+        publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT, KafkaAttempt.SENT, KafkaAttempt.SENT)
+
+        verifyLockedBatches(2)
+    }
+
+    @Test
+    fun 꽉_찬_배치가_격리_회차에서_머리와_나머지가_모두_나가면_다음_배치를_이어서_잠근다() {
+        publishFullBatch(KafkaAttempt.SENT, KafkaAttempt.SENT, isolated = true)
+
+        verifyLockedBatches(2)
+    }
+
+    @Test
+    fun 꽉_찬_배치가_모두_변환에_실패하면_다음_배치를_이어서_잠근다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        stubFullBatch()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(IllegalArgumentException("unknown schema"))
+
+        batchClaimPublisher(clock, backoff).publishPendingEvents()
+
+        verifyLockedBatches(2)
+        verifyNoInteractions(kafkaTemplate)
+    }
+
+    @Test
+    fun 꽉_찬_배치가_격리_회차에서_모두_변환에_실패하면_다음_배치를_이어서_잠근다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        stubFullBatch()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(IllegalArgumentException("unknown schema"))
+        startIsolatedRound(backoff, clock)
+
+        batchClaimPublisher(clock, backoff).publishPendingEvents()
+
+        verifyLockedBatches(2)
+        verifyNoInteractions(kafkaTemplate)
+    }
+
+    @Test
+    fun 묶음이_메시지_쪽으로_거부되면_하나씩_보낸다고_WARN을_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT, KafkaAttempt.SENT, KafkaAttempt.SENT)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox batch of 3 events was rejected for a message-side reason; " +
+                "publishing them one by one so only the rejected events use a retry"
+        )
+    }
+
+    @Test
+    fun 하나씩_보내다가_한도를_넘기면_되돌린_행을_WARN으로_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT_THEN_EXPIRED)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox one-by-one publishing ran out of time; released 2 events to PENDING " +
+                "without using a retry: ids=[2, 3]"
+        )
+    }
+
+    @Test
+    fun 격리_회차를_시작하면_먼저_보낼_머리를_WARN으로_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.SENT, KafkaAttempt.SENT, isolated = true)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox broker-side failures repeated; sending the oldest event 1 alone before the other 2 events"
+        )
+    }
+
+    @Test
+    fun 격리_회차에서_머리만_처음_실패하면_재시도를_쓰지_않았다고_WARN을_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.SENT, isolated = true)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox event 1 failed alone while the rest published; released it without using a retry " +
+                "and will charge it if it fails alone again in the next isolated round"
+        )
+    }
+
+    @Test
+    fun 격리_회차에서_머리만_거듭_실패하면_재시도를_쓴다고_WARN을_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.BROKER_FAILURE, KafkaAttempt.SENT, isolated = true, suspectedHeadId = 1L)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox event 1 failed alone in two isolated rounds in a row while the rest published; " +
+                "charging it a retry"
+        )
+    }
+
+    @Test
+    fun 실패한_행과_같은_키의_행을_되돌리면_INFO를_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.SENT)
+
+        assertLogged(
+            logs,
+            Level.INFO,
+            "Outbox held back 1 events that share a key with a failed event to keep per-key order: ids=[3]"
+        )
+    }
+
+    @Test
+    fun 브로커_실패로_물러나면_쉬는_시간과_원인을_WARN으로_남긴다() {
+        val logs = publishFullBatch(KafkaAttempt.BROKER_FAILURE)
+
+        assertLogged(
+            logs,
+            Level.WARN,
+            "Outbox publishing paused for 1000ms after a broker-side failure; " +
+                "events go back to PENDING without using a retry: broker down"
+        )
+    }
+
+    private fun publishFullBatch(
+        vararg attempts: KafkaAttempt,
+        isolated: Boolean = false,
+        suspectedHeadId: Long? = null
+    ): List<ILoggingEvent> {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        stubFullBatch()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        if (attempts.any { it == KafkaAttempt.SENT || it == KafkaAttempt.SENT_THEN_EXPIRED }) {
+            stubSendsFailing(emptySet()) { IllegalStateException("unused") }
+        }
+        val kafkaTransactions = AtomicInteger()
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>
+            val attempt = attempts[kafkaTransactions.getAndIncrement()]
+            if (attempt.expiresBefore) clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+            when (attempt) {
+                KafkaAttempt.SENT, KafkaAttempt.EXPIRED_BEFORE_SEND -> callback.doInOperations(kafkaTemplate)
+                KafkaAttempt.SENT_THEN_EXPIRED ->
+                    callback.doInOperations(kafkaTemplate).also { clock.advanceMillis(MAX_CLAIM_AGE_MS + 1) }
+                KafkaAttempt.MESSAGE_FAILURE, KafkaAttempt.MESSAGE_FAILURE_AFTER_EXPIRY ->
+                    throw RecordTooLargeException("record too large")
+                KafkaAttempt.BROKER_FAILURE, KafkaAttempt.BROKER_FAILURE_AFTER_EXPIRY ->
+                    throw TimeoutException("broker down")
+                KafkaAttempt.NO_RESULT -> null
+            }
+        }
+        suspectedHeadId?.let { backoff.recordIsolatedHeadFailure(it) }
+        if (isolated) startIsolatedRound(backoff, clock)
+
+        val logs = captureModuleLogs { publisher.publishPendingEvents() }
+
+        assertThat(kafkaTransactions.get()).isEqualTo(attempts.size)
+        return logs
+    }
+
+    private fun stubFullBatch() {
+        val ids = (1L..100L).toList()
+        val now = LocalDateTime.now()
+        val events = listOf("a", "b", "a").mapIndexed { index, key ->
+            createOutboxEvent(id = index + 1L, createdAt = now.minusSeconds(3L - index), partitionKey = key)
+        }
+        whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(ids, emptyList())
+        whenever(outboxEventRepository.claimEventsForPublish(eq(ids), any(), any(), any(), any(), any())).thenReturn(100)
+        whenever(outboxEventRepository.findAllById(ids)).thenReturn(events)
+    }
+
+    private fun startIsolatedRound(backoff: OutboxBrokerBackoff, clock: MutableClock) {
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+    }
+
+    private fun verifyLockedBatches(count: Int) {
+        verify(outboxEventRepository, times(count)).lockUnprocessedEventIds(any(), any(), any(), any())
+    }
+
+    private fun assertLogged(logs: List<ILoggingEvent>, level: Level, message: String) {
+        assertThat(logs.map { Triple(it.loggerName, it.level, it.formattedMessage) })
+            .contains(Triple(OutboxEventPublisher::class.java.name, level, message))
+    }
+
+    private fun captureModuleLogs(action: () -> Unit): List<ILoggingEvent> {
+        val logger = LoggerFactory.getLogger("com.hoppingmall.outbox") as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            action()
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
+        }
+        return appender.list
     }
 
     private fun batchClaimPublisher(
@@ -2090,6 +2416,17 @@ class OutboxEventPublisherTest {
             appender.stop()
         }
         return appender.list.filter { it.level == Level.WARN }.map { it.formattedMessage }
+    }
+
+    private enum class KafkaAttempt(val expiresBefore: Boolean = false) {
+        SENT,
+        SENT_THEN_EXPIRED,
+        EXPIRED_BEFORE_SEND(expiresBefore = true),
+        MESSAGE_FAILURE,
+        MESSAGE_FAILURE_AFTER_EXPIRY(expiresBefore = true),
+        BROKER_FAILURE,
+        BROKER_FAILURE_AFTER_EXPIRY(expiresBefore = true),
+        NO_RESULT
     }
 
     private object NoJitter : Random() {
