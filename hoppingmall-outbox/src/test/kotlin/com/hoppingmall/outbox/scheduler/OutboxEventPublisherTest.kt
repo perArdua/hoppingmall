@@ -1703,12 +1703,17 @@ class OutboxEventPublisherTest {
         val publisher = batchClaimPublisher(clock)
         whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(createOutboxEvent(id = 1L)))
         whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1)
         var openTransactions = 0
         whenever(transactionManager.getTransaction(any())).thenAnswer {
             openTransactions++
             SimpleTransactionStatus()
         }
         whenever(transactionManager.commit(any())).thenAnswer {
+            openTransactions--
+            null
+        }
+        Mockito.lenient().`when`(transactionManager.rollback(any())).thenAnswer {
             openTransactions--
             null
         }
