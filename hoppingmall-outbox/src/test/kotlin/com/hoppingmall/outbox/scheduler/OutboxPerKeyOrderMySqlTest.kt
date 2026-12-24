@@ -86,41 +86,52 @@ class OutboxPerKeyOrderMySqlTest {
     }
 
     @Test
-    fun 앞_행이_변환에_실패하면_같은_키의_뒤_행이_먼저_나가고_앞_행은_다른_인스턴스가_변환해_뒤늦게_나가_순서가_뒤집힌다() {
+    fun 이_인스턴스가_모르는_타입의_앞_행은_미뤄지고_같은_키의_뒤_행이_먼저_나가며_앞_행은_기다린_뒤_타입을_아는_인스턴스가_보내_순서가_뒤집힌다() {
         val first = store(FIRST, storedAt, eventType = TYPE_ONLY_NEW_VERSION_KNOWS)
         val second = store(SECOND, storedAt.plusSeconds(1))
-        val oldVersion = instance("old")
-        val newVersion = instance("new", converterThatAlsoKnows(TYPE_ONLY_NEW_VERSION_KNOWS))
+        val clock = MutableClock(Instant.now())
+        val oldVersion = instance("old", claimClock = clock)
+        val newVersion = instance("new", converterThatAlsoKnows(TYPE_ONLY_NEW_VERSION_KNOWS), claimClock = clock)
+        val claimAt = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS)
 
         oldVersion.publisher.publishPendingEvents()
+        newVersion.publisher.publishPendingEvents()
 
         assertThat(readCommitted()).containsExactly(Delivered(SECOND, TOPIC, KEY, "old"))
-        assertThat(state(first)).isEqualTo(RowState("FAILED", 1, false))
+        assertThat(state(first)).isEqualTo(RowState("PENDING", 0, false))
+        assertThat(nextAttemptAt(first)).isEqualTo(claimAt.plus(Duration.ofMillis(CONVERSION_RETRY_WAIT_MS)))
         assertThat(state(second)).isEqualTo(RowState("PUBLISHED", 0, true))
 
+        clock.advanceMillis(CONVERSION_RETRY_WAIT_MS)
         newVersion.publisher.publishPendingEvents()
 
         assertThat(readCommitted()).containsExactly(
             Delivered(SECOND, TOPIC, KEY, "old"),
             Delivered(FIRST, TOPIC, KEY, "new")
         )
-        assertThat(state(first)).isEqualTo(RowState("PUBLISHED", 1, true))
+        assertThat(state(first)).isEqualTo(RowState("PUBLISHED", 0, true))
         assertThat(state(second)).isEqualTo(RowState("PUBLISHED", 0, true))
     }
 
     @Test
-    fun 앞_행이_변환에_세_번_실패하면_같은_키의_뒤_행만_나가고_앞_행은_발행_대상에서_빠진다() {
+    fun 앞_행이_변환에_실패하면_같은_키의_뒤_행이_먼저_나가고_앞_행은_기다려_다시_시도해도_세_번_만에_발행_대상에서_빠진다() {
         val first = store(FIRST, storedAt, eventData = PAYMENT_WITHOUT_TRANSACTION_ID)
         val second = store(SECOND, storedAt.plusSeconds(1))
-        val instance = instance("A")
+        val clock = MutableClock(Instant.now())
+        val instance = instance("A", claimClock = clock)
+        val claimAt = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS)
 
         instance.publisher.publishPendingEvents()
 
         assertThat(readCommitted()).containsExactly(Delivered(SECOND, TOPIC, KEY, "A"))
         assertThat(state(first)).isEqualTo(RowState("FAILED", 1, false))
+        assertThat(nextAttemptAt(first)).isEqualTo(claimAt.plus(Duration.ofMillis(CONVERSION_RETRY_WAIT_MS)))
         assertThat(state(second)).isEqualTo(RowState("PUBLISHED", 0, true))
 
-        repeat(3) { instance.publisher.publishPendingEvents() }
+        repeat(2) {
+            clock.advanceMillis(CONVERSION_RETRY_WAIT_MS)
+            instance.publisher.publishPendingEvents()
+        }
 
         assertThat(readCommitted()).containsExactly(Delivered(SECOND, TOPIC, KEY, "A"))
         assertThat(state(first)).isEqualTo(RowState("FAILED", 3, true))
@@ -372,6 +383,13 @@ class OutboxPerKeyOrderMySqlTest {
             id
         )!!
 
+    private fun nextAttemptAt(id: Long): LocalDateTime? =
+        jdbcTemplate.queryForObject(
+            "SELECT next_attempt_at FROM outbox_events WHERE id = ?",
+            RowMapper { rs, _ -> rs.getTimestamp("next_attempt_at")?.toLocalDateTime() },
+            id
+        )
+
     private fun letStaleThresholdPass(id: Long) {
         jdbcTemplate.update(
             "UPDATE outbox_events SET updated_at = ? WHERE id = ?",
@@ -390,12 +408,15 @@ class OutboxPerKeyOrderMySqlTest {
         name: String,
         converter: AvroEventConverter = AvroEventConverter(objectMapper),
         repository: OutboxEventRepository = outboxEventRepository,
-        backoffClock: Clock = Clock.systemUTC()
+        backoffClock: Clock = Clock.systemUTC(),
+        claimClock: Clock = Clock.systemDefaultZone()
     ): Instance {
         val kafka = FakeKafka(name)
-        val claimer = OutboxEventClaimer(repository, transactionManager)
+        val claimer = OutboxEventClaimer(repository, transactionManager, claimClock)
         val backoff = OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java), clock = backoffClock)
-        val recorder = OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java))
+        val recorder = OutboxPublishResultRecorder(repository, Mockito.mock(OutboxMetrics::class.java)).also {
+            ReflectionTestUtils.setField(it, "conversionRetryWaitMs", CONVERSION_RETRY_WAIT_MS)
+        }
         val publisher = OutboxEventPublisher(
             repository,
             converter,
@@ -513,6 +534,7 @@ class OutboxPerKeyOrderMySqlTest {
         private const val PAYMENT_WITHOUT_TRANSACTION_ID =
             """{"paymentId":1,"orderId":10,"userId":100,"amount":"10000","method":"CREDIT_CARD","status":"SUCCESS","completedAt":"2026-12-25T10:00:00"}"""
         private const val STALE_THRESHOLD_MS = 600_000L
+        private const val CONVERSION_RETRY_WAIT_MS = 60_000L
         private const val BACKOFF_LONG_ENOUGH_MS = 60_000L
         private const val LATCH_TIMEOUT_SECONDS = 30L
 
