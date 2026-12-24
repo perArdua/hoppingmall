@@ -29,7 +29,9 @@ import org.mockito.Spy
 import org.mockito.Mockito.lenient
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -257,13 +259,25 @@ abstract class InventoryReservationRequestKeyScenarios {
 
         val result = service.batchReserveStock(listOf(1L to 2), KEY)
 
-        assertThat(result).containsOnlyKeys(1L)
+        val inserted = argumentCaptor<InventoryReservation>()
+        verify(keyedReservationInserter).insert(inserted.capture())
+        assertThat(result).containsExactlyEntriesOf(mapOf(1L to inserted.firstValue.reservationId))
+        assertThat(inserted.firstValue.requestKey).isEqualTo(KEY)
         verify(bucketStockService).recordRestart()
         verify(bucketStockService).reserveLockingAll(1L, 2)
-        verify(keyedReservationInserter).insert(any())
         verify(transactionManager, times(2)).getTransaction(any())
         verify(transactionManager).rollback(any())
         verify(transactionManager).commit(any())
+        inOrder(transactionManager, bucketStockService, keyedReservationInserter) {
+            verify(transactionManager).getTransaction(any())
+            verify(bucketStockService).reserve(eq(1L), eq(2), any())
+            verify(transactionManager).rollback(any())
+            verify(bucketStockService).recordRestart()
+            verify(transactionManager).getTransaction(any())
+            verify(bucketStockService).reserveLockingAll(1L, 2)
+            verify(keyedReservationInserter).insert(any())
+            verify(transactionManager).commit(any())
+        }
     }
 
     private fun deadlock() =
