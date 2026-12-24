@@ -91,6 +91,28 @@ class OutboxPublisherMockMySqlStartupTest {
         )
     }
 
+    @Test
+    fun 변환_실패_뒤_기다리는_시간을_설정하면_결과_기록_부품이_그_값으로_뜬다() {
+        contextRunner
+            .withPropertyValues("outbox.publish.conversion-retry-wait-ms=1500")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context.getBean(OutboxPublishResultRecorder::class.java).conversionRetryWaitMs()).isEqualTo(1_500L)
+            }
+    }
+
+    @Test
+    fun 변환_실패_뒤_기다리는_시간을_0으로_설정하면_설정_키를_알려_주며_컨텍스트가_뜨지_않는다() {
+        contextRunner
+            .withPropertyValues("outbox.publish.conversion-retry-wait-ms=0")
+            .run { context ->
+                assertThat(context).hasFailed()
+                assertThat(context.startupFailure)
+                    .hasRootCauseInstanceOf(IllegalStateException::class.java)
+                    .hasStackTraceContaining("outbox.publish.conversion-retry-wait-ms must be positive but was 0")
+            }
+    }
+
     private fun dataSourceReportingMySql(): DataSource {
         val metaData = mock<DatabaseMetaData>()
         whenever(metaData.databaseProductName).thenReturn("MySQL")

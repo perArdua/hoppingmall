@@ -106,6 +106,15 @@ class OutboxMetricsTest {
     }
 
     @Test
+    fun 미룬_이벤트_카운터가_증가하고_실패_카운터는_그대로다() {
+        outboxMetrics.recordOutboxDeferred()
+        outboxMetrics.recordOutboxDeferred()
+
+        assertThat(registry.get("outbox.event.deferred.count").counter().count()).isEqualTo(2.0)
+        assertThat(registry.counter("outbox.event.failed.count").count()).isZero()
+    }
+
+    @Test
     fun 브로커_백오프_gauge는_묶은_상태를_0과_1로_보여준다() {
         var backingOff = false
         outboxMetrics.bindBrokerBackoff { backingOff }

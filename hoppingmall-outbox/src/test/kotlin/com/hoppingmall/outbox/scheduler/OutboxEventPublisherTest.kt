@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.common.event.AvroEventConverter
+import com.hoppingmall.common.event.UnknownEventTypeException
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.metrics.OutboxMetrics
@@ -2256,6 +2257,387 @@ class OutboxEventPublisherTest {
             Level.WARN,
             "Outbox publishing paused for 1000ms after a broker-side failure; " +
                 "events go back to PENDING without using a retry: broker down"
+        )
+    }
+
+    @Test
+    fun 모르는_타입의_행은_실패로_기록하지_않고_미루며_회차마다_WARN_한_줄로_묶어_남긴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val events = (1L..7L).map { id ->
+            unknownTypeEvent(id, if (id <= 5) "ShipmentDelayed" else "ShipmentLost", claimedAt.minusSeconds(60 - id))
+        }
+        stubClaim(*events.toTypedArray())
+        stubConverterKnowingOnlyPaymentCompleted()
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        val logs = captureModuleLogs { publisher.publishPendingEvents() }
+
+        events.forEach { event ->
+            verify(outboxEventRepository).deferClaimedEvent(
+                id = eq(event.id!!),
+                pendingStatus = eq(OutboxStatus.PENDING),
+                errorMessage = eq(
+                    "Unknown event type: ${event.eventType}; " +
+                        "deferred without using a retry because this instance has no schema for it"
+                ),
+                nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+                updatedAt = any(),
+                claimedStatus = eq(OutboxStatus.RETRYING),
+                claimedAt = eq(claimedAt)
+            )
+        }
+        verify(outboxMetrics, times(7)).recordOutboxDeferred()
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+        verifyNoConversionFailureMark()
+        verifyNoInteractions(kafkaTemplate)
+        assertThat(logs.map { Triple(it.loggerName, it.level, it.formattedMessage) }).containsExactly(
+            Triple(
+                OutboxEventPublisher::class.java.name,
+                Level.WARN,
+                "Outbox deferred 7 events whose type this instance cannot convert, without using a retry; " +
+                    "next attempt after 60000ms: types={ShipmentDelayed=5, ShipmentLost=2}, ids=[1, 2, 3, 4, 5]"
+            )
+        )
+    }
+
+    @Test
+    fun 미룬_행이_stale_기준보다_오래됐으면_어느_인스턴스도_변환하지_못했다는_ERROR를_회차마다_한_줄_남긴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val oldest = unknownTypeEvent(1L, "ShipmentDelayed", claimedAt.minusMinutes(20))
+        val justOverdue = unknownTypeEvent(2L, "ShipmentLost", claimedAt.minusMinutes(10).minusNanos(1_000))
+        val notOverdue = unknownTypeEvent(3L, "ShipmentReturned", claimedAt.minusMinutes(10))
+        stubClaim(oldest, justOverdue, notOverdue)
+        stubConverterKnowingOnlyPaymentCompleted()
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        val logs = captureModuleLogs { publisher.publishPendingEvents() }
+
+        assertThat(logs.map { Triple(it.loggerName, it.level, it.formattedMessage) }).containsExactly(
+            Triple(
+                OutboxEventPublisher::class.java.name,
+                Level.WARN,
+                "Outbox deferred 3 events whose type this instance cannot convert, without using a retry; " +
+                    "next attempt after 60000ms: types={ShipmentDelayed=1, ShipmentLost=1, ShipmentReturned=1}, ids=[1, 2, 3]"
+            ),
+            Triple(
+                OutboxEventPublisher::class.java.name,
+                Level.ERROR,
+                "Outbox event types [ShipmentDelayed, ShipmentLost] have waited longer than 600000ms and " +
+                    "no running instance has converted them; deploy a version that knows the type or correct " +
+                    "the type name: oldest eventId=1, createdAt=${oldest.createdAt}"
+            )
+        )
+    }
+
+    @Test
+    fun 미룸_WARN의_기다리는_시간과_ERROR의_기준은_설정을_따른다() {
+        val clock = MutableClock(START)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, clock)
+        val backoff = noJitterBackoff(clock)
+        val recorder = OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics).also {
+            ReflectionTestUtils.setField(it, "conversionRetryWaitMs", 5_000L)
+        }
+        val publisher = OutboxEventPublisher(
+            outboxEventRepository, avroEventConverter, transactionManager, backoff,
+            OutboxPublisherStartupCheck(kafkaTemplate, claimer),
+            recorder, claimer,
+            OutboxClaimedEventDeliverer(
+                transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+            )
+        ).also { ReflectionTestUtils.setField(it, "staleThresholdMs", 30_000L) }
+        val event = unknownTypeEvent(1L, "ShipmentDelayed", claimedAt.minusSeconds(31))
+        stubClaim(event)
+        stubConverterKnowingOnlyPaymentCompleted()
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        val logs = captureModuleLogs { publisher.publishPendingEvents() }
+
+        verify(outboxEventRepository).deferClaimedEvent(
+            id = eq(1L),
+            pendingStatus = eq(OutboxStatus.PENDING),
+            errorMessage = any(),
+            nextAttemptAt = eq(claimedAt.plusSeconds(5)),
+            updatedAt = any(),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        assertThat(logs.map { it.level to it.formattedMessage }).containsExactly(
+            Level.WARN to "Outbox deferred 1 events whose type this instance cannot convert, without using a retry; " +
+                "next attempt after 5000ms: types={ShipmentDelayed=1}, ids=[1]",
+            Level.ERROR to "Outbox event types [ShipmentDelayed] have waited longer than 30000ms and " +
+                "no running instance has converted them; deploy a version that knows the type or correct " +
+                "the type name: oldest eventId=1, createdAt=${event.createdAt}"
+        )
+    }
+
+    @Test
+    fun 미루기_직전에_다른_쪽이_다시_선점한_행은_미룬_것으로_세지도_묶음_WARN에_넣지도_않는다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val event = unknownTypeEvent(1L, "ShipmentDelayed", claimedAt.minusSeconds(1))
+        stubClaim(event)
+        stubConverterKnowingOnlyPaymentCompleted()
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(0)
+
+        val logs = captureModuleLogs { publisher.publishPendingEvents() }
+
+        verify(outboxMetrics, never()).recordOutboxDeferred()
+        assertThat(logs.map { it.level to it.formattedMessage }).containsExactly(
+            Level.WARN to "Outbox event 1 was re-claimed after claim at $claimedAt; skipped deferral"
+        )
+    }
+
+    @Test
+    fun 한_회차에_변환된_행과_변환에_실패한_행과_모르는_타입의_행이_섞이면_각각_보내고_재시도를_쓰고_미룬다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val converted = createOutboxEvent(id = 1L, createdAt = claimedAt.minusSeconds(3), partitionKey = "a")
+        val broken = createOutboxEvent(id = 2L, createdAt = claimedAt.minusSeconds(2), partitionKey = "b")
+        ReflectionTestUtils.setField(broken, "eventData", """{"broken":true}""")
+        val unknown = unknownTypeEvent(3L, "ShipmentDelayed", claimedAt.minusSeconds(1))
+        val avroRecord = mock<GenericRecord>()
+        stubClaim(converted, broken, unknown)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenAnswer {
+            val eventType = it.arguments[0] as String
+            when {
+                eventType != "PaymentCompleted" -> throw UnknownEventTypeException(eventType)
+                (it.arguments[1] as String).contains("broken") ->
+                    throw IllegalArgumentException("Missing required field: PaymentCompleted.transactionId")
+                else -> avroRecord
+            }
+        }
+        whenever(kafkaTemplate.send(eq("payment"), eq("a"), eq(avroRecord))).thenAnswer {
+            CompletableFuture.completedFuture(createSendResult("payment", "a", avroRecord))
+        }
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.markClaimedEventsProcessed(any(), any(), any(), any(), any(), any())).thenReturn(1)
+        whenever(
+            outboxEventRepository.markClaimedEventConversionFailed(
+                any(), any(), anyOrNull(), any(), any(), anyOrNull(), anyOrNull(), any(), any(), any()
+            )
+        ).thenReturn(1)
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        publisher.publishPendingEvents()
+
+        verify(kafkaTemplate, times(1)).send(any<String>(), any<String>(), any())
+        verify(outboxEventRepository).markClaimedEventsProcessed(
+            ids = eq(listOf(1L)),
+            publishedStatus = eq("PUBLISHED"),
+            processedAt = any(),
+            updatedAt = any(),
+            claimedStatus = eq("RETRYING"),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxEventRepository).markClaimedEventConversionFailed(
+            id = eq(2L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("Missing required field: PaymentCompleted.transactionId"),
+            retryCount = eq(1),
+            processed = eq(false),
+            processedAt = eq(null),
+            nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+            updatedAt = eq(broken.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxEventRepository).deferClaimedEvent(
+            id = eq(3L),
+            pendingStatus = eq(OutboxStatus.PENDING),
+            errorMessage = any(),
+            nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+            updatedAt = any(),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxMetrics, times(1)).recordOutboxPublished("payment")
+        verify(outboxMetrics, times(1)).recordOutboxFailed("payment")
+        verify(outboxMetrics, times(1)).recordOutboxDeferred()
+        verify(outboxEventRepository, never())
+            .markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any())
+    }
+
+    @Test
+    fun 꽉_찬_배치가_모두_미뤄지면_다음_배치를_이어서_잠근다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        stubFullBatch()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(UnknownEventTypeException("ShipmentDelayed"))
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        batchClaimPublisher(clock, backoff).publishPendingEvents()
+
+        verifyLockedBatches(2)
+        verifyNoInteractions(kafkaTemplate)
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+    }
+
+    @Test
+    fun 꽉_찬_배치가_격리_회차에서_모두_미뤄지면_다음_배치를_이어서_잠근다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        stubFullBatch()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(UnknownEventTypeException("ShipmentDelayed"))
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+        startIsolatedRound(backoff, clock)
+
+        batchClaimPublisher(clock, backoff).publishPendingEvents()
+
+        verifyLockedBatches(2)
+        verifyNoInteractions(kafkaTemplate)
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+    }
+
+    @Test
+    fun 격리_회차에서_머리가_미뤄지면_그_행을_빼고_남은_행으로_격리_회차를_이어_간다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        ReflectionTestUtils.setField(events[0], "eventType", "ShipmentDelayed")
+        val avroRecord = mock<GenericRecord>()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenAnswer {
+            val eventType = it.arguments[0] as String
+            if (eventType != "PaymentCompleted") throw UnknownEventTypeException(eventType)
+            avroRecord
+        }
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+        whenever(kafkaTemplate.send(eq("payment"), any<String>(), eq(avroRecord))).thenAnswer {
+            CompletableFuture.completedFuture(createSendResult("payment", it.arguments[1] as String, avroRecord))
+        }
+        runKafkaCallbackDirectly()
+        val published = mutableListOf<List<Long>>()
+        whenever(outboxEventRepository.markClaimedEventsProcessed(any(), any(), any(), any(), any(), any())).thenAnswer {
+            @Suppress("UNCHECKED_CAST")
+            val ids = it.arguments[0] as List<Long>
+            published.add(ids)
+            ids.size
+        }
+        startIsolatedRound(backoff, clock)
+
+        publisher.publishPendingEvents()
+
+        verify(outboxEventRepository).deferClaimedEvent(eq(1L), any(), any(), any(), any(), any(), any())
+        assertThat(published).containsExactly(listOf(2L), listOf(3L))
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+        verify(outboxEventRepository, never()).releaseClaimedEvents(any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun 선점_조회에는_선점_부품의_시계가_주는_지금_시각을_마이크로초로_잘라_넘긴다() {
+        val clock = MutableClock(START.plusNanos(987_654_321))
+        val publisher = batchClaimPublisher(clock)
+        whenever(outboxEventRepository.lockUnprocessedEventIds(any(), any(), any(), any(), any())).thenReturn(emptyList())
+
+        publisher.publishPendingEvents()
+
+        verify(outboxEventRepository).lockUnprocessedEventIds(
+            status = eq("PENDING"),
+            retryStatus = eq("FAILED"),
+            maxRetries = eq(3),
+            limit = eq(100),
+            now = eq(LocalDateTime.ofInstant(START.plusNanos(987_654_000), clock.zone))
+        )
+    }
+
+    @Test
+    fun 복구_발행도_모르는_타입의_행은_실패로_기록하지_않고_미룬다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val event = unknownTypeEvent(1L, "ShipmentDelayed", claimedAt.minusMinutes(30))
+        whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(event))
+        stubConverterKnowingOnlyPaymentCompleted()
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        val logs = captureModuleLogs { publisher.publishEvent(1L, claimedAt) }
+
+        verify(outboxEventRepository).deferClaimedEvent(
+            id = eq(1L),
+            pendingStatus = eq(OutboxStatus.PENDING),
+            errorMessage = any(),
+            nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+            updatedAt = any(),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxMetrics).recordOutboxDeferred()
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+        verifyNoConversionFailureMark()
+        verifyNoInteractions(kafkaTemplate)
+        assertThat(logs.map { it.level }).containsExactly(Level.WARN, Level.ERROR)
+    }
+
+    @Test
+    fun 미루기와_변환_실패_기록은_행마다_DB_트랜잭션_하나에서_하고_그동안_Kafka로_보내지_않는다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        val broken = createOutboxEvent(id = 1L, createdAt = claimedAt.minusSeconds(2))
+        val unknown = unknownTypeEvent(2L, "ShipmentDelayed", claimedAt.minusSeconds(1))
+        stubClaim(broken, unknown)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenAnswer {
+            val eventType = it.arguments[0] as String
+            if (eventType == "PaymentCompleted") throw IllegalArgumentException("bad payload")
+            throw UnknownEventTypeException(eventType)
+        }
+        var openTransactions = 0
+        val openDuringMarks = mutableListOf<Int>()
+        whenever(transactionManager.getTransaction(any())).thenAnswer {
+            openTransactions++
+            SimpleTransactionStatus()
+        }
+        whenever(transactionManager.commit(any())).thenAnswer {
+            openTransactions--
+            null
+        }
+        whenever(
+            outboxEventRepository.markClaimedEventConversionFailed(
+                any(), any(), anyOrNull(), any(), any(), anyOrNull(), anyOrNull(), any(), any(), any()
+            )
+        ).thenAnswer {
+            openDuringMarks.add(openTransactions)
+            1
+        }
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenAnswer {
+            openDuringMarks.add(openTransactions)
+            1
+        }
+
+        publisher.publishPendingEvents()
+
+        assertThat(openDuringMarks).containsExactly(1, 1)
+        assertThat(openTransactions).isZero()
+        verify(transactionManager, times(4)).getTransaction(any())
+        verify(transactionManager, times(4)).commit(any())
+        verifyNoInteractions(kafkaTemplate)
+    }
+
+    private fun unknownTypeEvent(id: Long, eventType: String, createdAt: LocalDateTime): OutboxEvent =
+        createOutboxEvent(id = id, createdAt = createdAt, partitionKey = id.toString()).also {
+            ReflectionTestUtils.setField(it, "eventType", eventType)
+        }
+
+    private fun stubConverterKnowingOnlyPaymentCompleted() {
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenAnswer {
+            val eventType = it.arguments[0] as String
+            if (eventType != "PaymentCompleted") throw UnknownEventTypeException(eventType)
+            mock<GenericRecord>()
+        }
+    }
+
+    private fun verifyNoConversionFailureMark() {
+        verify(outboxEventRepository, never())
+            .markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any())
+        verify(outboxEventRepository, never()).markClaimedEventConversionFailed(
+            any(), any(), anyOrNull(), any(), any(), anyOrNull(), anyOrNull(), any(), any(), any()
         )
     }
 

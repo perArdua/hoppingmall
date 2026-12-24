@@ -12,6 +12,7 @@ import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.TopicPartition
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
@@ -24,6 +25,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -202,6 +204,173 @@ class OutboxPublishResultRecorderTest {
         assertThat(event.status).isEqualTo(OutboxStatus.RETRYING)
         assertThat(event.retryCount).isZero()
         assertThat(logs).isEmpty()
+    }
+
+    @Test
+    fun 변환에_실패한_이벤트는_재시도_횟수를_올리고_선점_시각에서_기다리는_시간만큼_뒤를_다음_시도_시각으로_남긴다() {
+        val event = createOutboxEvent(id = 7L)
+        stubConversionFailureMark(1)
+
+        val logs = captureLogs { recorder().recordConversionFailure(event, RuntimeException("boom"), claimedAt) }
+
+        verify(outboxEventRepository).markClaimedEventConversionFailed(
+            id = eq(7L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("boom"),
+            retryCount = eq(1),
+            processed = eq(false),
+            processedAt = isNull(),
+            nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+            updatedAt = eq(event.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxMetrics).recordOutboxFailed("payment")
+        verify(outboxMetrics, never()).recordOutboxDeferred()
+        assertThat(logs.map { it.level to it.formattedMessage }).containsExactly(
+            Level.WARN to "Outbox event failed, will retry: eventId=7, retryCount=1, error=boom"
+        )
+    }
+
+    @Test
+    fun 변환_실패의_다음_시도_시각은_설정한_기다리는_시간을_따른다() {
+        val event = createOutboxEvent(id = 7L)
+        stubConversionFailureMark(1)
+        val recorder = recorder().also { ReflectionTestUtils.setField(it, "conversionRetryWaitMs", 1_500L) }
+
+        recorder.recordConversionFailure(event, RuntimeException("boom"), claimedAt)
+
+        assertThat(recorder.conversionRetryWaitMs()).isEqualTo(1_500L)
+        assertThat(conversionFailureNextAttemptAt()).isEqualTo(claimedAt.plusNanos(1_500_000_000))
+    }
+
+    @Test
+    fun 변환_실패로_재시도를_다_쓴_이벤트는_다음_시도_시각_없이_처리가_끝난_FAILED로_표시한다() {
+        val event = createOutboxEvent(id = 7L, retryCount = OutboxPublishResultRecorder.MAX_RETRIES - 1)
+        stubConversionFailureMark(1)
+
+        val logs = captureLogs { recorder().recordConversionFailure(event, RuntimeException("boom"), claimedAt) }
+
+        verify(outboxEventRepository).markClaimedEventConversionFailed(
+            id = eq(7L),
+            status = eq(OutboxStatus.FAILED),
+            errorMessage = eq("Max retries exceeded: boom"),
+            retryCount = eq(3),
+            processed = eq(true),
+            processedAt = eq(event.processedAt),
+            nextAttemptAt = isNull(),
+            updatedAt = eq(event.updatedAt),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        assertThat(event.processedAt).isNotNull()
+        verify(outboxMetrics).recordOutboxFailed("payment")
+        assertThat(logs.map { it.level }).containsExactly(Level.ERROR)
+    }
+
+    @Test
+    fun 변환_실패_표시가_한_행도_바꾸지_못하면_다시_선점된_것을_경고로_남긴다() {
+        val event = createOutboxEvent(id = 7L)
+        stubConversionFailureMark(0)
+
+        val logs = captureLogs { recorder().recordConversionFailure(event, RuntimeException("boom"), claimedAt) }
+
+        assertThat(logs.map { it.formattedMessage }).containsExactly(
+            "Outbox event failed, will retry: eventId=7, retryCount=1, error=boom",
+            "Outbox event 7 was re-claimed after claim at $claimedAt; skipped failure mark"
+        )
+        assertThat(logs).allMatch { it.level == Level.WARN }
+    }
+
+    @Test
+    fun ID가_없는_이벤트의_변환_실패는_표시하지도_지표로_기록하지도_않는다() {
+        val event = createOutboxEvent(id = null)
+
+        recorder().recordConversionFailure(event, RuntimeException("boom"), claimedAt)
+
+        verifyNoInteractions(outboxEventRepository, outboxMetrics)
+        assertThat(event.retryCount).isZero()
+    }
+
+    @Test
+    fun 모르는_타입의_이벤트는_재시도를_쓰지_않고_PENDING으로_되돌리며_다음_시도_시각과_이유를_남기고_미룸_지표를_기록한다() {
+        val event = createOutboxEvent(id = 7L, retryCount = 1)
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(1)
+
+        val logs = captureLogs { assertThat(recorder().deferUnknownType(event, claimedAt)).isTrue() }
+
+        verify(outboxEventRepository).deferClaimedEvent(
+            id = eq(7L),
+            pendingStatus = eq(OutboxStatus.PENDING),
+            errorMessage = eq(
+                "Unknown event type: PaymentCompleted; " +
+                    "deferred without using a retry because this instance has no schema for it"
+            ),
+            nextAttemptAt = eq(claimedAt.plusSeconds(60)),
+            updatedAt = any(),
+            claimedStatus = eq(OutboxStatus.RETRYING),
+            claimedAt = eq(claimedAt)
+        )
+        verify(outboxMetrics).recordOutboxDeferred()
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+        assertThat(event.retryCount).isEqualTo(1)
+        assertThat(logs).isEmpty()
+    }
+
+    @Test
+    fun 미루기가_한_행도_바꾸지_못하면_다시_선점된_것을_경고로_남기고_미룸_지표를_기록하지_않는다() {
+        val event = createOutboxEvent(id = 7L)
+        whenever(outboxEventRepository.deferClaimedEvent(any(), any(), any(), any(), any(), any(), any())).thenReturn(0)
+
+        val logs = captureLogs { assertThat(recorder().deferUnknownType(event, claimedAt)).isFalse() }
+
+        assertThat(logs.map { Triple(it.loggerName, it.level, it.formattedMessage) }).containsExactly(
+            Triple(PUBLISHER_LOGGER_NAME, Level.WARN, "Outbox event 7 was re-claimed after claim at $claimedAt; skipped deferral")
+        )
+        verifyNoInteractions(outboxMetrics)
+    }
+
+    @Test
+    fun ID가_없는_이벤트는_미루지_않는다() {
+        val event = createOutboxEvent(id = null)
+
+        assertThat(recorder().deferUnknownType(event, claimedAt)).isFalse()
+
+        verifyNoInteractions(outboxEventRepository, outboxMetrics)
+    }
+
+    @Test
+    fun 기다리는_시간이_0_이하로_설정되면_기동_점검에서_설정_키를_알려_주며_멈춘다() {
+        val recorder = recorder()
+
+        recorder.verifyConversionRetryWait()
+        listOf(0L, -1L).forEach { waitMs ->
+            ReflectionTestUtils.setField(recorder, "conversionRetryWaitMs", waitMs)
+
+            assertThatThrownBy { recorder.verifyConversionRetryWait() }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Outbox publisher cannot start: outbox.publish.conversion-retry-wait-ms must be positive but was " +
+                        "$waitMs; without a wait a full batch of events this instance cannot convert " +
+                        "would be claimed again without end"
+                )
+        }
+    }
+
+    private fun stubConversionFailureMark(updated: Int) {
+        whenever(
+            outboxEventRepository.markClaimedEventConversionFailed(
+                any(), any(), anyOrNull(), any(), any(), anyOrNull(), anyOrNull(), any(), any(), any()
+            )
+        ).thenReturn(updated)
+    }
+
+    private fun conversionFailureNextAttemptAt(): LocalDateTime? {
+        val nextAttemptAt = argumentCaptor<LocalDateTime>()
+        verify(outboxEventRepository).markClaimedEventConversionFailed(
+            any(), any(), anyOrNull(), any(), any(), anyOrNull(), nextAttemptAt.capture(), any(), any(), any()
+        )
+        return nextAttemptAt.firstValue
     }
 
     private fun createOutboxEvent(

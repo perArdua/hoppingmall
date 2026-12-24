@@ -109,6 +109,21 @@ class OutboxEventClaimerTest {
     }
 
     @Test
+    fun 잠금_조회에_시계의_지금_시각을_마이크로초로_잘라_넘긴다() {
+        whenever(outboxEventRepository.lockUnprocessedEventIds(any(), any(), any(), any(), any())).thenReturn(emptyList())
+
+        claimer().claimLockedBatch()
+
+        verify(outboxEventRepository).lockUnprocessedEventIds(
+            status = "PENDING",
+            retryStatus = "FAILED",
+            maxRetries = 3,
+            limit = 100,
+            now = claimedAt
+        )
+    }
+
+    @Test
     fun 선점_UPDATE가_잠근_행_수와_다르게_바꾸면_발행기의_로거_이름으로_경고를_남기고_잠근_행을_그대로_돌려준다() {
         whenever(outboxEventRepository.lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())).thenReturn(listOf(1L, 2L))
         whenever(outboxEventRepository.claimEventsForPublish(any(), any(), any(), any(), any(), any())).thenReturn(1)
