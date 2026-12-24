@@ -93,15 +93,23 @@ abstract class InventoryReservationRequestKeyScenarios {
 
     @BeforeEach
     fun setUp() {
+        val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
+        val reservationAttempt = InventoryReservationAttempt(
+            inventoryReservationRepository,
+            keyedReservationInserter,
+            bucketStockService,
+            inventoryCacheEvictor,
+            asyncEvictor,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
-            keyedReservationInserter,
             productRepository,
             bucketStockService,
             reservationGate,
-            InventoryCacheEvictor(cacheManagerProvider),
-            asyncEvictor,
+            inventoryCacheEvictor,
+            reservationAttempt,
             meterRegistry,
             transactionManager
         )
