@@ -93,6 +93,13 @@ class InventoryCommandServiceBucketModeTest {
             asyncEvictor,
             transactionManager
         )
+        val requestKeyReservation = InventoryRequestKeyReservation(
+            inventoryReservationRepository,
+            reservationGate,
+            reservationAttempt,
+            meterRegistry,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
@@ -101,8 +108,7 @@ class InventoryCommandServiceBucketModeTest {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            meterRegistry,
-            transactionManager
+            requestKeyReservation
         )
         lenient().`when`(transactionManager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
         lenient().`when`(reservationGate.withPermits<Any>(any(), any())).thenAnswer {

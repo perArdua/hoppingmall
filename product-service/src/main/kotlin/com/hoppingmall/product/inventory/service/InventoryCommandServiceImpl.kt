@@ -4,7 +4,6 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
-import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import com.hoppingmall.product.inventory.dto.request.InventoryAdjustRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest
@@ -12,29 +11,18 @@ import com.hoppingmall.product.inventory.dto.response.InventoryResponse
 import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.InvalidReservationRequestKeyException
 import com.hoppingmall.product.inventory.exception.InventoryAlreadyExistsException
-import com.hoppingmall.product.inventory.exception.InventoryBusyException
-import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.InventoryInvalidQuantityException
 import com.hoppingmall.product.inventory.exception.InventoryInvalidStockAdjustmentException
 import com.hoppingmall.product.inventory.exception.InventoryInvalidStockChangeQuantityException
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
 import com.hoppingmall.product.inventory.exception.InventoryStockChangedException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
-import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.exception.ProductNotFoundException
-import io.micrometer.core.instrument.Counter
-import io.micrometer.core.instrument.MeterRegistry
-import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.cache.annotation.CacheEvict
-import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.stereotype.Service
-import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
 @Service
@@ -47,31 +35,8 @@ class InventoryCommandServiceImpl(
     private val reservationGate: InventoryReservationGate,
     private val inventoryCacheEvictor: InventoryCacheEvictor,
     private val reservationAttempt: InventoryReservationAttempt,
-    meterRegistry: MeterRegistry,
-    transactionManager: PlatformTransactionManager
+    private val requestKeyReservation: InventoryRequestKeyReservation
 ) : InventoryCommandService {
-
-    private val log = LoggerFactory.getLogger(javaClass)
-
-    private val reserveTransaction = TransactionTemplate(transactionManager)
-
-    private val keyConflictReplayCounter = Counter.builder("inventory.reserve.replayed")
-        .tag("reason", "key_conflict")
-        .description("Reserves that lost a request key conflict and returned the committed reservations")
-        .register(meterRegistry)
-
-    private val busyReplayCounter = Counter.builder("inventory.reserve.replayed")
-        .tag("reason", "busy")
-        .description("Reserves refused a permit that returned the same request key's in-progress reservations")
-        .register(meterRegistry)
-
-    private val deadlockRetryCounter = Counter.builder("inventory.reserve.retried")
-        .tag("reason", "deadlock")
-        .description("Request key reserves rolled back by an InnoDB deadlock and run again")
-        .register(meterRegistry)
-
-    @Value("\${inventory.semaphore.same-key-wait-ms:2000}")
-    private var sameKeyWaitMs: Long = 2000
 
     override fun initStock(request: InventoryInitRequest): InventoryResponse {
         val productId = requireNotNull(request.productId)
@@ -213,96 +178,7 @@ class InventoryCommandServiceImpl(
             throw InvalidReservationRequestKeyException()
         }
         items.forEach { (_, quantity) -> requirePositiveQuantity(quantity) }
-        return try {
-            withReserveGate(items.map { it.first }, requestKey) {
-                try {
-                    retryingDeadlock(requestKey) { reservationAttempt.inReserveTransaction { lockAll -> replayOrReserve(requestKey, items, lockAll) } }
-                } catch (e: DataIntegrityViolationException) {
-                    replayAfterViolation(requestKey, items, e)
-                } catch (e: InventoryInsufficientStockException) {
-                    reserveTransaction.execute { findInProgress(requestKey, items, "재고 부족") } ?: throw e
-                }
-            }
-        } catch (e: InventoryBusyException) {
-            replayAfterBusy(requestKey, items) ?: throw e
-        }
-    }
-
-    private fun replayAfterBusy(requestKey: String, items: List<Pair<Long, Int>>): Map<Long, String>? {
-        reservationGate.awaitInFlight(requestKey, busyReplayWaitMs())
-        val replayed = reserveTransaction.execute { findInProgress(requestKey, items, "허가 초과") } ?: return null
-        busyReplayCounter.increment()
-        return replayed
-    }
-
-    private fun busyReplayWaitMs(now: Long = System.currentTimeMillis()): Long {
-        val deadline = ReserveDeadline.current() ?: return sameKeyWaitMs
-        return minOf(sameKeyWaitMs, deadline - ReserveDeadline.MARGIN_MS - now)
-    }
-
-    private fun <T> retryingDeadlock(requestKey: String, block: () -> T): T {
-        var attempt = 1
-        while (true) {
-            try {
-                return block()
-            } catch (e: PessimisticLockingFailureException) {
-                if (!KeyedReservationInserter.isDeadlock(e) || attempt >= DEADLOCK_ATTEMPTS) throw e
-                deadlockRetryCounter.increment()
-                log.info("요청 키 예약이 교착으로 롤백되어 다시 함: requestKey={}, attempt={}", requestKey, attempt)
-                ReserveDeadline.check()
-                attempt++
-            }
-        }
-    }
-
-    private fun replayOrReserve(requestKey: String, items: List<Pair<Long, Int>>, lockAll: Boolean): Map<Long, String> {
-        val existing = inventoryReservationRepository.findByRequestKey(requestKey)
-        if (existing.isEmpty()) return reservationAttempt.batchReserveInTransaction(items, lockAll, requestKey)
-        if (existing.all { it.status in CLOSED }) {
-            inventoryReservationRepository.releaseRequestKey(existing.mapNotNull { it.id }, requestKey, LocalDateTime.now())
-            return reservationAttempt.batchReserveInTransaction(items, lockAll, requestKey)
-        }
-        return replay(existing, items)
-    }
-
-    private fun replayAfterViolation(
-        requestKey: String,
-        items: List<Pair<Long, Int>>,
-        violation: DataIntegrityViolationException
-    ): Map<Long, String> {
-        val keyConflict = KeyedReservationInserter.isRequestKeyConflict(violation)
-        val replayed = try {
-            reserveTransaction.execute { findReplayable(requestKey, items) } ?: throw violation
-        } catch (e: Exception) {
-            if (keyConflict) log.error("요청 키 충돌이 재생으로 끝나지 않음: {}", violation.mostSpecificCause.message)
-            throw e
-        }
-        if (keyConflict) {
-            keyConflictReplayCounter.increment()
-            log.info("요청 키 충돌 뒤 먼저 커밋된 예약을 돌려줌: requestKey={}, count={}", requestKey, replayed.size)
-        }
-        return replayed
-    }
-
-    private fun findReplayable(requestKey: String, items: List<Pair<Long, Int>>): Map<Long, String>? {
-        val existing = inventoryReservationRepository.findByRequestKey(requestKey)
-        if (existing.isEmpty()) return null
-        return replay(existing, items)
-    }
-
-    private fun findInProgress(requestKey: String, items: List<Pair<Long, Int>>, reason: String): Map<Long, String>? {
-        val existing = inventoryReservationRepository.findByRequestKey(requestKey)
-        if (existing.isEmpty() || existing.any { it.status !in REPLAYABLE }) return null
-        val replayed = replay(existing, items)
-        log.info("{} 뒤 같은 요청 키의 진행 중 예약을 돌려줌: requestKey={}, count={}", reason, requestKey, replayed.size)
-        return replayed
-    }
-
-    private fun replay(existing: List<InventoryReservation>, items: List<Pair<Long, Int>>): Map<Long, String> {
-        val requested = items.toMap()
-        val sameRequest = existing.size == items.size && existing.all { requested[it.productId] == it.quantity }
-        if (!sameRequest || existing.any { it.status !in REPLAYABLE }) throw ReservationRequestKeyConflictException()
-        return existing.associate { it.productId to it.reservationId }
+        return requestKeyReservation.reserve(items, requestKey)
     }
 
     private fun requirePositiveQuantity(quantity: Int) {
@@ -312,17 +188,11 @@ class InventoryCommandServiceImpl(
     private fun <T> withReserveGate(productIds: List<Long>, block: () -> T): T =
         reservationGate.withPermits(productIds, block)
 
-    private fun <T> withReserveGate(productIds: List<Long>, requestKey: String, block: () -> T): T =
-        reservationGate.withPermits(productIds, requestKey, block)
-
     private fun restoreStock(productId: Long, quantity: Int) {
         bucketStockService.restore(productId, quantity)
     }
 
     companion object {
         private val CONFIRMABLE = listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)
-        private val REPLAYABLE = setOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)
-        private val CLOSED = setOf(ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED, ReservationStatus.EXPIRED)
-        private const val DEADLOCK_ATTEMPTS = 3
     }
 }

@@ -106,6 +106,13 @@ abstract class InventoryReservationRequestKeyScenarios {
             asyncEvictor,
             transactionManager
         )
+        val requestKeyReservation = InventoryRequestKeyReservation(
+            inventoryReservationRepository,
+            reservationGate,
+            reservationAttempt,
+            meterRegistry,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
@@ -114,8 +121,7 @@ abstract class InventoryReservationRequestKeyScenarios {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            meterRegistry,
-            transactionManager
+            requestKeyReservation
         )
         logs.start()
         serviceLogger.addAppender(logs)

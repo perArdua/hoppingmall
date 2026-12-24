@@ -103,6 +103,13 @@ class InventoryReservationRequestKeyReplayTest {
             asyncEvictor,
             transactionManager
         )
+        val requestKeyReservation = InventoryRequestKeyReservation(
+            inventoryReservationRepository,
+            reservationGate,
+            reservationAttempt,
+            meterRegistry,
+            transactionManager
+        )
         service = InventoryCommandServiceImpl(
             inventoryRepository,
             inventoryReservationRepository,
@@ -111,8 +118,7 @@ class InventoryReservationRequestKeyReplayTest {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            meterRegistry,
-            transactionManager
+            requestKeyReservation
         )
         logs.start()
         serviceLogger.addAppender(logs)
