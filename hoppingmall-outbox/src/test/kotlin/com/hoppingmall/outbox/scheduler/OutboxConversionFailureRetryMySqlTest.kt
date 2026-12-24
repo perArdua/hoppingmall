@@ -392,13 +392,15 @@ class OutboxConversionFailureRetryMySqlTest {
         val notYet = now().plus(WAIT)
         val waiting = BATCH + 20
         val claimable = BATCH + 50
-        (1..waiting).forEach {
-            insertWaiting(
-                Seed("waiting$it", KNOWN_TYPE, payment("waiting$it"), status = if (it % 2 == 0) "FAILED" else "PENDING"),
-                updatedAt = LocalDateTime.now().minusMinutes(2),
-                nextAttemptAt = notYet,
-                createdAt = LocalDateTime.now().minusMinutes(5).plusNanos(it * 1000L)
-            )
+        inOneTransaction {
+            (1..waiting).forEach {
+                insertWaiting(
+                    Seed("waiting$it", KNOWN_TYPE, payment("waiting$it"), status = if (it % 2 == 0) "FAILED" else "PENDING"),
+                    updatedAt = LocalDateTime.now().minusMinutes(2),
+                    nextAttemptAt = notYet,
+                    createdAt = LocalDateTime.now().minusMinutes(5).plusNanos(it * 1000L)
+                )
+            }
         }
         insert((1..claimable).map { Seed("ok$it", KNOWN_TYPE, payment("ok$it")) })
         val waitingBefore = waitingRows()
@@ -618,15 +620,21 @@ class OutboxConversionFailureRetryMySqlTest {
 
     private fun insert(seeds: List<Seed>) {
         val base = LocalDateTime.now().minusMinutes(1)
-        jdbcTemplate.batchUpdate(
-            "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, " +
-                "status, retry_count, created_at, updated_at, processed) VALUES ('Payment', ?, ?, ?, 'payment', ?, " +
-                "?, ?, ?, ?, false)",
-            seeds.mapIndexed { i, seed ->
-                val at = Timestamp.valueOf(seed.createdAt ?: base.plusNanos((i + 1) * 1000L))
-                arrayOf<Any>(seed.key, seed.eventType, seed.eventData, seed.key, seed.status, seed.retryCount, at, at)
-            }
-        )
+        inOneTransaction {
+            jdbcTemplate.batchUpdate(
+                "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, " +
+                    "status, retry_count, created_at, updated_at, processed) VALUES ('Payment', ?, ?, ?, 'payment', ?, " +
+                    "?, ?, ?, ?, false)",
+                seeds.mapIndexed { i, seed ->
+                    val at = Timestamp.valueOf(seed.createdAt ?: base.plusNanos((i + 1) * 1000L))
+                    arrayOf<Any>(seed.key, seed.eventType, seed.eventData, seed.key, seed.status, seed.retryCount, at, at)
+                }
+            )
+        }
+    }
+
+    private fun inOneTransaction(action: () -> Unit) {
+        TransactionTemplate(transactionManager).executeWithoutResult { action() }
     }
 
     private fun insertStaleClaim(seed: Seed) {
