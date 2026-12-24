@@ -3,7 +3,9 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
+import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededException
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -17,6 +19,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Instant
 import java.time.LocalDateTime
@@ -79,6 +83,29 @@ class InventoryReservationAttemptTest {
         assertThat(inserted.firstValue.expiresAt).isEqualTo(expiryOf(deadline))
         assertThat(inserted.firstValue.requestKey).isEqualTo("order-1")
         verify(inventoryReservationRepository, never()).save(any<InventoryReservation>())
+    }
+
+    @Test
+    fun 기한이_없는_예약의_만료_시각은_생성_시각에_설정한_TTL을_더한_시각이다() {
+        ReflectionTestUtils.setField(attempt, "ttlSeconds", 30L)
+
+        attempt.reserveOne(1L, 3, false)
+
+        val saved = argumentCaptor<InventoryReservation>()
+        verify(inventoryReservationRepository).save(saved.capture())
+        assertThat(saved.firstValue.expiresAt).isEqualTo(saved.firstValue.createdAt.plusSeconds(30))
+    }
+
+    @Test
+    fun 묶음_예약은_차감과_쓰기를_마친_뒤_기한이_임박했으면_INV006으로_끝나고_캐시_삭제를_등록하지_않는다() {
+        ReserveDeadline.set(System.currentTimeMillis() + 100)
+
+        assertThatThrownBy { attempt.batchReserveInTransaction(listOf(1L to 1), false) }
+            .isInstanceOf(InventoryBudgetExceededException::class.java)
+            .extracting { (it as InventoryBudgetExceededException).errorCode.code }
+            .isEqualTo("INV006")
+        verify(inventoryReservationRepository).save(any<InventoryReservation>())
+        verifyNoInteractions(inventoryCacheEvictor)
     }
 
     private fun expiryOf(deadline: Long): LocalDateTime =
