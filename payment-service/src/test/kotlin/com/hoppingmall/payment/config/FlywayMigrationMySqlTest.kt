@@ -42,7 +42,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
     }
 
     @Test
@@ -69,7 +69,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT status FROM dlq_messages", String::class.java)).containsExactly("PENDING")
     }
 
@@ -84,7 +84,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach {
             assertThat(columnType(database, it.table, it.column)).isEqualTo("varchar(32)")
             assertThat(columnNullable(database, it.table, it.column)).isEqualTo(if (it.nullable) "YES" else "NO")
@@ -104,7 +104,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT policy_name FROM point_policies WHERE is_active = 1", String::class.java))
             .containsExactly("new")
         assertThat(columnType(database, "point_policies", "active_key")).isEqualTo("tinyint")
@@ -114,9 +114,9 @@ class FlywayMigrationMySqlTest {
     @Test
     fun UTC_JVM이_9시간_늦게_저장한_쿠폰_기간을_관리자가_넣은_한국_시각으로_되돌린다() {
         val database = freshDatabase("coupon_validity")
-        runner(database, "docker").withPropertyValues("spring.flyway.target=3").run { context ->
-            assertThat(context).hasNotFailed()
-        }
+        runner(database, "docker")
+            .withPropertyValues("spring.flyway.target=3", "spring.jpa.hibernate.ddl-auto=none")
+            .run { context -> assertThat(context).hasNotFailed() }
         jdbc(database).update(
             "INSERT INTO coupons (name, code, discount_type, discount_value, min_order_amount, total_quantity, issued_quantity, " +
                 "valid_from, valid_to, status, version, created_at) " +
@@ -134,6 +134,61 @@ class FlywayMigrationMySqlTest {
         ).containsEntry("valid_from", "2026-12-06 00:00:00.000000")
             .containsEntry("valid_to", "2026-12-07 05:10:10.000000")
             .containsEntry("version", 4L)
+    }
+
+    @Test
+    fun 다음_시도_시각과_미룬_횟수_열이_없는_기존_DB의_아웃박스_표에는_열을_더하고_열을_모르는_옛_INSERT도_받는다() {
+        val database = freshDatabase("before_v11")
+        val fromEntities = freshDatabase("entities_v11")
+        legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
+        entityCreateRunner(fromEntities).run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE outbox_events DROP COLUMN next_attempt_at, DROP COLUMN deferral_count")
+        val insertWithoutNewColumns =
+            "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, status, " +
+                "retry_count, processed, created_at, updated_at) VALUES ('Payment', '1', 'PaymentCompleted', '{}', 'payment', '1', ?, ?, ?, NOW(6), NOW(6))"
+        listOf("PENDING" to 0, "FAILED" to 1, "PUBLISHED" to 0).forEach { (status, retryCount) ->
+            jdbc(database).update(insertWithoutNewColumns, status, retryCount, status == "PUBLISHED")
+        }
+
+        runner(database, "docker").run { context ->
+            assertThat(context).hasNotFailed()
+        }
+        jdbc(database).update(insertWithoutNewColumns, "PENDING", 0, false)
+
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(columns(database)).isEqualTo(columns(fromEntities))
+        assertThat(
+            jdbc(database).queryForList(
+                "SELECT CONCAT_WS('|', status, retry_count, processed + 0, IFNULL(CAST(next_attempt_at AS CHAR), 'NULL'), " +
+                    "deferral_count) FROM outbox_events ORDER BY id",
+                String::class.java
+            )
+        ).containsExactly("PENDING|0|0|NULL|0", "FAILED|1|0|NULL|0", "PUBLISHED|0|1|NULL|0", "PENDING|0|0|NULL|0")
+    }
+
+    @Test
+    fun 표를_다시_만들어야_열을_더할_수_있는_아웃박스_표에서는_마이그레이션이_실패해_기동하지_않고_표와_이력을_그대로_둔다() {
+        val database = freshDatabase("not_instant")
+        legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE outbox_events DROP COLUMN next_attempt_at, DROP COLUMN deferral_count")
+        runner(database, "docker")
+            .withPropertyValues("spring.flyway.target=10", "spring.jpa.hibernate.ddl-auto=none")
+            .run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE outbox_events ROW_FORMAT=COMPRESSED")
+        val columnsBefore = columns(database)
+
+        runner(database, "docker").run { context ->
+            assertThat(context).hasFailed()
+            assertThat(context.startupFailure).hasStackTraceContaining("FlywaySqlException")
+        }
+        val historyAfterFailure = history(database)
+        val columnsAfterFailure = columns(database)
+        jdbc(database).execute("ALTER TABLE outbox_events ROW_FORMAT=DYNAMIC")
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+
+        assertThat(historyAfterFailure).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
+        assertThat(columnsAfterFailure).isEqualTo(columnsBefore)
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
     }
 
     @Test

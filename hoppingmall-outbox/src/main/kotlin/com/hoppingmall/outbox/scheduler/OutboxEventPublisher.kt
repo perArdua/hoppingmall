@@ -1,6 +1,7 @@
 package com.hoppingmall.outbox.scheduler
 
 import com.hoppingmall.common.event.AvroEventConverter
+import com.hoppingmall.common.event.UnknownEventTypeException
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.repository.OutboxEventRepository
@@ -70,15 +71,23 @@ class OutboxEventPublisher(
         claimedAt: LocalDateTime
     ): List<Pair<OutboxEvent, Any>> {
         val preparedEvents = mutableListOf<Pair<OutboxEvent, Any>>()
+        val unknownTypeEvents = mutableListOf<OutboxEvent>()
         events.forEach { event ->
             try {
                 val avroRecord = avroEventConverter.convertJsonToAvro(event.eventType, event.eventData)
                 preparedEvents.add(event to avroRecord)
+            } catch (e: UnknownEventTypeException) {
+                unknownTypeEvents.add(event)
             } catch (e: Exception) {
                 logger.error("Failed to convert outbox event to Avro: ${event.id}", e)
                 transactionTemplate.executeWithoutResult {
-                    resultRecorder.recordFailure(event, e, claimedAt)
+                    resultRecorder.recordConversionFailure(event, e, claimedAt)
                 }
+            }
+        }
+        if (unknownTypeEvents.isNotEmpty()) {
+            transactionTemplate.executeWithoutResult {
+                resultRecorder.deferOrParkUnknownTypes(unknownTypeEvents, claimedAt)
             }
         }
         return preparedEvents

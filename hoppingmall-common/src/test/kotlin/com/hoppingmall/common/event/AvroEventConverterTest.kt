@@ -263,6 +263,26 @@ class AvroEventConverterTest {
     }
 
     @Test
+    fun 알_수_없는_이벤트_타입의_예외는_UnknownEventTypeException이다() {
+        val json = objectMapper.writeValueAsString(mapOf("field" to "value"))
+
+        assertThatThrownBy {
+            converter.convertJsonToAvro("UnknownEvent", json)
+        }.isExactlyInstanceOf(UnknownEventTypeException::class.java)
+            .hasMessage("Unknown event type: UnknownEvent")
+    }
+
+    @Test
+    fun 아는_타입의_필수_필드가_빠져_실패하면_UnknownEventTypeException이_아니다() {
+        val json = objectMapper.writeValueAsString(mapOf("paymentId" to 1))
+
+        assertThatThrownBy {
+            converter.convertJsonToAvro("PaymentCompleted", json)
+        }.isExactlyInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageStartingWith("Missing required field: PaymentCompleted.")
+    }
+
+    @Test
     fun PaymentReversalRequested_별칭으로_PaymentCancelledEvent_스키마를_사용한다() {
         val json = objectMapper.writeValueAsString(
             mapOf(
