@@ -17,7 +17,9 @@ import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.springframework.test.util.ReflectionTestUtils
@@ -104,8 +106,19 @@ class InventoryReservationAttemptTest {
             .isInstanceOf(InventoryBudgetExceededException::class.java)
             .extracting { (it as InventoryBudgetExceededException).errorCode.code }
             .isEqualTo("INV006")
+        verify(bucketStockService).reserve(eq(1L), eq(1), any())
         verify(inventoryReservationRepository).save(any<InventoryReservation>())
         verifyNoInteractions(inventoryCacheEvictor)
+    }
+
+    @Test
+    fun 묶음_예약은_상품_id_순서로_저장한_예약의_id를_상품마다_돌려준다() {
+        val result = attempt.batchReserveInTransaction(listOf(2L to 5, 1L to 3), false)
+
+        val saved = argumentCaptor<InventoryReservation>()
+        verify(inventoryReservationRepository, times(2)).save(saved.capture())
+        assertThat(saved.allValues.map { it.productId to it.quantity }).containsExactly(1L to 3, 2L to 5)
+        assertThat(result).containsExactlyEntriesOf(saved.allValues.associate { it.productId to it.reservationId })
     }
 
     private fun expiryOf(deadline: Long): LocalDateTime =

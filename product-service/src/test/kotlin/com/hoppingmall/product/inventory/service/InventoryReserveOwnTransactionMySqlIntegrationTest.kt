@@ -104,6 +104,22 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
     }
 
     @Test
+    fun 호출자_트랜잭션_안에서_요청_키_배치_예약한_뒤_호출자가_롤백해도_예약은_남는다() {
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 20)
+
+        callerTransaction().executeWithoutResult { status ->
+            inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5), "own-transaction-key-1")
+            status.setRollbackOnly()
+        }
+
+        assertThat(stock(PRODUCT_A)).isEqualTo(7)
+        assertThat(stock(PRODUCT_B)).isEqualTo(15)
+        assertThat(reservationStatuses(PRODUCT_A)).containsExactly("RESERVED")
+        assertThat(reservationStatuses(PRODUCT_B)).containsExactly("RESERVED")
+    }
+
+    @Test
     fun 단건_예약의_캐시_삭제는_예약이_커밋된_뒤에_실행된다() {
         seedStock(PRODUCT_A, 10)
         val evictions = recordInventoryEvictions()

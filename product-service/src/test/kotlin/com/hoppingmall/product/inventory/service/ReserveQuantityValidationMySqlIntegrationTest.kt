@@ -78,6 +78,23 @@ abstract class ReserveQuantityValidationScenarios : MySqlIntegrationTestSupport(
     }
 
     @Test
+    fun 요청_키_배치_예약에_음수나_0_수량이_섞이면_어느_상품도_예약되지_않고_400_오류로_거절된다() {
+        seedStock(PRODUCT_A, 10)
+        seedStock(PRODUCT_B, 10)
+
+        listOf(-3, 0).forEach { quantity ->
+            val thrown = catchThrowable {
+                inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 2, PRODUCT_B to quantity), "quantity-check-key")
+            }
+
+            assertBadRequest(thrown)
+        }
+
+        assertThat(listOf(stock(PRODUCT_A), stock(PRODUCT_B))).containsExactly(10, 10)
+        assertThat(reservationRowCount()).isZero()
+    }
+
+    @Test
     fun 수량이_1_이상이면_지금처럼_예약된다() {
         seedStock(PRODUCT_A, 10)
 
