@@ -40,7 +40,7 @@ class AvroEventConverter(private val objectMapper: ObjectMapper) {
             ?: if (eventType.endsWith("NotificationRequested")) {
                 NotificationEvent.getClassSchema()
             } else {
-                throw IllegalArgumentException("Unknown event type: $eventType")
+                throw UnknownEventTypeException(eventType)
             }
         val jsonMap = objectMapper.readValue(jsonData, Map::class.java)
         return buildGenericRecord(schema, jsonMap, eventType).apply { put(EVENT_TYPE_FIELD, eventType) }

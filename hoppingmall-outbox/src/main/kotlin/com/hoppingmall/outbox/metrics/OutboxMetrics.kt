@@ -25,6 +25,10 @@ class OutboxMetrics(
         .description("Total number of outbox event publish failures")
         .register(registry)
 
+    private val deferredCounter = Counter.builder("outbox.event.deferred.count")
+        .description("Total number of outbox events deferred without using a retry because this instance cannot convert their type")
+        .register(registry)
+
     private val brokerFailureCounter = Counter.builder("outbox.broker.failure.count")
         .description("Total number of outbox publish attempts that failed on the broker side")
         .register(registry)
@@ -76,6 +80,10 @@ class OutboxMetrics(
         topicFailedCounters.computeIfAbsent(topic) {
             Counter.builder("outbox.event.failed.by_topic").tag("topic", it).register(registry)
         }.increment()
+    }
+
+    fun recordOutboxDeferred(count: Int) {
+        deferredCounter.increment(count.toDouble())
     }
 
     fun recordPublishLatency(createdAt: LocalDateTime) {

@@ -644,6 +644,7 @@ class OutboxBatchClaimSkewMySqlTest {
             .replace(":status", "'PENDING'")
             .replace(":maxRetries", "3")
             .replace(":limit", BATCH_LIMIT.toString())
+            .replace(":now", "NOW(6)")
             .replace(Regex("\\s+"), " ")
             .trim()
         private val MARK_SQL: String = OutboxEventRepository::class.java.methods
