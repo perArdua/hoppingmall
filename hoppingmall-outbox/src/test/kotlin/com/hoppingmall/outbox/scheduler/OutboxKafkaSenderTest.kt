@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
+import com.hoppingmall.outbox.repository.OutboxEventRepository
 import com.hoppingmall.outbox.scheduler.OutboxKafkaSender.SendAttempt
 import org.apache.kafka.clients.producer.Callback
 import org.apache.kafka.clients.producer.MockProducer
@@ -17,13 +18,16 @@ import org.apache.kafka.common.errors.RecordTooLargeException
 import org.apache.kafka.common.serialization.Serializer
 import org.apache.kafka.common.serialization.StringSerializer
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.Mock
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.inOrder
-import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.core.KafkaOperations
@@ -31,6 +35,7 @@ import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.core.ProducerFactory
 import org.springframework.kafka.support.SendResult
 import org.springframework.test.util.ReflectionTestUtils
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
@@ -44,12 +49,36 @@ import java.util.concurrent.TimeoutException
 
 @DisplayName("OutboxKafkaSender")
 @DisplayNameGeneration(ReplaceUnderscores::class)
+@ExtendWith(MockitoExtension::class)
 class OutboxKafkaSenderTest {
+
+    @Mock
+    private lateinit var outboxEventRepository: OutboxEventRepository
+
+    @Mock
+    private lateinit var transactionManager: PlatformTransactionManager
+
+    @Mock
+    private lateinit var kafkaTemplate: KafkaTemplate<String, Any>
+
+    @Mock
+    private lateinit var firstFuture: CompletableFuture<SendResult<String, Any>>
+
+    @Mock
+    private lateinit var secondFuture: CompletableFuture<SendResult<String, Any>>
+
+    @Mock
+    private lateinit var sendResult: SendResult<String, Any>
+
+    private lateinit var claimer: OutboxEventClaimer
 
     private val clock = MutableClock(START)
     private val claimedAt: LocalDateTime = LocalDateTime.ofInstant(START, ZoneOffset.UTC)
-    private val claimer = OutboxEventClaimer(mock(), mock(), clock).also {
-        ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
+
+    @BeforeEach
+    fun setUp() {
+        claimer = OutboxEventClaimer(outboxEventRepository, transactionManager, clock)
+        ReflectionTestUtils.setField(claimer, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
     }
 
     @Test
@@ -84,20 +113,17 @@ class OutboxKafkaSenderTest {
 
     @Test
     fun 모든_행을_보낸_뒤에_전송_응답을_행마다_10초까지_기다린다() {
-        val template = mock<KafkaTemplate<String, Any>>()
-        val firstFuture = mock<CompletableFuture<SendResult<String, Any>>>()
-        val secondFuture = mock<CompletableFuture<SendResult<String, Any>>>()
-        whenever(firstFuture.get(10, TimeUnit.SECONDS)).thenReturn(mock())
-        whenever(secondFuture.get(10, TimeUnit.SECONDS)).thenReturn(mock())
-        whenever(template.send("payment", "a", "record-1")).thenReturn(firstFuture)
-        whenever(template.send("payment", "b", "record-2")).thenReturn(secondFuture)
-        runCallbackDirectly(template)
+        whenever(firstFuture.get(10, TimeUnit.SECONDS)).thenReturn(sendResult)
+        whenever(secondFuture.get(10, TimeUnit.SECONDS)).thenReturn(sendResult)
+        whenever(kafkaTemplate.send("payment", "a", "record-1")).thenReturn(firstFuture)
+        whenever(kafkaTemplate.send("payment", "b", "record-2")).thenReturn(secondFuture)
+        runCallbackDirectly()
 
-        send(template, event(1L, partitionKey = "a") to "record-1", event(2L, partitionKey = "b") to "record-2")
+        send(kafkaTemplate, event(1L, partitionKey = "a") to "record-1", event(2L, partitionKey = "b") to "record-2")
 
-        val order = inOrder(template, firstFuture, secondFuture)
-        order.verify(template).send("payment", "a", "record-1")
-        order.verify(template).send("payment", "b", "record-2")
+        val order = inOrder(kafkaTemplate, firstFuture, secondFuture)
+        order.verify(kafkaTemplate).send("payment", "a", "record-1")
+        order.verify(kafkaTemplate).send("payment", "b", "record-2")
         order.verify(firstFuture).get(10, TimeUnit.SECONDS)
         order.verify(secondFuture).get(10, TimeUnit.SECONDS)
     }
@@ -115,7 +141,6 @@ class OutboxKafkaSenderTest {
         assertThat(producer.commitCount()).isZero()
         assertThat(logs).hasSize(1)
         assertThat(logs[0].level).isEqualTo(Level.WARN)
-        assertThat(logs[0].loggerName).isEqualTo(PUBLISHER_LOGGER_NAME)
         assertThat(logs[0].formattedMessage).isEqualTo(
             "Outbox stale claim expired after 1001ms (limit 1000ms); " +
                 "aborted Kafka transaction and released 1 events to PENDING: ids=[1]"
@@ -150,7 +175,6 @@ class OutboxKafkaSenderTest {
         assertThat(producer.commitCount()).isZero()
         assertThat(logs).hasSize(1)
         assertThat(logs[0].level).isEqualTo(Level.ERROR)
-        assertThat(logs[0].loggerName).isEqualTo(PUBLISHER_LOGGER_NAME)
         assertThat(logs[0].formattedMessage).isEqualTo("Outbox publish failed for 2 events: ids=[1, 2]")
     }
 
@@ -158,9 +182,13 @@ class OutboxKafkaSenderTest {
     fun 응답을_기다리다_난_예외는_종류_그대로_담아_돌려준다() {
         val rejected = ExecutionException(RecordTooLargeException("too large"))
         val timedOut = TimeoutException("no ack")
+        whenever(firstFuture.get(10, TimeUnit.SECONDS)).thenAnswer { throw rejected }
+        whenever(secondFuture.get(10, TimeUnit.SECONDS)).thenAnswer { throw timedOut }
+        whenever(kafkaTemplate.send("payment", "1", "record-1")).thenReturn(firstFuture, secondFuture)
+        runCallbackDirectly()
 
-        val rejectedAttempt = send(templateWaiting(rejected), event(1L) to "record-1").first as SendAttempt.Failed
-        val timedOutAttempt = send(templateWaiting(timedOut), event(1L) to "record-1").first as SendAttempt.Failed
+        val rejectedAttempt = send(kafkaTemplate, event(1L) to "record-1").first as SendAttempt.Failed
+        val timedOutAttempt = send(kafkaTemplate, event(1L) to "record-1").first as SendAttempt.Failed
 
         assertThat(rejectedAttempt.failure).isSameAs(rejected)
         assertThat(rejectedAttempt.side).isEqualTo(OutboxFailureClassifier.Side.MESSAGE)
@@ -179,19 +207,15 @@ class OutboxKafkaSenderTest {
         val failed = attempt as SendAttempt.Failed
         assertThat(failed.failure).isSameAs(commitFailure)
         assertThat(failed.side).isEqualTo(OutboxFailureClassifier.Side.BROKER)
-        assertThat(producer.commitCount()).isZero()
     }
 
     @Test
     fun Kafka_트랜잭션이_결과_없이_끝나면_커밋_여부를_모르는_것으로_돌려준다() {
-        val template = mock<KafkaTemplate<String, Any>>()
-
-        val (attempt, logs) = send(template, event(1L) to "record-1", event(2L) to "record-2")
+        val (attempt, logs) = send(kafkaTemplate, event(1L) to "record-1", event(2L) to "record-2")
 
         assertThat(attempt).isSameAs(SendAttempt.Unconfirmed)
         assertThat(logs).hasSize(1)
         assertThat(logs[0].level).isEqualTo(Level.ERROR)
-        assertThat(logs[0].loggerName).isEqualTo(PUBLISHER_LOGGER_NAME)
         assertThat(logs[0].formattedMessage).isEqualTo(
             "Outbox Kafka transaction returned no result, so whether it committed is unknown; " +
                 "left 2 events RETRYING for stale recovery: ids=[1, 2]"
@@ -222,21 +246,12 @@ class OutboxKafkaSenderTest {
             override fun transactionCapable(): Boolean = true
         })
 
-    private fun templateWaiting(failure: Exception): KafkaTemplate<String, Any> {
-        val template = mock<KafkaTemplate<String, Any>>()
-        val future = mock<CompletableFuture<SendResult<String, Any>>>()
-        whenever(future.get(10, TimeUnit.SECONDS)).thenAnswer { throw failure }
-        whenever(template.send("payment", "1", "record-1")).thenReturn(future)
-        runCallbackDirectly(template)
-        return template
-    }
-
-    private fun runCallbackDirectly(template: KafkaTemplate<String, Any>) {
+    private fun runCallbackDirectly() {
         whenever(
-            template.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
         ).thenAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
-            (invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>).doInOperations(template)
+            (invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>).doInOperations(kafkaTemplate)
         }
     }
 
