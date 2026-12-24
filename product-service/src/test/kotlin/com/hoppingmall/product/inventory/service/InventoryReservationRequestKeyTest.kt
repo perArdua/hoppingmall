@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.LoggerFactory
 import org.mockito.Mock
@@ -29,7 +30,9 @@ import org.mockito.Spy
 import org.mockito.Mockito.lenient
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -43,6 +46,7 @@ import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 
 @ExtendWith(MockitoExtension::class)
 abstract class InventoryReservationRequestKeyScenarios {
@@ -257,13 +261,25 @@ abstract class InventoryReservationRequestKeyScenarios {
 
         val result = service.batchReserveStock(listOf(1L to 2), KEY)
 
-        assertThat(result).containsOnlyKeys(1L)
+        val inserted = argumentCaptor<InventoryReservation>()
+        verify(keyedReservationInserter).insert(inserted.capture())
+        assertThat(result).containsExactlyEntriesOf(mapOf(1L to inserted.firstValue.reservationId))
+        assertThat(inserted.firstValue.requestKey).isEqualTo(KEY)
         verify(bucketStockService).recordRestart()
         verify(bucketStockService).reserveLockingAll(1L, 2)
-        verify(keyedReservationInserter).insert(any())
         verify(transactionManager, times(2)).getTransaction(any())
         verify(transactionManager).rollback(any())
         verify(transactionManager).commit(any())
+        inOrder(transactionManager, bucketStockService, keyedReservationInserter) {
+            verify(transactionManager).getTransaction(any())
+            verify(bucketStockService).reserve(eq(1L), eq(2), any())
+            verify(transactionManager).rollback(any())
+            verify(bucketStockService).recordRestart()
+            verify(transactionManager).getTransaction(any())
+            verify(bucketStockService).reserveLockingAll(1L, 2)
+            verify(keyedReservationInserter).insert(any())
+            verify(transactionManager).commit(any())
+        }
     }
 
     private fun deadlock() =
@@ -293,6 +309,7 @@ abstract class InventoryReservationRequestKeyScenarios {
 
 @DisplayName("bucket 모드 InventoryCommandServiceImpl 예약 요청 키")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class BucketInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
 
     @BeforeEach
