@@ -123,36 +123,34 @@ class FlywayMigrationMySqlTest {
     }
 
     @Test
-    fun 다음_시도_시각_열이_없는_기존_DB의_아웃박스_표에는_열을_더하고_기존_행은_NULL로_둔다() {
+    fun 다음_시도_시각과_미룬_횟수_열이_없는_기존_DB의_아웃박스_표에는_열을_더하고_열을_모르는_옛_INSERT도_받는다() {
         val database = freshDatabase("before_v7")
         val fromEntities = freshDatabase("entities_v7")
         legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
         entityCreateRunner(fromEntities).run { context -> assertThat(context).hasNotFailed() }
-        jdbc(database).execute("ALTER TABLE outbox_events DROP COLUMN next_attempt_at")
+        jdbc(database).execute("ALTER TABLE outbox_events DROP COLUMN next_attempt_at, DROP COLUMN deferral_count")
+        val insertWithoutNewColumns =
+            "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, status, " +
+                "retry_count, processed, created_at, updated_at) VALUES ('Order', '1', 'OrderCreated', '{}', 'order', '1', ?, ?, ?, NOW(6), NOW(6))"
         listOf("PENDING" to 0, "FAILED" to 1, "PUBLISHED" to 0).forEach { (status, retryCount) ->
-            jdbc(database).update(
-                "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, status, " +
-                    "retry_count, processed, created_at, updated_at) VALUES ('Order', '1', 'OrderCreated', '{}', 'order', '1', ?, ?, ?, NOW(6), NOW(6))",
-                status,
-                retryCount,
-                status == "PUBLISHED"
-            )
+            jdbc(database).update(insertWithoutNewColumns, status, retryCount, status == "PUBLISHED")
         }
 
         runner(database, "docker").run { context ->
             assertThat(context).hasNotFailed()
         }
+        jdbc(database).update(insertWithoutNewColumns, "PENDING", 0, false)
 
         assertThat(history(database))
             .containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(
             jdbc(database).queryForList(
-                "SELECT CONCAT_WS('|', status, retry_count, processed + 0, IFNULL(CAST(next_attempt_at AS CHAR), 'NULL')) " +
-                    "FROM outbox_events ORDER BY id",
+                "SELECT CONCAT_WS('|', status, retry_count, processed + 0, IFNULL(CAST(next_attempt_at AS CHAR), 'NULL'), " +
+                    "deferral_count) FROM outbox_events ORDER BY id",
                 String::class.java
             )
-        ).containsExactly("PENDING|0|0|NULL", "FAILED|1|0|NULL", "PUBLISHED|0|1|NULL")
+        ).containsExactly("PENDING|0|0|NULL|0", "FAILED|1|0|NULL|0", "PUBLISHED|0|1|NULL|0", "PENDING|0|0|NULL|0")
     }
 
     @Test

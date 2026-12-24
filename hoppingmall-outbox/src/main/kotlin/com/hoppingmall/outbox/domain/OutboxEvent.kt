@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
+import org.hibernate.annotations.ColumnDefault
 import java.time.LocalDateTime
 
 @Entity
@@ -68,6 +69,10 @@ class OutboxEvent(
 
     @Column(name = "next_attempt_at")
     var nextAttemptAt: LocalDateTime? = null
+
+    @ColumnDefault("0")
+    @Column(name = "deferral_count", nullable = false)
+    var deferralCount: Int = 0
 
     fun markAsFailed(errorMessage: String) {
         this.status = OutboxStatus.FAILED
