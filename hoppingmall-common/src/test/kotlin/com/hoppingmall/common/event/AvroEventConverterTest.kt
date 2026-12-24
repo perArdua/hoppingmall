@@ -263,13 +263,13 @@ class AvroEventConverterTest {
     }
 
     @Test
-    fun 알_수_없는_이벤트_타입의_예외는_그_타입을_담은_UnknownEventTypeException이다() {
+    fun 알_수_없는_이벤트_타입의_예외는_UnknownEventTypeException이다() {
         val json = objectMapper.writeValueAsString(mapOf("field" to "value"))
 
         assertThatThrownBy {
             converter.convertJsonToAvro("UnknownEvent", json)
         }.isExactlyInstanceOf(UnknownEventTypeException::class.java)
-            .hasFieldOrPropertyWithValue("eventType", "UnknownEvent")
+            .hasMessage("Unknown event type: UnknownEvent")
     }
 
     @Test
