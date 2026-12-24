@@ -24,16 +24,21 @@ class OutboxPublishResultRecorder(
     @Value("\${outbox.publish.conversion-retry-wait-ms:60000}")
     private var conversionRetryWaitMs: Long = 60_000
 
+    @Value("\${outbox.publish.unknown-type-max-deferrals:10}")
+    private var unknownTypeMaxDeferrals: Int = 10
+
     @PostConstruct
-    fun verifyConversionRetryWait() {
+    fun verifySettings() {
         check(conversionRetryWaitMs > 0) {
             "Outbox publisher cannot start: outbox.publish.conversion-retry-wait-ms must be positive but was " +
                 "$conversionRetryWaitMs; without a wait a full batch of events this instance cannot convert " +
                 "would be claimed again without end"
         }
+        check(unknownTypeMaxDeferrals >= 1) {
+            "Outbox publisher cannot start: outbox.publish.unknown-type-max-deferrals must be at least 1 but was " +
+                "$unknownTypeMaxDeferrals; below 1 an event is parked the first time an instance without its schema claims it"
+        }
     }
-
-    fun conversionRetryWaitMs(): Long = conversionRetryWaitMs
 
     fun markClaimedPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
         val now = LocalDateTime.now()
@@ -99,25 +104,59 @@ class OutboxPublishResultRecorder(
         }
     }
 
-    fun deferUnknownType(event: OutboxEvent, claimedAt: LocalDateTime): Boolean {
-        val eventId = event.id ?: return false
-        val updated = outboxEventRepository.deferClaimedEvent(
-            id = eventId,
-            pendingStatus = OutboxStatus.PENDING,
-            errorMessage = "Unknown event type: ${event.eventType}; " +
-                "deferred without using a retry because this instance has no schema for it",
+    fun deferOrParkUnknownTypes(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
+        val (exhausted, deferrable) = events.partition { it.deferralCount >= unknownTypeMaxDeferrals }
+        deferUnknownTypes(deferrable, claimedAt)
+        parkUnknownTypes(exhausted, claimedAt)
+    }
+
+    private fun deferUnknownTypes(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
+        if (events.isEmpty()) return
+        val deferred = outboxEventRepository.deferClaimedEvents(
+            ids = events.mapNotNull { it.id },
+            pendingStatus = OutboxStatus.PENDING.name,
             nextAttemptAt = nextAttemptAt(claimedAt),
             updatedAt = LocalDateTime.now(),
-            claimedStatus = OutboxStatus.RETRYING,
+            claimedStatus = OutboxStatus.RETRYING.name,
             claimedAt = claimedAt
         )
-        if (updated == 0) {
-            logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped deferral")
-            return false
-        }
-        outboxMetrics.recordOutboxDeferred()
-        return true
+        outboxMetrics.recordOutboxDeferred(deferred)
+        logger.warn(
+            "Outbox deferred $deferred of ${events.size} claimed events whose type this instance cannot convert, " +
+                "without using a retry; next attempt after ${conversionRetryWaitMs}ms, parked after " +
+                "$unknownTypeMaxDeferrals deferrals: ${describe(events)}${reclaimedNote(deferred, events.size, claimedAt)}"
+        )
     }
+
+    private fun parkUnknownTypes(events: List<OutboxEvent>, claimedAt: LocalDateTime) {
+        if (events.isEmpty()) return
+        val now = LocalDateTime.now()
+        var parked = 0
+        events.groupBy { it.topic }.forEach { (topic, sameTopic) ->
+            val updated = outboxEventRepository.parkClaimedEvents(
+                ids = sameTopic.mapNotNull { it.id },
+                failedStatus = OutboxStatus.FAILED.name,
+                processedAt = now,
+                updatedAt = now,
+                claimedStatus = OutboxStatus.RETRYING.name,
+                claimedAt = claimedAt
+            )
+            repeat(updated) { outboxMetrics.recordOutboxFailed(topic) }
+            parked += updated
+        }
+        logger.error(
+            "Outbox parked $parked of ${events.size} claimed events and excluded them from publishing: no instance " +
+                "that claimed them in at least $unknownTypeMaxDeferrals deferrals could convert their type; deploy a " +
+                "version that knows the type or correct the type name, then requeue them: " +
+                "${describe(events)}${reclaimedNote(parked, events.size, claimedAt)}"
+        )
+    }
+
+    private fun describe(events: List<OutboxEvent>): String =
+        "types=${events.groupingBy { it.eventType }.eachCount()}, ids=${events.take(LOGGED_ID_SAMPLE).map { it.id }}"
+
+    private fun reclaimedNote(applied: Int, claimed: Int, claimedAt: LocalDateTime): String =
+        if (applied < claimed) "; the rest were re-claimed after claim at $claimedAt" else ""
 
     private fun nextAttemptAt(claimedAt: LocalDateTime): LocalDateTime =
         claimedAt.plus(Duration.ofMillis(conversionRetryWaitMs))
@@ -142,5 +181,6 @@ class OutboxPublishResultRecorder(
 
     companion object {
         const val MAX_RETRIES = 3
+        private const val LOGGED_ID_SAMPLE = 5
     }
 }

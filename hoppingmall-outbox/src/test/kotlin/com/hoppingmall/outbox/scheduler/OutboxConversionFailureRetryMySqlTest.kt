@@ -80,6 +80,7 @@ class OutboxConversionFailureRetryMySqlTest {
 
     private val objectMapper = ObjectMapper()
     private val clock = MutableClock(Instant.now())
+    private val otherClaimAt: LocalDateTime = LocalDateTime.now().plusHours(1).truncatedTo(ChronoUnit.MICROS)
 
     @AfterEach
     fun tearDown() {
@@ -103,11 +104,11 @@ class OutboxConversionFailureRetryMySqlTest {
         instance.publisher.publishPendingEvents()
         val afterSecondAttempt = row("unknown")
 
-        assertDeferred(afterEachRound[0], nextAttemptAt = firstClaimAt.plus(WAIT))
+        assertDeferred(afterEachRound[0], nextAttemptAt = firstClaimAt.plus(WAIT), deferrals = 1)
         assertThat(afterEachRound[1]).isEqualTo(afterEachRound[0])
         assertThat(afterEachRound[2]).isEqualTo(afterEachRound[0])
         assertThat(justBeforeDue).isEqualTo(afterEachRound[0])
-        assertDeferred(afterSecondAttempt, nextAttemptAt = firstClaimAt.plus(WAIT).plus(WAIT))
+        assertDeferred(afterSecondAttempt, nextAttemptAt = firstClaimAt.plus(WAIT).plus(WAIT), deferrals = 2)
         assertThat(instance.deferredCount()).isEqualTo(2.0)
         assertThat(instance.failedCount()).isZero()
         assertThat(instance.failedCountOfTopic("payment")).isZero()
@@ -118,17 +119,70 @@ class OutboxConversionFailureRetryMySqlTest {
     }
 
     @Test
-    fun 모르는_타입의_행은_몇_번을_다시_시도해도_재시도를_쓰지_않고_발행_대상에_남는다() {
+    fun 모르는_타입의_행은_정한_횟수만큼_미뤄진_뒤_다음에_선점됐을_때_발행_대상에서_빠지고_다시_선점되지_않는다() {
         insert(Seed("unknown", UNKNOWN_TYPE, payment("unknown")))
         val instance = instance()
 
-        repeat(10) {
+        repeat(MAX_DEFERRALS) {
             instance.publisher.publishPendingEvents()
             clock.advance(WAIT)
         }
+        val afterLastDeferral = row("unknown")
+        val dueAt = now()
+        val gaugesBeforeParking = instance.gauges()
+        instance.publisher.publishPendingEvents()
+        val parked = row("unknown")
+        clock.advance(WAIT)
+        instance.publisher.publishPendingEvents()
+        val afterAnotherRound = row("unknown")
+        jdbcTemplate.update(
+            "UPDATE outbox_events SET updated_at = ? WHERE partition_key = 'unknown'",
+            Timestamp.valueOf(LocalDateTime.now().minusMinutes(11))
+        )
+        OutboxMaintenanceScheduler(outboxEventRepository, instance.publisher, transactionManager).handleStaleEvents()
 
-        assertDeferred(row("unknown"), nextAttemptAt = now())
-        assertThat(instance.deferredCount()).isEqualTo(10.0)
+        assertDeferred(afterLastDeferral, nextAttemptAt = dueAt, deferrals = MAX_DEFERRALS)
+        assertParkedAfterDeferrals(parked, deferrals = MAX_DEFERRALS)
+        assertThat(afterAnotherRound).isEqualTo(parked)
+        assertThat(row("unknown").minus("updated_at")).isEqualTo(parked.minus("updated_at"))
+        assertThat(instance.deferredCount()).isEqualTo(MAX_DEFERRALS.toDouble())
+        assertThat(instance.failedCount()).isEqualTo(1.0)
+        assertThat(instance.failedCountOfTopic("payment")).isEqualTo(1.0)
+        assertThat(gaugesBeforeParking).isEqualTo(
+            mapOf("outbox.event.pending.count" to 1.0, "outbox.event.failed.current" to 0.0, "outbox.parked" to 0.0)
+        )
+        assertThat(instance.gauges()).isEqualTo(
+            mapOf("outbox.event.pending.count" to 0.0, "outbox.event.failed.current" to 1.0, "outbox.parked" to 1.0)
+        )
+        assertThat(instance.kafka.transactions.get()).isZero()
+    }
+
+    @Test
+    fun 다시_넣은_행은_미룬_횟수가_0으로_돌아가_정한_횟수만큼_다시_미뤄질_수_있다() {
+        insertWaiting(
+            Seed("parked", UNKNOWN_TYPE, payment("parked"), status = "FAILED"),
+            updatedAt = LocalDateTime.now().minusMinutes(1),
+            nextAttemptAt = null,
+            processed = true,
+            deferralCount = MAX_DEFERRALS
+        )
+        val parkedId = jdbcTemplate.queryForObject(
+            "SELECT id FROM outbox_events WHERE partition_key = 'parked'", Long::class.java
+        )!!
+        val service = OutboxEventService(outboxEventRepository, Mockito.mock(OutboxEventWriter::class.java))
+        val instance = instance()
+        val claimAt = now()
+
+        instance.publisher.publishPendingEvents()
+        val beforeRequeue = row("parked")
+        TransactionTemplate(transactionManager).execute { service.requeueParked(listOf(parkedId)) }
+        val requeued = row("parked")
+        instance.publisher.publishPendingEvents()
+
+        assertThat(beforeRequeue["processed"]).isEqualTo(true)
+        assertThat(requeued["status"]).isEqualTo("PENDING")
+        assertThat(requeued["deferral_count"]).isEqualTo(0)
+        assertDeferred(row("parked"), nextAttemptAt = claimAt.plus(WAIT), deferrals = 1)
         assertThat(instance.failedCount()).isZero()
     }
 
@@ -190,7 +244,44 @@ class OutboxConversionFailureRetryMySqlTest {
         assertThat(instance.deferredCount()).isEqualTo(BATCH.toDouble())
         assertThat(instance.failedCount()).isZero()
         assertThat(instance.kafka.transactions.get()).isZero()
-        assertThat(count("next_attempt_at = ?", Timestamp.valueOf(claimAt.plus(WAIT)))).isEqualTo(BATCH.toLong())
+        assertThat(count("next_attempt_at = ? AND deferral_count = 1", Timestamp.valueOf(claimAt.plus(WAIT))))
+            .isEqualTo(BATCH.toLong())
+    }
+
+    @Test
+    @Timeout(60)
+    fun 한_묶음을_채운_행이_모두_변환에_실패하면_한_번의_실행은_재시도를_한_번씩만_쓰고_끝난다() {
+        insert((1..BATCH).map { Seed("broken$it", KNOWN_TYPE, PAYMENT_WITHOUT_TRANSACTION_ID) })
+        val instance = instance()
+        val claimAt = now()
+
+        instance.publisher.publishPendingEvents()
+
+        assertThat(count("processed = true")).isZero()
+        assertThat(count("status = 'FAILED' AND retry_count = 1 AND next_attempt_at = ?", Timestamp.valueOf(claimAt.plus(WAIT))))
+            .isEqualTo(BATCH.toLong())
+        assertThat(instance.failedCount()).isEqualTo(BATCH.toDouble())
+        assertThat(instance.deferredCount()).isZero()
+        assertThat(instance.kafka.transactions.get()).isZero()
+    }
+
+    @Test
+    @Timeout(60)
+    fun 모르는_타입의_행이_많이_쌓여_있어도_한_번의_실행이_묶음마다_UPDATE_하나로_미루고_그_뒤의_행을_발행한다() {
+        val batches = 20
+        insert(
+            (1..batches * BATCH).map { Seed("unknown$it", UNKNOWN_TYPE, payment("unknown$it")) } +
+                (1..3).map { Seed("ok$it", KNOWN_TYPE, payment("ok$it")) }
+        )
+        val instance = instance()
+        startStatementHistory()
+
+        instance.publisher.publishPendingEvents()
+
+        assertThat(instance.kafka.sentKeys).containsExactly("ok1", "ok2", "ok3")
+        assertThat(count("status = 'PENDING' AND deferral_count = 1")).isEqualTo(batches * BATCH.toLong())
+        assertThat(instance.deferredCount()).isEqualTo(batches * BATCH.toDouble())
+        assertThat(statements("%deferral_count = deferral_count + 1%")).hasSize(batches)
     }
 
     @Test
@@ -273,7 +364,7 @@ class OutboxConversionFailureRetryMySqlTest {
         val afterThreeClaims = row("first")
         aware.publisher.publishPendingEvents()
 
-        assertDeferred(afterThreeClaims, nextAttemptAt = now())
+        assertDeferred(afterThreeClaims, nextAttemptAt = now(), deferrals = 3)
         val published = row("first")
         assertThat(published["status"]).isEqualTo("PUBLISHED")
         assertThat(published["processed"]).isEqualTo(true)
@@ -283,6 +374,28 @@ class OutboxConversionFailureRetryMySqlTest {
         assertThat(unaware.deferredCount()).isEqualTo(3.0)
         assertThat(unaware.failedCount()).isZero()
         assertThat(unaware.kafka.transactions.get()).isZero()
+    }
+
+    @Test
+    fun 타입을_모르는_인스턴스만_정한_횟수를_넘겨_선점하면_타입을_아는_인스턴스가_있어도_행이_발행_대상에서_빠진다() {
+        insert(Seed("first", UNKNOWN_TYPE, payment("first")))
+        val unaware = instance()
+        val askedOfAware = mutableListOf<String>()
+        val aware = instance(converterThatAlsoKnows(UNKNOWN_TYPE, askedOfAware))
+
+        repeat(MAX_DEFERRALS + 1) {
+            unaware.publisher.publishPendingEvents()
+            clock.advance(WAIT)
+        }
+        val parked = row("first")
+        aware.publisher.publishPendingEvents()
+
+        assertParkedAfterDeferrals(parked, deferrals = MAX_DEFERRALS)
+        assertThat(row("first")).isEqualTo(parked)
+        assertThat(askedOfAware).isEmpty()
+        assertThat(aware.kafka.transactions.get()).isZero()
+        assertThat(unaware.deferredCount()).isEqualTo(MAX_DEFERRALS.toDouble())
+        assertThat(unaware.failedCount()).isEqualTo(1.0)
     }
 
     @Test
@@ -301,7 +414,7 @@ class OutboxConversionFailureRetryMySqlTest {
         clock.advance(WAIT)
         aware.publisher.publishPendingEvents()
 
-        assertDeferred(deferred, nextAttemptAt = claimAt.plus(WAIT))
+        assertDeferred(deferred, nextAttemptAt = claimAt.plus(WAIT), deferrals = 1)
         assertThat(whileWaiting).isEqualTo(deferred)
         assertThat(askedWhileWaiting).isEmpty()
         val published = row("first")
@@ -325,7 +438,7 @@ class OutboxConversionFailureRetryMySqlTest {
         instance.publisher.publishPendingEvents()
         instance.publisher.publishPendingEvents()
 
-        assertDeferred(afterRecovery, nextAttemptAt = claimAt.plus(WAIT))
+        assertDeferred(afterRecovery, nextAttemptAt = claimAt.plus(WAIT), deferrals = 1)
         assertThat(row("stale")).isEqualTo(afterRecovery)
         assertThat(instance.deferredCount()).isEqualTo(1.0)
         assertThat(instance.failedCount()).isZero()
@@ -366,7 +479,7 @@ class OutboxConversionFailureRetryMySqlTest {
 
         assertThat(afterPublisherRound["status"]).isEqualTo("PENDING")
         assertThat(time(afterPublisherRound["next_attempt_at"])).isEqualTo(claimAt.plusMinutes(30))
-        assertDeferred(row("waiting"), nextAttemptAt = claimAt.plus(WAIT))
+        assertDeferred(row("waiting"), nextAttemptAt = claimAt.plus(WAIT), deferrals = 1)
         assertThat(instance.deferredCount()).isEqualTo(1.0)
         assertThat(instance.failedCount()).isZero()
     }
@@ -385,6 +498,7 @@ class OutboxConversionFailureRetryMySqlTest {
         assertThat(instance.kafka.sentKeys).containsExactly("pending", "failedOnce", "failedTwice")
         assertThat(count("processed = true AND status = 'PUBLISHED'")).isEqualTo(3L)
         assertThat(count("next_attempt_at IS NOT NULL")).isZero()
+        assertThat(count("deferral_count <> 0")).isZero()
     }
 
     @Test
@@ -440,7 +554,8 @@ class OutboxConversionFailureRetryMySqlTest {
             Seed("parked", KNOWN_TYPE, payment("parked"), status = "FAILED", retryCount = 3),
             updatedAt = LocalDateTime.now().minusMinutes(1),
             nextAttemptAt = now().plusMinutes(30),
-            processed = true
+            processed = true,
+            deferralCount = 4
         )
         val parkedId = jdbcTemplate.queryForObject(
             "SELECT id FROM outbox_events WHERE partition_key = 'parked'", Long::class.java
@@ -457,6 +572,7 @@ class OutboxConversionFailureRetryMySqlTest {
         assertThat(requeuedRow["retry_count"]).isEqualTo(0)
         assertThat(requeuedRow["processed"]).isEqualTo(false)
         assertThat(requeuedRow["next_attempt_at"]).isNull()
+        assertThat(requeuedRow["deferral_count"]).isEqualTo(0)
         assertThat(instance.kafka.sentKeys).containsExactly("parked")
         assertThat(row("parked")["status"]).isEqualTo("PUBLISHED")
     }
@@ -489,8 +605,44 @@ class OutboxConversionFailureRetryMySqlTest {
 
         instance.publisher.publishPendingEvents()
 
-        assertDeferred(row("unknown"), nextAttemptAt = claimAt.plus(WAIT))
+        assertDeferred(row("unknown"), nextAttemptAt = claimAt.plus(WAIT), deferrals = 1)
         assertThat(instance.failedCount()).isZero()
+    }
+
+    @Test
+    fun 미루기_직전에_다른_쪽이_다시_선점한_행은_미루지_않고_그대로_둔다() {
+        insert((1..3).map { Seed("unknown$it", UNKNOWN_TYPE, payment("unknown$it")) })
+        val instance = instance(converterThatReclaimsBeforeFailing("unknown2"))
+
+        val warnings = captureWarnings { instance.publisher.publishPendingEvents() }
+
+        assertThat(row("unknown1")["status"]).isEqualTo("PENDING")
+        assertThat(row("unknown3")["deferral_count"]).isEqualTo(1)
+        assertLeftToOtherClaim(row("unknown2"))
+        assertThat(instance.deferredCount()).isEqualTo(2.0)
+        assertThat(warnings).singleElement().asString()
+            .contains("Outbox deferred 2 of 3 claimed events", "the rest were re-claimed after claim at")
+    }
+
+    @Test
+    fun 끝내기_직전에_다른_쪽이_다시_선점한_행은_끝내지_않고_그대로_둔다() {
+        (1..2).forEach {
+            insertWaiting(
+                Seed("unknown$it", UNKNOWN_TYPE, payment("unknown$it")),
+                updatedAt = LocalDateTime.now().minusMinutes(2),
+                nextAttemptAt = now(),
+                deferralCount = MAX_DEFERRALS
+            )
+        }
+        val instance = instance(converterThatReclaimsBeforeFailing("unknown2"))
+
+        val problems = captureWarnings { instance.publisher.publishPendingEvents() }
+
+        assertParkedAfterDeferrals(row("unknown1"), deferrals = MAX_DEFERRALS)
+        assertLeftToOtherClaim(row("unknown2"), deferrals = MAX_DEFERRALS)
+        assertThat(instance.failedCount()).isEqualTo(1.0)
+        assertThat(problems).singleElement().asString()
+            .contains("Outbox parked 1 of 2 claimed events", "the rest were re-claimed after claim at")
     }
 
     @Test
@@ -575,13 +727,35 @@ class OutboxConversionFailureRetryMySqlTest {
         assertThat(instance.kafka.transactions.get()).isEqualTo(3)
     }
 
-    private fun assertDeferred(row: Map<String, Any?>, nextAttemptAt: LocalDateTime) {
+    private fun assertDeferred(row: Map<String, Any?>, nextAttemptAt: LocalDateTime, deferrals: Int) {
         assertThat(row["status"]).isEqualTo("PENDING")
         assertThat(row["processed"]).isEqualTo(false)
         assertThat(row["processed_at"]).isNull()
         assertThat(row["retry_count"]).isEqualTo(0)
+        assertThat(row["deferral_count"]).isEqualTo(deferrals)
         assertThat(row["error_message"]).isEqualTo(DEFERRED_ERROR)
         assertThat(time(row["next_attempt_at"])).isEqualTo(nextAttemptAt)
+    }
+
+    private fun assertParkedAfterDeferrals(row: Map<String, Any?>, deferrals: Int) {
+        assertThat(row["status"]).isEqualTo("FAILED")
+        assertThat(row["processed"]).isEqualTo(true)
+        assertThat(row["processed_at"]).isNotNull()
+        assertThat(row["retry_count"]).isEqualTo(0)
+        assertThat(row["deferral_count"]).isEqualTo(deferrals)
+        assertThat(row["error_message"]).isEqualTo(
+            "Unknown event type: $UNKNOWN_TYPE; parked after $deferrals deferrals because " +
+                "no instance that claimed it had a schema for it"
+        )
+        assertThat(row["next_attempt_at"]).isNull()
+    }
+
+    private fun assertLeftToOtherClaim(row: Map<String, Any?>, deferrals: Int = 0) {
+        assertThat(row["status"]).isEqualTo("RETRYING")
+        assertThat(row["processed"]).isEqualTo(false)
+        assertThat(time(row["updated_at"])).isEqualTo(otherClaimAt)
+        assertThat(row["deferral_count"]).isEqualTo(deferrals)
+        assertThat(row["error_message"]).isNull()
     }
 
     private fun assertFailedWithRetriesLeft(
@@ -655,14 +829,15 @@ class OutboxConversionFailureRetryMySqlTest {
     private fun insertWaiting(
         seed: Seed,
         updatedAt: LocalDateTime,
-        nextAttemptAt: LocalDateTime,
+        nextAttemptAt: LocalDateTime?,
         createdAt: LocalDateTime = LocalDateTime.now().minusMinutes(30),
-        processed: Boolean = false
+        processed: Boolean = false,
+        deferralCount: Int = 0
     ) {
         jdbcTemplate.update(
             "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, event_data, topic, partition_key, " +
-                "status, retry_count, created_at, updated_at, processed, processed_at, next_attempt_at) " +
-                "VALUES ('Payment', ?, ?, ?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?)",
+                "status, retry_count, created_at, updated_at, processed, processed_at, next_attempt_at, deferral_count) " +
+                "VALUES ('Payment', ?, ?, ?, 'payment', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             seed.key,
             seed.eventType,
             seed.eventData,
@@ -673,9 +848,26 @@ class OutboxConversionFailureRetryMySqlTest {
             Timestamp.valueOf(updatedAt),
             processed,
             if (processed) Timestamp.valueOf(updatedAt) else null,
-            Timestamp.valueOf(nextAttemptAt)
+            nextAttemptAt?.let { Timestamp.valueOf(it) },
+            deferralCount
         )
     }
+
+    private fun startStatementHistory() {
+        jdbcTemplate.update("TRUNCATE TABLE performance_schema.events_statements_history_long")
+        jdbcTemplate.update(
+            "UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME = 'events_statements_history_long'"
+        )
+    }
+
+    private fun statements(pattern: String): List<String> =
+        jdbcTemplate.queryForList(
+            "SELECT SQL_TEXT FROM performance_schema.events_statements_history_long " +
+                "WHERE CURRENT_SCHEMA = DATABASE() AND SQL_TEXT LIKE ? AND SQL_TEXT NOT LIKE '%performance_schema%' " +
+                "ORDER BY EVENT_ID",
+            String::class.java,
+            pattern
+        )
 
     private fun captureWarnings(action: () -> Unit): List<String> {
         val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java) as Logger
@@ -774,6 +966,23 @@ class OutboxConversionFailureRetryMySqlTest {
         return converter
     }
 
+    private fun converterThatReclaimsBeforeFailing(key: String): AvroEventConverter {
+        val current = AvroEventConverter(objectMapper)
+        val converter = Mockito.mock(AvroEventConverter::class.java)
+        whenever(converter.convertJsonToAvro(any(), any())).thenAnswer { invocation ->
+            val data = invocation.arguments[1] as String
+            if (data == payment(key)) {
+                jdbcTemplate.update(
+                    "UPDATE outbox_events SET status = 'RETRYING', updated_at = ? WHERE partition_key = ?",
+                    Timestamp.valueOf(otherClaimAt),
+                    key
+                )
+            }
+            current.convertJsonToAvro(invocation.arguments[0] as String, data)
+        }
+        return converter
+    }
+
     private class FakeKafka(
         val template: KafkaTemplate<String, Any>,
         val transactions: AtomicInteger,
@@ -828,6 +1037,7 @@ class OutboxConversionFailureRetryMySqlTest {
 
     companion object {
         private const val BATCH = OutboxEventClaimer.BATCH_LIMIT
+        private const val MAX_DEFERRALS = 10
         private val WAIT: Duration = Duration.ofMillis(60_000)
         private const val UNKNOWN_TYPE = "ShipmentDelayed"
         private const val DEFERRED_ERROR =

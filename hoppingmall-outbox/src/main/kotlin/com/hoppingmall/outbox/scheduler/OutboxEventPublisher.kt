@@ -8,13 +8,11 @@ import com.hoppingmall.outbox.repository.OutboxEventRepository
 import com.hoppingmall.outbox.scheduler.OutboxClaimedEventDeliverer.PublishOutcome
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -34,9 +32,6 @@ class OutboxEventPublisher(
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
     private val transactionTemplate = TransactionTemplate(transactionManager)
     private val batchLock = ReentrantLock()
-
-    @Value("\${outbox.maintenance.stale-threshold-ms:600000}")
-    private var staleThresholdMs: Long = 600_000
 
     @PostConstruct
     fun configureClaimMode() {
@@ -76,16 +71,13 @@ class OutboxEventPublisher(
         claimedAt: LocalDateTime
     ): List<Pair<OutboxEvent, Any>> {
         val preparedEvents = mutableListOf<Pair<OutboxEvent, Any>>()
-        val deferredEvents = mutableListOf<OutboxEvent>()
+        val unknownTypeEvents = mutableListOf<OutboxEvent>()
         events.forEach { event ->
             try {
                 val avroRecord = avroEventConverter.convertJsonToAvro(event.eventType, event.eventData)
                 preparedEvents.add(event to avroRecord)
             } catch (e: UnknownEventTypeException) {
-                val deferred = transactionTemplate.execute {
-                    resultRecorder.deferUnknownType(event, claimedAt)
-                }
-                if (deferred == true) deferredEvents.add(event)
+                unknownTypeEvents.add(event)
             } catch (e: Exception) {
                 logger.error("Failed to convert outbox event to Avro: ${event.id}", e)
                 transactionTemplate.executeWithoutResult {
@@ -93,27 +85,12 @@ class OutboxEventPublisher(
                 }
             }
         }
-        reportDeferred(deferredEvents, claimedAt)
+        if (unknownTypeEvents.isNotEmpty()) {
+            transactionTemplate.executeWithoutResult {
+                resultRecorder.deferOrParkUnknownTypes(unknownTypeEvents, claimedAt)
+            }
+        }
         return preparedEvents
-    }
-
-    private fun reportDeferred(deferredEvents: List<OutboxEvent>, claimedAt: LocalDateTime) {
-        if (deferredEvents.isEmpty()) return
-        logger.warn(
-            "Outbox deferred ${deferredEvents.size} events whose type this instance cannot convert, " +
-                "without using a retry; next attempt after ${resultRecorder.conversionRetryWaitMs()}ms: " +
-                "types=${deferredEvents.groupingBy { it.eventType }.eachCount()}, " +
-                "ids=${deferredEvents.take(DEFERRED_ID_SAMPLE).map { it.id }}"
-        )
-        val overdueBefore = claimedAt.minus(Duration.ofMillis(staleThresholdMs))
-        val overdueEvents = deferredEvents.filter { it.createdAt.isBefore(overdueBefore) }
-        if (overdueEvents.isEmpty()) return
-        val oldest = overdueEvents.first()
-        logger.error(
-            "Outbox event types ${overdueEvents.map { it.eventType }.distinct()} have waited longer than " +
-                "${staleThresholdMs}ms and no running instance has converted them; deploy a version that knows " +
-                "the type or correct the type name: oldest eventId=${oldest.id}, createdAt=${oldest.createdAt}"
-        )
     }
 
     fun isBrokerBackingOff(): Boolean = brokerBackoff.isBackingOff()
@@ -137,6 +114,5 @@ class OutboxEventPublisher(
     companion object {
         private const val BATCH_LIMIT = OutboxEventClaimer.BATCH_LIMIT
         private const val STALE_CLAIM = "stale"
-        private const val DEFERRED_ID_SAMPLE = 5
     }
 }

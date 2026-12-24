@@ -107,10 +107,11 @@ class OutboxMetricsTest {
 
     @Test
     fun 미룬_이벤트_카운터가_증가하고_실패_카운터는_그대로다() {
-        outboxMetrics.recordOutboxDeferred()
-        outboxMetrics.recordOutboxDeferred()
+        outboxMetrics.recordOutboxDeferred(2)
+        outboxMetrics.recordOutboxDeferred(0)
+        outboxMetrics.recordOutboxDeferred(5)
 
-        assertThat(registry.get("outbox.event.deferred.count").counter().count()).isEqualTo(2.0)
+        assertThat(registry.get("outbox.event.deferred.count").counter().count()).isEqualTo(7.0)
         assertThat(registry.counter("outbox.event.failed.count").count()).isZero()
     }
 

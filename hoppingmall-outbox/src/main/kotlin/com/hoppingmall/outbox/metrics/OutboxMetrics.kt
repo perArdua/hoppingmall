@@ -82,8 +82,8 @@ class OutboxMetrics(
         }.increment()
     }
 
-    fun recordOutboxDeferred() {
-        deferredCounter.increment()
+    fun recordOutboxDeferred(count: Int) {
+        deferredCounter.increment(count.toDouble())
     }
 
     fun recordPublishLatency(createdAt: LocalDateTime) {

@@ -184,24 +184,56 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
 
     @Modifying(clearAutomatically = true)
     @Query(
-        """
-        UPDATE OutboxEvent o
-        SET o.status = :pendingStatus,
-            o.errorMessage = :errorMessage,
-            o.nextAttemptAt = :nextAttemptAt,
-            o.updatedAt = :updatedAt
-        WHERE o.id = :id
-        AND o.status = :claimedStatus
-        AND o.updatedAt = :claimedAt
-    """
+        value = """
+        UPDATE outbox_events FORCE INDEX (PRIMARY)
+        SET status = :pendingStatus,
+            error_message = CONCAT(
+                'Unknown event type: ', event_type,
+                '; deferred without using a retry because this instance has no schema for it'
+            ),
+            next_attempt_at = :nextAttemptAt,
+            deferral_count = deferral_count + 1,
+            updated_at = :updatedAt
+        WHERE id IN (:ids)
+        AND status = :claimedStatus
+        AND updated_at = :claimedAt
+    """,
+        nativeQuery = true
     )
-    fun deferClaimedEvent(
-        @Param("id") id: Long,
-        @Param("pendingStatus") pendingStatus: OutboxStatus,
-        @Param("errorMessage") errorMessage: String,
+    fun deferClaimedEvents(
+        @Param("ids") ids: List<Long>,
+        @Param("pendingStatus") pendingStatus: String,
         @Param("nextAttemptAt") nextAttemptAt: LocalDateTime,
         @Param("updatedAt") updatedAt: LocalDateTime,
-        @Param("claimedStatus") claimedStatus: OutboxStatus,
+        @Param("claimedStatus") claimedStatus: String,
+        @Param("claimedAt") claimedAt: LocalDateTime
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        value = """
+        UPDATE outbox_events FORCE INDEX (PRIMARY)
+        SET processed = true,
+            status = :failedStatus,
+            error_message = CONCAT(
+                'Unknown event type: ', event_type, '; parked after ', deferral_count,
+                ' deferrals because no instance that claimed it had a schema for it'
+            ),
+            next_attempt_at = NULL,
+            processed_at = :processedAt,
+            updated_at = :updatedAt
+        WHERE id IN (:ids)
+        AND status = :claimedStatus
+        AND updated_at = :claimedAt
+    """,
+        nativeQuery = true
+    )
+    fun parkClaimedEvents(
+        @Param("ids") ids: List<Long>,
+        @Param("failedStatus") failedStatus: String,
+        @Param("processedAt") processedAt: LocalDateTime,
+        @Param("updatedAt") updatedAt: LocalDateTime,
+        @Param("claimedStatus") claimedStatus: String,
         @Param("claimedAt") claimedAt: LocalDateTime
     ): Int
 
@@ -250,6 +282,7 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
             o.processed = false,
             o.processedAt = null,
             o.nextAttemptAt = null,
+            o.deferralCount = 0,
             o.updatedAt = :updatedAt
         WHERE o.id IN :ids
         AND o.processed = true
