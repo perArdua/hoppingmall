@@ -18,6 +18,7 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
         SELECT id FROM outbox_events FORCE INDEX (idx_outbox_processed_created)
         WHERE processed = false
         AND (status = :status OR (status = :retryStatus AND retry_count < :maxRetries))
+        AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
         ORDER BY created_at ASC
         LIMIT :limit
         FOR UPDATE SKIP LOCKED
@@ -28,7 +29,8 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
         @Param("status") status: String,
         @Param("retryStatus") retryStatus: String,
         @Param("maxRetries") maxRetries: Int,
-        @Param("limit") limit: Int
+        @Param("limit") limit: Int,
+        @Param("now") now: LocalDateTime
     ): List<Long>
 
     @Query(
@@ -155,6 +157,58 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
     @Query(
         """
         UPDATE OutboxEvent o
+        SET o.status = :status,
+            o.errorMessage = :errorMessage,
+            o.retryCount = :retryCount,
+            o.processed = :processed,
+            o.processedAt = :processedAt,
+            o.nextAttemptAt = :nextAttemptAt,
+            o.updatedAt = :updatedAt
+        WHERE o.id = :id
+        AND o.status = :claimedStatus
+        AND o.updatedAt = :claimedAt
+    """
+    )
+    fun markClaimedEventConversionFailed(
+        @Param("id") id: Long,
+        @Param("status") status: OutboxStatus,
+        @Param("errorMessage") errorMessage: String?,
+        @Param("retryCount") retryCount: Int,
+        @Param("processed") processed: Boolean,
+        @Param("processedAt") processedAt: LocalDateTime?,
+        @Param("nextAttemptAt") nextAttemptAt: LocalDateTime?,
+        @Param("updatedAt") updatedAt: LocalDateTime,
+        @Param("claimedStatus") claimedStatus: OutboxStatus,
+        @Param("claimedAt") claimedAt: LocalDateTime
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE OutboxEvent o
+        SET o.status = :pendingStatus,
+            o.errorMessage = :errorMessage,
+            o.nextAttemptAt = :nextAttemptAt,
+            o.updatedAt = :updatedAt
+        WHERE o.id = :id
+        AND o.status = :claimedStatus
+        AND o.updatedAt = :claimedAt
+    """
+    )
+    fun deferClaimedEvent(
+        @Param("id") id: Long,
+        @Param("pendingStatus") pendingStatus: OutboxStatus,
+        @Param("errorMessage") errorMessage: String,
+        @Param("nextAttemptAt") nextAttemptAt: LocalDateTime,
+        @Param("updatedAt") updatedAt: LocalDateTime,
+        @Param("claimedStatus") claimedStatus: OutboxStatus,
+        @Param("claimedAt") claimedAt: LocalDateTime
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        UPDATE OutboxEvent o
         SET o.status = :pendingStatus,
             o.updatedAt = :updatedAt
         WHERE o.id IN :ids
@@ -195,6 +249,7 @@ interface OutboxEventRepository : JpaRepository<OutboxEvent, Long> {
             o.retryCount = 0,
             o.processed = false,
             o.processedAt = null,
+            o.nextAttemptAt = null,
             o.updatedAt = :updatedAt
         WHERE o.id IN :ids
         AND o.processed = true

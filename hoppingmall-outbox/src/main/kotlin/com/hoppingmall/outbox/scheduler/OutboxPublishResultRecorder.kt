@@ -4,9 +4,12 @@ import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.metrics.OutboxMetrics
 import com.hoppingmall.outbox.repository.OutboxEventRepository
+import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.kafka.support.SendResult
 import org.springframework.stereotype.Component
+import java.time.Duration
 import java.time.LocalDateTime
 
 @Component
@@ -17,6 +20,20 @@ class OutboxPublishResultRecorder(
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
     private val maxRetries = MAX_RETRIES
+
+    @Value("\${outbox.publish.conversion-retry-wait-ms:60000}")
+    private var conversionRetryWaitMs: Long = 60_000
+
+    @PostConstruct
+    fun verifyConversionRetryWait() {
+        check(conversionRetryWaitMs > 0) {
+            "Outbox publisher cannot start: outbox.publish.conversion-retry-wait-ms must be positive but was " +
+                "$conversionRetryWaitMs; without a wait a full batch of events this instance cannot convert " +
+                "would be claimed again without end"
+        }
+    }
+
+    fun conversionRetryWaitMs(): Long = conversionRetryWaitMs
 
     fun markClaimedPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
         val now = LocalDateTime.now()
@@ -61,6 +78,49 @@ class OutboxPublishResultRecorder(
             logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped failure mark")
         }
     }
+
+    fun recordConversionFailure(event: OutboxEvent, throwable: Throwable, claimedAt: LocalDateTime) {
+        val eventId = event.id ?: return
+        applyFailure(event, throwable)
+        val updated = outboxEventRepository.markClaimedEventConversionFailed(
+            id = eventId,
+            status = event.status,
+            errorMessage = event.errorMessage,
+            retryCount = event.retryCount,
+            processed = event.processed,
+            processedAt = event.processedAt,
+            nextAttemptAt = if (event.processed) null else nextAttemptAt(claimedAt),
+            updatedAt = event.updatedAt,
+            claimedStatus = OutboxStatus.RETRYING,
+            claimedAt = claimedAt
+        )
+        if (updated == 0) {
+            logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped failure mark")
+        }
+    }
+
+    fun deferUnknownType(event: OutboxEvent, claimedAt: LocalDateTime): Boolean {
+        val eventId = event.id ?: return false
+        val updated = outboxEventRepository.deferClaimedEvent(
+            id = eventId,
+            pendingStatus = OutboxStatus.PENDING,
+            errorMessage = "Unknown event type: ${event.eventType}; " +
+                "deferred without using a retry because this instance has no schema for it",
+            nextAttemptAt = nextAttemptAt(claimedAt),
+            updatedAt = LocalDateTime.now(),
+            claimedStatus = OutboxStatus.RETRYING,
+            claimedAt = claimedAt
+        )
+        if (updated == 0) {
+            logger.warn("Outbox event $eventId was re-claimed after claim at $claimedAt; skipped deferral")
+            return false
+        }
+        outboxMetrics.recordOutboxDeferred()
+        return true
+    }
+
+    private fun nextAttemptAt(claimedAt: LocalDateTime): LocalDateTime =
+        claimedAt.plus(Duration.ofMillis(conversionRetryWaitMs))
 
     private fun applyFailure(event: OutboxEvent, throwable: Throwable) {
         val errorMessage = throwable.message ?: "Unknown error"

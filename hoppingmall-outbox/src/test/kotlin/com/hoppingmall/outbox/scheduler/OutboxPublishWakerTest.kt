@@ -78,7 +78,7 @@ class OutboxPublishWakerTest {
         val maxRunning = AtomicInteger(0)
         val batches = AtomicInteger(0)
         val firstBatchStarted = CountDownLatch(1)
-        whenever(repository.lockUnprocessedEventIds(any(), any(), any(), any())).thenAnswer {
+        whenever(repository.lockUnprocessedEventIds(any(), any(), any(), any(), any())).thenAnswer {
             val now = running.incrementAndGet()
             maxRunning.accumulateAndGet(now) { a, b -> maxOf(a, b) }
             batches.incrementAndGet()

@@ -40,7 +40,8 @@ class OutboxEventClaimer(
                 status = OutboxStatus.PENDING.name,
                 retryStatus = OutboxStatus.FAILED.name,
                 maxRetries = maxRetries,
-                limit = BATCH_LIMIT
+                limit = BATCH_LIMIT,
+                now = claimTimestamp()
             )
             if (ids.isEmpty()) return@execute emptyClaim
             val claimedAt = claimTimestamp()

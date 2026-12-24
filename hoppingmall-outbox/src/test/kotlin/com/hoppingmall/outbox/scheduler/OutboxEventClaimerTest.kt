@@ -67,7 +67,7 @@ class OutboxEventClaimerTest {
 
     @Test
     fun 잠금_조회로_받은_행을_READ_COMMITTED_트랜잭션_하나에서_마이크로초로_자른_시각으로_선점한다() {
-        whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(listOf(1L, 2L))
+        whenever(outboxEventRepository.lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())).thenReturn(listOf(1L, 2L))
         whenever(outboxEventRepository.claimEventsForPublish(any(), any(), any(), any(), any(), any())).thenReturn(2)
 
         var claim: OutboxEventClaimer.ClaimedBatch? = null
@@ -78,7 +78,7 @@ class OutboxEventClaimerTest {
         val definition = argumentCaptor<TransactionDefinition>()
         val order = inOrder(transactionManager, outboxEventRepository)
         order.verify(transactionManager).getTransaction(definition.capture())
-        order.verify(outboxEventRepository).lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
+        order.verify(outboxEventRepository).lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())
         order.verify(outboxEventRepository).claimEventsForPublish(
             ids = listOf(1L, 2L),
             nextStatus = "RETRYING",
@@ -98,7 +98,7 @@ class OutboxEventClaimerTest {
 
     @Test
     fun 잠근_행이_없으면_선점_UPDATE_없이_빈_선점을_돌려준다() {
-        whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(emptyList())
+        whenever(outboxEventRepository.lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())).thenReturn(emptyList())
 
         val claim = claimer().claimLockedBatch()
 
@@ -110,7 +110,7 @@ class OutboxEventClaimerTest {
 
     @Test
     fun 선점_UPDATE가_잠근_행_수와_다르게_바꾸면_발행기의_로거_이름으로_경고를_남기고_잠근_행을_그대로_돌려준다() {
-        whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(listOf(1L, 2L))
+        whenever(outboxEventRepository.lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())).thenReturn(listOf(1L, 2L))
         whenever(outboxEventRepository.claimEventsForPublish(any(), any(), any(), any(), any(), any())).thenReturn(1)
 
         var claim: OutboxEventClaimer.ClaimedBatch? = null

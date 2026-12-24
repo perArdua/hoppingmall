@@ -12,6 +12,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
@@ -53,7 +55,7 @@ class OutboxPublisherMockMySqlStartupTest {
                 context.getBean(OutboxEventPublisher::class.java).publishPendingEvents()
 
                 verify(context.getBean(OutboxEventRepository::class.java))
-                    .lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
+                    .lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())
             }
         }
 
@@ -68,7 +70,7 @@ class OutboxPublisherMockMySqlStartupTest {
             context.getBean(OutboxPublishWaker::class.java).requestAfterCommit()
 
             verify(context.getBean(OutboxEventRepository::class.java), timeout(5_000))
-                .lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)
+                .lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())
         }
     }
 
