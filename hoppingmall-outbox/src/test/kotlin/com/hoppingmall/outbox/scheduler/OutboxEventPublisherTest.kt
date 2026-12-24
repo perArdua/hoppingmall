@@ -92,11 +92,15 @@ class OutboxEventPublisherTest {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
         val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
         startupCheck = OutboxPublisherStartupCheck(kafkaTemplate, claimer)
+        val backoff = OutboxBrokerBackoff(outboxMetrics)
+        val recorder = OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
         outboxEventPublisher = OutboxEventPublisher(
             outboxEventRepository, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics), startupCheck,
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer,
-            OutboxKafkaSender(kafkaTemplate, claimer)
+            backoff, startupCheck,
+            recorder, claimer,
+            OutboxClaimedEventDeliverer(
+                transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+            )
         )
     }
 
@@ -2322,11 +2326,14 @@ class OutboxEventPublisherTest {
         OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
         }.let { claimer ->
+            val recorder = OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
             OutboxEventPublisher(
                 outboxEventRepository, avroEventConverter, transactionManager, backoff,
                 OutboxPublisherStartupCheck(kafkaTemplate, claimer),
-                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer,
-                OutboxKafkaSender(kafkaTemplate, claimer)
+                recorder, claimer,
+                OutboxClaimedEventDeliverer(
+                    transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+                )
             )
         }
 
@@ -2407,12 +2414,16 @@ class OutboxEventPublisherTest {
 
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
         OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
+            val backoff = OutboxBrokerBackoff(outboxMetrics)
+            val recorder = OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
             OutboxEventPublisher(
                 outboxEventRepository, avroEventConverter, transactionManager,
-                OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
-                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
+                backoff, OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
+                recorder,
                 claimer,
-                OutboxKafkaSender(kafkaTemplate, claimer)
+                OutboxClaimedEventDeliverer(
+                    transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
+                )
             )
         }
 
