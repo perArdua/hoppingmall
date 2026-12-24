@@ -1698,6 +1698,40 @@ class OutboxEventPublisherTest {
     }
 
     @Test
+    fun 복구_발행이_Kafka로_보내는_동안_DB_트랜잭션이_열려_있지_않다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        whenever(outboxEventRepository.findById(1L)).thenReturn(Optional.of(createOutboxEvent(id = 1L)))
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1)
+        var openTransactions = 0
+        whenever(transactionManager.getTransaction(any())).thenAnswer {
+            openTransactions++
+            SimpleTransactionStatus()
+        }
+        whenever(transactionManager.commit(any())).thenAnswer {
+            openTransactions--
+            null
+        }
+        Mockito.lenient().`when`(transactionManager.rollback(any())).thenAnswer {
+            openTransactions--
+            null
+        }
+        val openWhileSending = mutableListOf<Int>()
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer {
+            openWhileSending.add(openTransactions)
+            throw KafkaException("Failed to construct kafka producer")
+        }
+
+        publisher.publishEvent(1L, LocalDateTime.ofInstant(START, clock.zone))
+
+        assertThat(openWhileSending).containsExactly(0)
+        assertThat(openTransactions).isZero()
+    }
+
+    @Test
     fun 격리_회차에서_머리를_보내기_전에_한도를_넘기면_아무것도_보내지_않고_모두_재시도_없이_되돌린다() {
         val clock = MutableClock(START)
         val backoff = noJitterBackoff(clock)
