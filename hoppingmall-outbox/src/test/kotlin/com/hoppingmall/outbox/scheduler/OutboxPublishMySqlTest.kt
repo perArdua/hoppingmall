@@ -178,6 +178,7 @@ class OutboxPublishMySqlTest {
         OutboxBrokerBackoff::class,
         OutboxPublisherStartupCheck::class,
         OutboxPublishResultRecorder::class,
+        OutboxEventClaimer::class,
         OutboxPublishWaker::class,
         OutboxEventWriter::class
     )

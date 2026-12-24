@@ -31,6 +31,7 @@ import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -47,6 +48,7 @@ import org.springframework.kafka.core.ProducerFactory
 import org.springframework.kafka.support.SendResult
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.sql.Connection
 import java.sql.DatabaseMetaData
@@ -88,11 +90,12 @@ class OutboxEventPublisherTest {
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
-        startupCheck = OutboxPublisherStartupCheck(kafkaTemplate)
+        val claimer = OutboxEventClaimer(outboxEventRepository, transactionManager)
+        startupCheck = OutboxPublisherStartupCheck(kafkaTemplate, claimer)
         outboxEventPublisher = OutboxEventPublisher(
             outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
             OutboxBrokerBackoff(outboxMetrics), startupCheck,
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
+            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
         )
     }
 
@@ -430,6 +433,57 @@ class OutboxEventPublisherTest {
         verify(outboxMetrics, never()).recordOutboxFailed(any())
         assertThat(event.retryCount).isZero()
         assertThat(publisher.isBrokerBackingOff()).isTrue()
+    }
+
+    @Test
+    fun 선점이_한도를_넘긴_뒤_메시지_쪽으로_실패하면_FAILED로_바꾸지_않고_재시도_없이_되돌리고_경고에_한도를_남긴다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val event = createOutboxEvent(id = 1L)
+        stubSingleClaim(event)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer {
+            clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+            throw RecordTooLargeException("record too large")
+        }
+
+        val warnings = captureWarnings { publisher.publishPendingEvents() }
+
+        assertThat(warnings).anyMatch {
+            it.contains("claim expired before failure handling (limit ${MAX_CLAIM_AGE_MS}ms)")
+        }
+        verify(outboxEventRepository, never())
+            .markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any())
+        verify(outboxMetrics, never()).recordOutboxFailed(any())
+        verifyReleased(listOf(1L), LocalDateTime.ofInstant(START, clock.zone))
+        assertThat(event.retryCount).isZero()
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 브로커_실패_회차는_선점과_재조회와_되돌리기를_각자_트랜잭션_하나에서_하고_선점만_READ_COMMITTED로_연다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val event = createOutboxEvent(id = 1L)
+        stubSingleClaim(event)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenThrow(RuntimeException("producer fenced"))
+
+        publisher.publishPendingEvents()
+
+        val definitions = argumentCaptor<TransactionDefinition>()
+        verify(transactionManager, times(3)).getTransaction(definitions.capture())
+        assertThat(definitions.allValues.map { it.isolationLevel }).containsExactly(
+            TransactionDefinition.ISOLATION_READ_COMMITTED,
+            TransactionDefinition.ISOLATION_DEFAULT,
+            TransactionDefinition.ISOLATION_DEFAULT
+        )
+        verify(transactionManager, times(3)).commit(any())
+        verifyReleased(listOf(1L), LocalDateTime.ofInstant(START, clock.zone))
     }
 
     @Test
@@ -1208,7 +1262,7 @@ class OutboxEventPublisherTest {
         val clock = MutableClock(START)
         val backoff = noJitterBackoff(clock)
         val publisher = batchClaimPublisher(clock, backoff)
-        ReflectionTestUtils.setField(publisher, "maxClaimAgeMs", 300_000L)
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(publisher, "claimer")!!, "maxClaimAgeMs", 300_000L)
         val now = LocalDateTime.now()
         val events = (1L..5L).map { createOutboxEvent(id = it, createdAt = now.minusSeconds(10 - it), partitionKey = "k$it") }
         stubClaim(*events.toTypedArray())
@@ -1607,12 +1661,14 @@ class OutboxEventPublisherTest {
         clock: Clock,
         backoff: OutboxBrokerBackoff = noJitterBackoff(clock)
     ): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
-            OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), clock
-        ).also {
+        OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", MAX_CLAIM_AGE_MS)
+        }.let { claimer ->
+            OutboxEventPublisher(
+                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager, backoff,
+                OutboxPublisherStartupCheck(kafkaTemplate, claimer),
+                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics), claimer
+            )
         }
 
     private fun verifySkippedAfterRead(eventId: Long) {
@@ -1682,12 +1738,14 @@ class OutboxEventPublisherTest {
     }
 
     private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
-            OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, dataSource),
-            OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
-            Clock.systemDefaultZone()
-        )
+        OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
+            OutboxEventPublisher(
+                outboxEventRepository, kafkaTemplate, avroEventConverter, transactionManager,
+                OutboxBrokerBackoff(outboxMetrics), OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
+                OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics),
+                claimer
+            )
+        }
 
     private fun dataSource(productName: String): DataSource {
         val metaData = mock<DatabaseMetaData>()

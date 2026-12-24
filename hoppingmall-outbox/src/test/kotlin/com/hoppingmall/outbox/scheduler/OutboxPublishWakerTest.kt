@@ -89,10 +89,11 @@ class OutboxPublishWakerTest {
         }
         val metrics = mock<OutboxMetrics>()
         val kafkaTemplate = mock<KafkaTemplate<String, Any>>()
+        val claimer = OutboxEventClaimer(repository, transactionManager)
         val publisher = OutboxEventPublisher(
             repository, kafkaTemplate, mock<AvroEventConverter>(), transactionManager,
-            OutboxBrokerBackoff(metrics), OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(repository, metrics)
+            OutboxBrokerBackoff(metrics), OutboxPublisherStartupCheck(kafkaTemplate, claimer),
+            OutboxPublishResultRecorder(repository, metrics), claimer
         )
         val waker = waker(publisher)
 

@@ -540,17 +540,19 @@ class OutboxClaimedMarkMySqlTest {
         converter: AvroEventConverter = passingConverter(),
         clock: Clock = TestClock(Instant.now().plusNanos(789))
     ): OutboxEventPublisher =
-        OutboxEventPublisher(
-            outboxEventRepository,
-            kafkaTemplate,
-            converter,
-            transactionManager,
-            OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
-            OutboxPublisherStartupCheck(kafkaTemplate),
-            OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
-            clock
-        ).also {
+        OutboxEventClaimer(outboxEventRepository, transactionManager, clock).also {
             ReflectionTestUtils.setField(it, "maxClaimAgeMs", 500L)
+        }.let { claimer ->
+            OutboxEventPublisher(
+                outboxEventRepository,
+                kafkaTemplate,
+                converter,
+                transactionManager,
+                OutboxBrokerBackoff(Mockito.mock(OutboxMetrics::class.java)),
+                OutboxPublisherStartupCheck(kafkaTemplate, claimer),
+                OutboxPublishResultRecorder(outboxEventRepository, Mockito.mock(OutboxMetrics::class.java)),
+                claimer
+            )
         }
 
     private fun scheduler(publisher: OutboxEventPublisher): OutboxMaintenanceScheduler =
