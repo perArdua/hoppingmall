@@ -12,9 +12,11 @@ import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededException
 import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
+import com.hoppingmall.product.inventory.exception.InventoryInvalidQuantityException
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Tag
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
@@ -47,10 +50,12 @@ import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 
 @DisplayName("InventoryCommandServiceImpl 예약 요청 키의 재생과 충돌 판단")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @ExtendWith(MockitoExtension::class)
+@Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class InventoryReservationRequestKeyReplayTest {
 
     @Mock
@@ -126,30 +131,102 @@ class InventoryReservationRequestKeyReplayTest {
     }
 
     @Test
-    fun 재고가_부족해도_같은_요청_키의_진행_중_예약이_있으면_시도를_롤백한_뒤_따로_조회해_그_예약을_돌려준다() {
+    fun 전체_잠금_재실행이_재고_부족으로_끝나도_같은_요청_키의_진행_중_예약이_있으면_두_시도를_롤백한_뒤_따로_조회해_그_예약을_돌려준다() {
         val winner = InventoryReservation.create(1L, 2, 600L, KEY)
-        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), listOf(winner))
-        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(InventoryInsufficientStockException())
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), emptyList(), listOf(winner))
+        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(BucketWalkExhaustedException(1L))
+        whenever(bucketStockService.reserveLockingAll(1L, 2)).thenThrow(InventoryInsufficientStockException())
 
         val result = service.batchReserveStock(listOf(1L to 2), KEY)
 
         assertThat(result).containsExactlyEntriesOf(mapOf(1L to winner.reservationId))
-        assertThat(infoMessages()).containsExactly("재고 부족 뒤 같은 요청 키의 진행 중 예약을 돌려줌: requestKey=$KEY, count=1")
-        verify(transactionManager, times(2)).getTransaction(any())
-        verify(transactionManager).rollback(any())
+        assertThat(logs.list.map { it.level to it.formattedMessage })
+            .containsExactly(Level.INFO to "재고 부족 뒤 같은 요청 키의 진행 중 예약을 돌려줌: requestKey=$KEY, count=1")
+        verify(transactionManager, times(3)).getTransaction(any())
+        verify(transactionManager, times(2)).rollback(any())
         verify(transactionManager).commit(any())
+        verify(inventoryReservationRepository, times(3)).findByRequestKey(KEY)
         verify(keyedReservationInserter, never()).insert(any())
+        inOrder(transactionManager, inventoryReservationRepository, bucketStockService) {
+            verify(transactionManager).getTransaction(any())
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(bucketStockService).reserve(eq(1L), eq(2), any())
+            verify(transactionManager).rollback(any())
+            verify(bucketStockService).recordRestart()
+            verify(transactionManager).getTransaction(any())
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(bucketStockService).reserveLockingAll(1L, 2)
+            verify(transactionManager).rollback(any())
+            verify(transactionManager).getTransaction(any())
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(transactionManager).commit(any())
+        }
     }
 
     @Test
-    fun 재고가_부족하고_같은_요청_키의_진행_중_예약이_없으면_재고_부족_예외를_그대로_던진다() {
+    fun 전체_잠금_재실행이_재고_부족으로_끝나고_같은_요청_키의_진행_중_예약이_없으면_재고_부족_예외를_그대로_던진다() {
         val failure = InventoryInsufficientStockException()
         whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
-        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(failure)
+        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(BucketWalkExhaustedException(1L))
+        whenever(bucketStockService.reserveLockingAll(1L, 2)).thenThrow(failure)
 
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 2), KEY) }.isSameAs(failure)
-        verify(inventoryReservationRepository, times(2)).findByRequestKey(KEY)
-        assertThat(infoMessages()).isEmpty()
+        verify(inventoryReservationRepository, times(3)).findByRequestKey(KEY)
+        verify(transactionManager, times(3)).getTransaction(any())
+        verify(transactionManager, times(2)).rollback(any())
+        verify(transactionManager).commit(any())
+        assertThat(logs.list).isEmpty()
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReservationStatus::class, names = ["CONFIRMED", "CANCELLED", "EXPIRED"])
+    fun 재고_부족_뒤_같은_요청_키의_예약이_닫힌_것이면_돌려주지_않고_재고_부족_예외를_그대로_던진다(closed: ReservationStatus) {
+        val failure = InventoryInsufficientStockException()
+        val old = InventoryReservation.create(1L, 2, 600L, KEY).apply { status = closed }
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), emptyList(), listOf(old))
+        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(BucketWalkExhaustedException(1L))
+        whenever(bucketStockService.reserveLockingAll(1L, 2)).thenThrow(failure)
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 2), KEY) }.isSameAs(failure)
+        assertThat(logs.list).isEmpty()
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReservationStatus::class, names = ["CONFIRMED", "CANCELLED", "EXPIRED"])
+    fun 허가를_못_얻었고_같은_요청_키의_예약이_닫힌_것이면_돌려주지_않고_429를_그대로_던진다(closed: ReservationStatus) {
+        val busy = InventoryBusyException()
+        val old = InventoryReservation.create(1L, 2, 600L, KEY).apply { status = closed }
+        whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(busy)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(listOf(old))
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 2), KEY) }.isSameAs(busy)
+        assertThat(logs.list).isEmpty()
+        assertThat(count("inventory.reserve.replayed", "busy")).isZero()
+    }
+
+    @Test
+    fun 허가를_못_얻었고_같은_요청_키의_예약에_진행_중인_것과_닫힌_것이_섞여_있으면_INV009가_아니라_429를_그대로_던진다() {
+        val busy = InventoryBusyException()
+        val reserved = InventoryReservation.create(1L, 1, 600L, KEY)
+        val cancelled = InventoryReservation.create(2L, 1, 600L, KEY).apply { status = ReservationStatus.CANCELLED }
+        whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(busy)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(listOf(reserved, cancelled))
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 1, 2L to 1), KEY) }.isSameAs(busy)
+    }
+
+    @Test
+    fun 요청_키_예약의_수량이_0이거나_음수면_INV007로_거절하고_허가를_얻지도_요청_키를_조회하지도_않는다() {
+        listOf(0, -1).forEach { quantity ->
+            assertThatThrownBy { service.batchReserveStock(listOf(1L to 1, 2L to quantity), KEY) }
+                .describedAs("quantity=%d", quantity)
+                .isInstanceOf(InventoryInvalidQuantityException::class.java)
+                .extracting { (it as InventoryInvalidQuantityException).errorCode.code }
+                .isEqualTo("INV007")
+        }
+
+        verify(reservationGate, never()).withPermits<Any>(any(), any(), any())
+        verify(inventoryReservationRepository, never()).findByRequestKey(any())
     }
 
     @Test
@@ -161,6 +238,19 @@ class InventoryReservationRequestKeyReplayTest {
         assertThatThrownBy { service.batchReserveStock(listOf(1L to 1), KEY) }.isSameAs(failure)
         assertThat(errorMessages()).isEmpty()
         assertThat(keyConflictReplayCount()).isZero()
+    }
+
+    @Test
+    fun 요청_키와_무관한_제약_위반_뒤_같은_키의_예약을_돌려줄_때는_로그를_남기지_않고_재생으로_세지_않는다() {
+        val winner = InventoryReservation.create(1L, 1, 600L, KEY)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), listOf(winner))
+        whenever(keyedReservationInserter.insert(any())).thenThrow(duplicateKey("idx_reservation_id"))
+
+        val result = service.batchReserveStock(listOf(1L to 1), KEY)
+
+        assertThat(result).containsExactlyEntriesOf(mapOf(1L to winner.reservationId))
+        assertThat(logs.list).isEmpty()
+        assertThat(count("inventory.reserve.replayed", "key_conflict")).isZero()
     }
 
     @Test
@@ -239,6 +329,11 @@ class InventoryReservationRequestKeyReplayTest {
         verify(inventoryReservationRepository).releaseRequestKey(eq(listOf(7L)), eq(KEY), any())
         verify(bucketStockService).reserve(eq(1L), eq(2), any())
         verify(keyedReservationInserter).insert(any())
+        inOrder(inventoryReservationRepository, bucketStockService, keyedReservationInserter) {
+            verify(inventoryReservationRepository).releaseRequestKey(eq(listOf(7L)), eq(KEY), any())
+            verify(bucketStockService).reserve(eq(1L), eq(2), any())
+            verify(keyedReservationInserter).insert(any())
+        }
     }
 
     @Test
@@ -253,6 +348,23 @@ class InventoryReservationRequestKeyReplayTest {
         assertThat(logs.list.map { it.level to it.formattedMessage })
             .containsExactly(Level.INFO to "요청 키 예약이 교착으로 롤백되어 다시 함: requestKey=$KEY, attempt=1")
         assertThat(count("inventory.reserve.retried", "deadlock")).isEqualTo(1.0)
+    }
+
+    @Test
+    fun 교착이_두_번_이어지면_재시도_로그에_시도_번호가_1_2로_남고_재시도를_두_번_센다() {
+        val winner = InventoryReservation.create(1L, 1, 600L, KEY)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList(), emptyList(), listOf(winner))
+        whenever(keyedReservationInserter.insert(any())).thenThrow(deadlock())
+
+        val result = service.batchReserveStock(listOf(1L to 1), KEY)
+
+        assertThat(result).containsExactlyEntriesOf(mapOf(1L to winner.reservationId))
+        assertThat(logs.list.map { it.level to it.formattedMessage }).containsExactly(
+            Level.INFO to "요청 키 예약이 교착으로 롤백되어 다시 함: requestKey=$KEY, attempt=1",
+            Level.INFO to "요청 키 예약이 교착으로 롤백되어 다시 함: requestKey=$KEY, attempt=2"
+        )
+        assertThat(count("inventory.reserve.retried", "deadlock")).isEqualTo(2.0)
+        verify(keyedReservationInserter, times(2)).insert(any())
     }
 
     @Test
@@ -281,6 +393,15 @@ class InventoryReservationRequestKeyReplayTest {
         verify(transactionManager, times(2)).getTransaction(any())
         verify(transactionManager).rollback(any())
         verify(transactionManager).commit(any())
+        inOrder(transactionManager, inventoryReservationRepository, keyedReservationInserter) {
+            verify(transactionManager).getTransaction(any())
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(keyedReservationInserter).insert(any())
+            verify(transactionManager).rollback(any())
+            verify(transactionManager).getTransaction(any())
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(transactionManager).commit(any())
+        }
         assertThat(count("inventory.reserve.replayed", "key_conflict")).isEqualTo(1.0)
         assertThat(count("inventory.reserve.replayed", "busy")).isZero()
     }
@@ -330,13 +451,20 @@ class InventoryReservationRequestKeyReplayTest {
         verify(reservationGate).awaitInFlight(KEY, 2_000L)
     }
 
-    private fun infoMessages() = logs.list.filter { it.level == Level.INFO }.map { it.formattedMessage }
+    @Test
+    fun 요청_키_예약의_지표_셋은_이름마다_reason_태그_하나만_달고_등록된다() {
+        assertThat(meterRegistry.find("inventory.reserve.replayed").counters().map { it.id.tags })
+            .containsExactlyInAnyOrder(listOf(Tag.of("reason", "key_conflict")), listOf(Tag.of("reason", "busy")))
+        assertThat(meterRegistry.find("inventory.reserve.retried").counters().map { it.id.tags })
+            .containsExactly(listOf(Tag.of("reason", "deadlock")))
+    }
 
     private fun errorMessages() = logs.list.filter { it.level == Level.ERROR }.map { it.formattedMessage }
 
     private fun keyConflictReplayCount() = count("inventory.reserve.replayed", "key_conflict")
 
-    private fun count(name: String, reason: String) = meterRegistry.get(name).tag("reason", reason).counter().count()
+    private fun count(name: String, reason: String) =
+        meterRegistry.find(name).counters().single { it.id.tags == listOf(Tag.of("reason", reason)) }.count()
 
     private fun deadlock() =
         CannotAcquireLockException("insert", SQLException("Deadlock found when trying to get lock", "40001", 1213))

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.LoggerFactory
 import org.mockito.Mock
@@ -45,6 +46,7 @@ import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 
 @ExtendWith(MockitoExtension::class)
 abstract class InventoryReservationRequestKeyScenarios {
@@ -307,6 +309,7 @@ abstract class InventoryReservationRequestKeyScenarios {
 
 @DisplayName("bucket 모드 InventoryCommandServiceImpl 예약 요청 키")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+@Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class BucketInventoryReservationRequestKeyTest : InventoryReservationRequestKeyScenarios() {
 
     @BeforeEach
