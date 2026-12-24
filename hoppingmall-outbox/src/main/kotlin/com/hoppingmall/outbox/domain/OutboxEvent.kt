@@ -66,6 +66,9 @@ class OutboxEvent(
     @Column(name = "processed", nullable = false)
     var processed: Boolean = false
 
+    @Column(name = "next_attempt_at")
+    var nextAttemptAt: LocalDateTime? = null
+
     fun markAsFailed(errorMessage: String) {
         this.status = OutboxStatus.FAILED
         this.errorMessage = errorMessage
