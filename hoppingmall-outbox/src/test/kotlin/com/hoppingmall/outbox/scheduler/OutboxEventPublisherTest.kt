@@ -1695,6 +1695,68 @@ class OutboxEventPublisherTest {
         assertThat(publisher.isBrokerBackingOff()).isTrue()
     }
 
+    @Test
+    fun 격리_회차에서_머리를_보내기_전에_한도를_넘기면_아무것도_보내지_않고_모두_재시도_없이_되돌린다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenAnswer {
+            clock.advanceMillis(MAX_CLAIM_AGE_MS)
+            mock<GenericRecord>()
+        }
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(3)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        val warnings = captureWarnings { publisher.publishPendingEvents() }
+
+        verify(kafkaTemplate, times(1)).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        verify(kafkaTemplate, never()).send(any<String>(), any<String>(), any())
+        verifyReleased(listOf(1L, 2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+        assertThat(warnings).contains(
+            "Outbox batch claim expired after 3000ms (limit 1000ms); " +
+                "aborted Kafka transaction and released 1 events to PENDING: ids=[1]"
+        )
+        assertThat(events).allMatch { it.retryCount == 0 }
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 격리_회차에서_나머지를_보내는_중에_한도를_넘기면_커밋하지_않고_모두_재시도_없이_되돌린다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(kafkaTemplate.send(eq("payment"), any<String>(), any())).thenAnswer { invocation ->
+            val key = invocation.arguments[1] as String
+            if (key == "a") {
+                CompletableFuture.failedFuture<SendResult<String, Any>>(TimeoutException("partition offline"))
+            } else {
+                clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+                CompletableFuture.completedFuture(createSendResult("payment", key, invocation.arguments[2]))
+            }
+        }
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(3)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        val warnings = captureWarnings { publisher.publishPendingEvents() }
+
+        verify(kafkaTemplate, times(1)).send(eq("payment"), eq("b"), any())
+        verifyReleased(listOf(1L, 2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+        verify(outboxEventRepository, never()).markClaimedEventsProcessed(any(), any(), any(), any(), any(), any())
+        assertThat(warnings).contains(
+            "Outbox batch claim expired after 1001ms (limit 1000ms); " +
+                "aborted Kafka transaction and released 1 events to PENDING: ids=[2]"
+        )
+        assertThat(events).allMatch { it.retryCount == 0 }
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
     private fun batchClaimPublisher(
         clock: Clock,
         backoff: OutboxBrokerBackoff = noJitterBackoff(clock)
@@ -1735,6 +1797,15 @@ class OutboxEventPublisherTest {
         whenever(outboxEventRepository.lockUnprocessedEventIds("PENDING", "FAILED", 3, 100)).thenReturn(ids)
         whenever(outboxEventRepository.claimEventsForPublish(any(), any(), any(), any(), any(), any())).thenReturn(ids.size)
         whenever(outboxEventRepository.findAllById(ids)).thenReturn(events.toList())
+    }
+
+    private fun stubIsolatedClaim(): List<OutboxEvent> {
+        val now = LocalDateTime.now()
+        val head = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(3), partitionKey = "a")
+        val other = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(2), partitionKey = "b")
+        val sameKeyAsHead = createOutboxEvent(id = 3L, createdAt = now.minusSeconds(1), partitionKey = "a")
+        stubClaim(head, other, sameKeyAsHead)
+        return listOf(head, other, sameKeyAsHead)
     }
 
     private fun stubSendsFailing(failingRecords: Set<Any>, failure: () -> Exception) {
