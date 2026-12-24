@@ -4,31 +4,29 @@ import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.outbox.domain.OutboxEvent
 import com.hoppingmall.outbox.domain.OutboxStatus
 import com.hoppingmall.outbox.repository.OutboxEventRepository
-import com.hoppingmall.outbox.scheduler.OutboxEventClaimer.ClaimExpiredException
+import com.hoppingmall.outbox.scheduler.OutboxKafkaSender.SendAttempt
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.support.SendResult
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 @Service
 class OutboxEventPublisher(
     private val outboxEventRepository: OutboxEventRepository,
-    private val kafkaTemplate: KafkaTemplate<String, Any>,
     private val avroEventConverter: AvroEventConverter,
     transactionManager: PlatformTransactionManager,
     private val brokerBackoff: OutboxBrokerBackoff,
     private val startupCheck: OutboxPublisherStartupCheck,
     private val resultRecorder: OutboxPublishResultRecorder,
-    private val claimer: OutboxEventClaimer
+    private val claimer: OutboxEventClaimer,
+    private val kafkaSender: OutboxKafkaSender
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
@@ -102,7 +100,7 @@ class OutboxEventPublisher(
         claimKind: String
     ): PublishOutcome {
         if (preparedEvents.isEmpty()) return PublishOutcome.PUBLISHED
-        return when (val attempt = send(preparedEvents, claimedAt, claimKind)) {
+        return when (val attempt = kafkaSender.send(preparedEvents, claimedAt, claimKind)) {
             is SendAttempt.Sent -> {
                 markPublished(attempt.results, claimedAt)
                 PublishOutcome.PUBLISHED
@@ -114,45 +112,6 @@ class OutboxEventPublisher(
             }
             SendAttempt.Unconfirmed -> PublishOutcome.LEFT_CLAIMED
         }
-    }
-
-    private fun send(
-        preparedEvents: List<Pair<OutboxEvent, Any>>,
-        claimedAt: LocalDateTime,
-        claimKind: String
-    ): SendAttempt {
-        val results = try {
-            kafkaTemplate.executeInTransaction { template ->
-                ensureClaimFresh(claimedAt)
-                val futures = preparedEvents.map { (event, avroRecord) ->
-                    event to template.send(event.topic, event.partitionKey ?: "", avroRecord)
-                }
-                val sent = futures.map { (event, future) ->
-                    event to future.get(10, TimeUnit.SECONDS)
-                }
-                ensureClaimFresh(claimedAt)
-                sent
-            } ?: return unconfirmed(preparedEvents)
-        } catch (e: ClaimExpiredException) {
-            logger.warn(
-                "Outbox $claimKind claim expired after ${e.ageMs}ms (limit ${maxClaimAgeMs}ms); " +
-                    "aborted Kafka transaction and released ${preparedEvents.size} events to PENDING: " +
-                    "ids=${preparedEvents.map { it.first.id }}"
-            )
-            return SendAttempt.Unsent
-        } catch (e: Exception) {
-            logger.error("Outbox publish failed for ${preparedEvents.size} events: ids=${preparedEvents.map { it.first.id }}", e)
-            return SendAttempt.Failed(e, OutboxFailureClassifier.classify(e))
-        }
-        return SendAttempt.Sent(results)
-    }
-
-    private fun unconfirmed(preparedEvents: List<Pair<OutboxEvent, Any>>): SendAttempt {
-        logger.error(
-            "Outbox Kafka transaction returned no result, so whether it committed is unknown; " +
-                "left ${preparedEvents.size} events RETRYING for stale recovery: ids=${preparedEvents.map { it.first.id }}"
-        )
-        return SendAttempt.Unconfirmed
     }
 
     private fun markPublished(results: List<Pair<OutboxEvent, SendResult<String, Any>>>, claimedAt: LocalDateTime) {
@@ -266,7 +225,7 @@ class OutboxEventPublisher(
             "Outbox broker-side failures repeated; sending the oldest event ${headEvent.id} alone " +
                 "before the other ${preparedEvents.size - 1} events"
         )
-        val headFailure = when (val headAttempt = send(listOf(head), claimedAt, BATCH_CLAIM)) {
+        val headFailure = when (val headAttempt = kafkaSender.send(listOf(head), claimedAt, BATCH_CLAIM)) {
             is SendAttempt.Sent -> {
                 markPublished(headAttempt.results, claimedAt)
                 brokerBackoff.forgetIsolatedHeadFailure()
@@ -297,7 +256,7 @@ class OutboxEventPublisher(
             brokerBackoff.forgetIsolatedHeadFailure()
             return releaseAfterBrokerFailure(allEvents, headFailure.failure, claimedAt)
         }
-        return when (val restAttempt = send(others, claimedAt, BATCH_CLAIM)) {
+        return when (val restAttempt = kafkaSender.send(others, claimedAt, BATCH_CLAIM)) {
             is SendAttempt.Sent -> {
                 markPublished(restAttempt.results, claimedAt)
                 handleSuspectHead(headEvent, headFailure.failure, claimedAt)
@@ -390,20 +349,9 @@ class OutboxEventPublisher(
         publishPrepared(prepareEvents(listOf(event), claimedAt), claimedAt, STALE_CLAIM)
     }
 
-    private fun ensureClaimFresh(claimedAt: LocalDateTime) {
-        claimer.ensureClaimFresh(claimedAt)
-    }
-
     private data class BatchOutcome(val locked: Int, val halted: Boolean)
 
     private enum class PublishOutcome { PUBLISHED, MESSAGE_FAILED, BROKER_FAILED, LEFT_CLAIMED }
-
-    private sealed interface SendAttempt {
-        class Sent(val results: List<Pair<OutboxEvent, SendResult<String, Any>>>) : SendAttempt
-        class Failed(val failure: Exception, val side: OutboxFailureClassifier.Side) : SendAttempt
-        object Unsent : SendAttempt
-        object Unconfirmed : SendAttempt
-    }
 
     companion object {
         private const val BATCH_LIMIT = OutboxEventClaimer.BATCH_LIMIT
