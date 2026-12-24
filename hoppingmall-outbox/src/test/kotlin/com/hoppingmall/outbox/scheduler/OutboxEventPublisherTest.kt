@@ -105,11 +105,12 @@ class OutboxEventPublisherTest {
         status: OutboxStatus = OutboxStatus.RETRYING,
         retryCount: Int = 0,
         createdAt: LocalDateTime = LocalDateTime.now(),
-        partitionKey: String = "1"
+        partitionKey: String? = "1",
+        aggregateId: String = "1"
     ): OutboxEvent {
         val event = OutboxEvent(
             aggregateType = "Payment",
-            aggregateId = "1",
+            aggregateId = aggregateId,
             eventType = "PaymentCompleted",
             eventData = """{"paymentId":1}""",
             topic = "payment",
@@ -1754,6 +1755,203 @@ class OutboxEventPublisherTest {
                 "aborted Kafka transaction and released 1 events to PENDING: ids=[2]"
         )
         assertThat(events).allMatch { it.retryCount == 0 }
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 하나씩_보내다가_커밋_여부를_모르는_행이_나오면_그_행만_선점한_채로_두고_남은_행은_되돌리고_멈춘다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val now = LocalDateTime.now()
+        val rejected = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(4), partitionKey = "a")
+        val heldBack = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(3), partitionKey = "a")
+        val unconfirmed = createOutboxEvent(id = 3L, createdAt = now.minusSeconds(2), partitionKey = "b")
+        val untried = createOutboxEvent(id = 4L, createdAt = now.minusSeconds(1), partitionKey = "c")
+        val rejectedRecord = mock<GenericRecord>()
+        stubClaim(rejected, heldBack, unconfirmed, untried)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(rejectedRecord, mock<GenericRecord>())
+        stubSendsFailing(setOf(rejectedRecord)) { RecordTooLargeException("record too large") }
+        val kafkaTransactions = AtomicInteger()
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val callback = invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>
+            if (kafkaTransactions.incrementAndGet() == 3) null else callback.doInOperations(kafkaTemplate)
+        }
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+
+        publisher.publishPendingEvents()
+
+        assertThat(kafkaTransactions.get()).isEqualTo(3)
+        verifyReleased(listOf(2L, 4L), LocalDateTime.ofInstant(START, clock.zone))
+        verify(outboxEventRepository, times(1)).releaseClaimedEvents(any(), any(), any(), any(), any())
+        verify(outboxEventRepository, never()).markClaimedEventsProcessed(any(), any(), any(), any(), any(), any())
+        assertThat(listOf(rejected, heldBack, unconfirmed, untried).map { it.retryCount }).containsExactly(1, 0, 0, 0)
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 파티션_키가_없는_행은_같은_애그리거트끼리_순서를_지켜_실패한_행의_뒤_행만_되돌린다() {
+        val clock = MutableClock(START)
+        val publisher = batchClaimPublisher(clock)
+        val now = LocalDateTime.now()
+        val rejected = createOutboxEvent(id = 1L, createdAt = now.minusSeconds(3), partitionKey = null, aggregateId = "10")
+        val sameAggregate = createOutboxEvent(id = 2L, createdAt = now.minusSeconds(2), partitionKey = null, aggregateId = "10")
+        val otherAggregate = createOutboxEvent(id = 3L, createdAt = now.minusSeconds(1), partitionKey = null, aggregateId = "20")
+        val rejectedRecord = mock<GenericRecord>()
+        stubClaim(rejected, sameAggregate, otherAggregate)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(rejectedRecord, mock<GenericRecord>())
+        stubSendsFailing(setOf(rejectedRecord)) { RecordTooLargeException("record too large") }
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.markClaimedEventsProcessed(any(), any(), any(), any(), any(), any())).thenReturn(1)
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1)
+
+        publisher.publishPendingEvents()
+
+        val claimedAt = LocalDateTime.ofInstant(START, clock.zone)
+        verifyReleased(listOf(2L), claimedAt)
+        verify(outboxEventRepository).markClaimedEventsProcessed(
+            ids = eq(listOf(3L)),
+            publishedStatus = any(),
+            processedAt = any(),
+            updatedAt = any(),
+            claimedStatus = any(),
+            claimedAt = eq(claimedAt)
+        )
+        assertThat(rejected.retryCount).isEqualTo(1)
+        assertThat(sameAggregate.retryCount).isZero()
+    }
+
+    @Test
+    fun 격리_회차에서_모든_행이_변환에_실패하면_Kafka로_보내지_않는다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val event = createOutboxEvent(id = 1L)
+        stubClaim(event)
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenThrow(IllegalArgumentException("unknown schema"))
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        verifyNoInteractions(kafkaTemplate)
+        verify(outboxEventRepository, never()).releaseClaimedEvents(any(), any(), any(), any(), any())
+        assertThat(event.retryCount).isEqualTo(1)
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 격리_회차에서_머리가_한도를_넘겨_메시지_쪽으로_실패하면_나머지를_보내지_않고_모두_재시도_없이_되돌린다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(kafkaTemplate.send(eq("payment"), any<String>(), any())).thenAnswer {
+            clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+            CompletableFuture.failedFuture<SendResult<String, Any>>(RecordTooLargeException("record too large"))
+        }
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(1, 2)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        val claimedAt = LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone)
+        verify(kafkaTemplate, times(1)).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        verifyReleased(listOf(1L), claimedAt)
+        verifyReleased(listOf(2L, 3L), claimedAt)
+        verify(outboxEventRepository, never())
+            .markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any())
+        assertThat(events).allMatch { it.retryCount == 0 }
+        assertThat(publisher.isBrokerBackingOff()).isFalse()
+    }
+
+    @Test
+    fun 격리_회차에서_머리의_실패를_기록하다가_한도를_넘기면_나머지는_보내지_않고_재시도_없이_되돌린다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(kafkaTemplate.send(eq("payment"), any<String>(), any())).thenReturn(
+            CompletableFuture.failedFuture<SendResult<String, Any>>(RecordTooLargeException("record too large"))
+        )
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenAnswer {
+                clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+                1
+            }
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        verify(kafkaTemplate, times(1)).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        verifyReleased(listOf(2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+        verify(outboxEventRepository, times(1)).releaseClaimedEvents(any(), any(), any(), any(), any())
+        assertThat(events.map { it.retryCount }).containsExactly(1, 0, 0)
+    }
+
+    @Test
+    fun 격리_회차에서_머리가_한도를_넘겨_브로커_쪽으로_실패하면_나머지를_보내지_않고_모두_되돌리고_물러난다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(
+            kafkaTemplate.executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        ).thenAnswer {
+            clock.advanceMillis(MAX_CLAIM_AGE_MS + 1)
+            throw KafkaException("Failed to construct kafka producer")
+        }
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(3)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        verify(kafkaTemplate, times(1)).executeInTransaction(any<KafkaOperations.OperationsCallback<String, Any, Any>>())
+        verifyReleased(listOf(1L, 2L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+        assertThat(events).allMatch { it.retryCount == 0 }
+        assertThat(publisher.isBrokerBackingOff()).isTrue()
+    }
+
+    @Test
+    fun 격리_회차에서_나머지가_메시지_쪽으로_거부되면_머리와_같은_키의_행을_함께_되돌린다() {
+        val clock = MutableClock(START)
+        val backoff = noJitterBackoff(clock)
+        val publisher = batchClaimPublisher(clock, backoff)
+        val events = stubIsolatedClaim()
+        whenever(avroEventConverter.convertJsonToAvro(any(), any())).thenReturn(mock<GenericRecord>())
+        whenever(kafkaTemplate.send(eq("payment"), any<String>(), any())).thenReturn(
+            CompletableFuture.failedFuture<SendResult<String, Any>>(TimeoutException("partition offline")),
+            CompletableFuture.failedFuture<SendResult<String, Any>>(RecordTooLargeException("record too large"))
+        )
+        runKafkaCallbackDirectly()
+        whenever(outboxEventRepository.markClaimedEventFailed(any(), any(), anyOrNull(), any(), any(), anyOrNull(), any(), any(), any()))
+            .thenReturn(1)
+        whenever(outboxEventRepository.releaseClaimedEvents(any(), any(), any(), any(), any())).thenReturn(2)
+        repeat(3) { backoff.recordFailure() }
+        clock.advanceMillis(60_000)
+
+        publisher.publishPendingEvents()
+
+        verifyReleased(listOf(1L, 3L), LocalDateTime.ofInstant(START.plusSeconds(60), clock.zone))
+        verify(outboxEventRepository, times(1)).releaseClaimedEvents(any(), any(), any(), any(), any())
+        assertThat(events.map { it.retryCount }).containsExactly(0, 1, 0)
         assertThat(publisher.isBrokerBackingOff()).isFalse()
     }
 
