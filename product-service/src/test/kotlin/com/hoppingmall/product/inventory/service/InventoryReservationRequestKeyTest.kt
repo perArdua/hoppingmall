@@ -250,6 +250,22 @@ abstract class InventoryReservationRequestKeyScenarios {
         verify(keyedReservationInserter, times(1)).insert(any())
     }
 
+    @Test
+    fun 요청_키_예약에서_버킷_탐색이_소진되면_트랜잭션을_롤백하고_전체_잠금으로_새_트랜잭션에서_다시_예약한다() {
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
+        whenever(bucketStockService.reserve(eq(1L), eq(2), any())).thenThrow(BucketWalkExhaustedException(1L))
+
+        val result = service.batchReserveStock(listOf(1L to 2), KEY)
+
+        assertThat(result).containsOnlyKeys(1L)
+        verify(bucketStockService).recordRestart()
+        verify(bucketStockService).reserveLockingAll(1L, 2)
+        verify(keyedReservationInserter).insert(any())
+        verify(transactionManager, times(2)).getTransaction(any())
+        verify(transactionManager).rollback(any())
+        verify(transactionManager).commit(any())
+    }
+
     private fun deadlock() =
         CannotAcquireLockException("insert", SQLException("Deadlock found when trying to get lock", "40001", 1213))
 
