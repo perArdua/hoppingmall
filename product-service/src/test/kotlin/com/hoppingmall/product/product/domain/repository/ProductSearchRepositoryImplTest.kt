@@ -35,29 +35,12 @@ class ProductSearchRepositoryImplTest {
     private lateinit var nativeQuery: Query
 
     @Nested
-    @DisplayName("LIKE 검색")
-    inner class LikeSearch {
-
-        @Test
-        fun 키워드로_LIKE_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:h2:mem:test")
-            val pageable = PageRequest.of(0, 10)
-
-            whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
-            whenever(typedQuery.resultList).thenReturn(emptyList())
-
-            val result = repo.searchProducts(
-                keyword = "테스트", categoryId = null, status = null,
-                minPrice = null, maxPrice = null, pageable = pageable
-            )
-
-            assertThat(result.content).isEmpty()
-            assertThat(result.hasNext()).isFalse()
-        }
+    @DisplayName("키워드 없는 검색")
+    inner class SearchWithoutKeyword {
 
         @Test
         fun 키워드_없이_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:h2:mem:test")
+            val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
             whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
@@ -73,7 +56,7 @@ class ProductSearchRepositoryImplTest {
 
         @Test
         fun 빈_키워드로_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:h2:mem:test")
+            val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
             whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
@@ -88,24 +71,8 @@ class ProductSearchRepositoryImplTest {
         }
 
         @Test
-        fun 모든_조건으로_LIKE_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:h2:mem:test")
-            val pageable = PageRequest.of(0, 10)
-
-            whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
-            whenever(typedQuery.resultList).thenReturn(emptyList())
-
-            val result = repo.searchProducts(
-                keyword = "테스트", categoryId = 1L, status = ProductStatus.AVAILABLE,
-                minPrice = BigDecimal("1000"), maxPrice = BigDecimal("50000"), pageable = pageable
-            )
-
-            assertThat(result.content).isEmpty()
-        }
-
-        @Test
         fun 결과가_pageSize보다_많으면_hasNext가_true이다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:h2:mem:test")
+            val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 2)
             val products = listOf(
                 Product.create(1L, 1L, "A", "d", BigDecimal("1000"), ProductStatus.AVAILABLE),
@@ -132,7 +99,7 @@ class ProductSearchRepositoryImplTest {
 
         @Test
         fun MySQL에서_키워드로_FullText_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:mysql://localhost:3306/test")
+            val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
             whenever(entityManager.createNativeQuery(any<String>(), eq(Product::class.java))).thenReturn(nativeQuery)
@@ -148,7 +115,7 @@ class ProductSearchRepositoryImplTest {
 
         @Test
         fun MySQL에서_모든_조건으로_FullText_검색한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:mysql://localhost:3306/test")
+            val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
             whenever(entityManager.createNativeQuery(any<String>(), eq(Product::class.java))).thenReturn(nativeQuery)
@@ -157,38 +124,6 @@ class ProductSearchRepositoryImplTest {
             val result = repo.searchProducts(
                 keyword = "테스트", categoryId = 1L, status = ProductStatus.AVAILABLE,
                 minPrice = BigDecimal("1000"), maxPrice = BigDecimal("50000"), pageable = pageable
-            )
-
-            assertThat(result.content).isEmpty()
-        }
-
-        @Test
-        fun MySQL에서_키워드_없으면_LIKE_검색으로_폴백한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:mysql://localhost:3306/test")
-            val pageable = PageRequest.of(0, 10)
-
-            whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
-            whenever(typedQuery.resultList).thenReturn(emptyList())
-
-            val result = repo.searchProducts(
-                keyword = null, categoryId = null, status = null,
-                minPrice = null, maxPrice = null, pageable = pageable
-            )
-
-            assertThat(result.content).isEmpty()
-        }
-
-        @Test
-        fun MySQL에서_빈_키워드면_LIKE_검색으로_폴백한다() {
-            val repo = ProductSearchRepositoryImpl(entityManager, "jdbc:mysql://localhost:3306/test")
-            val pageable = PageRequest.of(0, 10)
-
-            whenever(entityManager.createQuery(any<String>(), eq(Product::class.java))).thenReturn(typedQuery)
-            whenever(typedQuery.resultList).thenReturn(emptyList())
-
-            val result = repo.searchProducts(
-                keyword = "  ", categoryId = null, status = null,
-                minPrice = null, maxPrice = null, pageable = pageable
             )
 
             assertThat(result.content).isEmpty()
