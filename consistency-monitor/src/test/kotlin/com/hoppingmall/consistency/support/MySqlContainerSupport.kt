@@ -1,5 +1,6 @@
 package com.hoppingmall.consistency.support
 
+import org.springframework.test.context.DynamicPropertyRegistry
 import org.testcontainers.containers.MySQLContainer
 
 object MySqlContainerSupport {
@@ -19,4 +20,10 @@ object MySqlContainerSupport {
     val username: String get() = container.username
 
     val password: String get() = container.password
+
+    fun register(registry: DynamicPropertyRegistry, database: String) {
+        registry.add("spring.datasource.url") { jdbcUrl(database) }
+        registry.add("spring.datasource.username") { container.username }
+        registry.add("spring.datasource.password") { container.password }
+    }
 }
