@@ -1,6 +1,7 @@
 package com.hoppingmall.order.grpc
 
 import com.hoppingmall.order.port.HttpInventoryCommandAdapter
+import com.hoppingmall.product.grpc.ProductListResponse
 import com.hoppingmall.product.grpc.ProductQueryServiceGrpc
 import com.hoppingmall.product.grpc.ProductResponse
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -90,6 +91,22 @@ class ProductQueryRetrySeparationTest {
 
         assertThat(product!!.id).isEqualTo(PRODUCT_ID)
         verify(stub, times(2)).findProductById(any())
+    }
+
+    @Test
+    fun gRPC_상품_목록_조회가_UNAVAILABLE로_한_번_실패하면_다시_조회해_목록을_돌려준다() {
+        whenever(stub.findProductsByIds(any()))
+            .thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
+            .thenReturn(
+                ProductListResponse.newBuilder()
+                    .addProducts(ProductResponse.newBuilder().setId(PRODUCT_ID).setName("상품A").setPrice("5000.00").setSellerId(2L).build())
+                    .build()
+            )
+
+        val products = productQueryAdapter.findProductsByIds(listOf(PRODUCT_ID))
+
+        assertThat(products.map { it.id }).containsExactly(PRODUCT_ID)
+        verify(stub, times(2)).findProductsByIds(any())
     }
 
     @Test

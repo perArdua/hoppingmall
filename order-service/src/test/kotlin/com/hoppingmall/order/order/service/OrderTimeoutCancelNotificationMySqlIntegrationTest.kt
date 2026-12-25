@@ -4,20 +4,22 @@ import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.grpc.GrpcPaymentQueryAdapter
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
-import com.hoppingmall.order.port.HttpPaymentQueryAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
-import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
+import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
+import com.hoppingmall.payment.grpc.PaymentResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -53,6 +55,8 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
     private lateinit var transactionManager: PlatformTransactionManager
 
     private val restTemplate: RestTemplate = mock()
+
+    private val paymentQueryStub: PaymentQueryServiceGrpc.PaymentQueryServiceBlockingStub = mock()
 
     private val inventoryCommandPort: InventoryCommandPort = mock()
 
@@ -139,7 +143,7 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             orderRepository,
             orderItemRepository,
             orderCommandService,
-            HttpPaymentQueryAdapter(PAYMENT_URL, restTemplateBuilder),
+            GrpcPaymentQueryAdapter(paymentQueryStub),
             inventoryCommandPort,
             transactionalEventPublisher,
             transactionTemplate
@@ -170,12 +174,12 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
     }
 
     private fun givenPayment(orderId: Long, status: String) {
-        whenever(restTemplate.getForObject("$PAYMENT_URL/internal/api/v1/payments/by-order/$orderId", PaymentInfo::class.java))
+        whenever(paymentQueryStub.findPaymentByOrderId(PaymentOrderIdRequest.newBuilder().setOrderId(orderId).build()))
             .thenReturn(
-                PaymentInfo(
-                    id = 900L, orderId = orderId, amount = BigDecimal("50000"),
-                    pointAmount = BigDecimal.ZERO, couponId = null, status = status
-                )
+                PaymentResponse.newBuilder()
+                    .setId(900L).setOrderId(orderId).setAmount("50000")
+                    .setPointAmount("0").setStatus(status)
+                    .build()
             )
     }
 

@@ -3,6 +3,8 @@ package com.hoppingmall.payment.payment.service
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.payment.config.PaymentMetrics
+import com.hoppingmall.payment.grpc.GrpcPaymentQueryService
+import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.internal.InternalPaymentController
 import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
@@ -16,6 +18,7 @@ import com.hoppingmall.payment.point.service.strategy.PointEarnRateStrategy
 import com.hoppingmall.payment.support.FakeOrderSummaryQueryPort
 import com.hoppingmall.payment.support.MySqlJpaTestSupport
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -138,6 +141,34 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
             .describedAs("결제 취소 요청 결과=%s", cancel)
             .isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(paymentStatuses()).containsExactly("FAILED")
+    }
+
+    @Test
+    fun 실패_뒤_다시_결제가_성공하면_gRPC_주문별_결제_조회는_새_결제를_준다() {
+        service(succeeds = false).processPayment(request(), BUYER_ID)
+        val retried = runCatching { service(succeeds = true).processPayment(request(), BUYER_ID) }
+        val successId = retried.getOrNull()?.id
+
+        val found = grpcPaymentByOrderId()
+
+        assertThat(successId).describedAs("다시 결제 결과=%s", retried).isNotNull()
+        assertThat(found.id).isEqualTo(successId)
+        assertThat(found.status).isEqualTo("SUCCESS")
+    }
+
+    @Test
+    fun 실패한_결제만_있는_주문의_gRPC_주문별_결제_조회는_실패한_결제를_준다() {
+        val failed = service(succeeds = false).processPayment(request(), BUYER_ID)
+
+        val found = grpcPaymentByOrderId()
+
+        assertThat(found.id).isEqualTo(failed.id)
+        assertThat(found.status).isEqualTo("FAILED")
+    }
+
+    private fun grpcPaymentByOrderId() = runBlocking {
+        GrpcPaymentQueryService(paymentRepository)
+            .findPaymentByOrderId(PaymentOrderIdRequest.newBuilder().setOrderId(ORDER_ID).build())
     }
 
     @Test

@@ -4,7 +4,9 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
+import com.hoppingmall.order.shipping.enum.ShippingStatus
 import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.runBlocking
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
+import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
 import org.springframework.test.util.ReflectionTestUtils
@@ -73,6 +76,95 @@ class GrpcOrderQueryServiceTest {
                 assertThat(it.status.code).isEqualTo(Status.Code.NOT_FOUND)
             }
     }
+
+    @Test
+    fun 주문의_주문상품_목록을_돌려준다() {
+        val twoOfOne = OrderItem.create(
+            orderId = ORDER_ID, sellerId = 1L, productId = 100L,
+            productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 2
+        ).also { ReflectionTestUtils.setField(it, "id", ORDER_ITEM_ID) }
+        whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(twoOfOne))
+
+        val response = runBlocking {
+            service.findOrderItemsByOrderId(OrderIdRequest.newBuilder().setOrderId(ORDER_ID).build())
+        }
+
+        val item = response.itemsList.single()
+        assertThat(item.id).isEqualTo(ORDER_ITEM_ID)
+        assertThat(item.orderId).isEqualTo(ORDER_ID)
+        assertThat(item.sellerId).isEqualTo(1L)
+        assertThat(item.productId).isEqualTo(100L)
+        assertThat(item.productName).isEqualTo("테스트 상품")
+        assertThat(BigDecimal(item.productPrice)).isEqualByComparingTo(BigDecimal("10000"))
+        assertThat(item.quantity).isEqualTo(2)
+        assertThat(BigDecimal(item.totalPrice)).isEqualByComparingTo(BigDecimal("20000"))
+    }
+
+    @Test
+    fun 주문상품이_없는_주문은_빈_목록을_돌려준다() {
+        whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(emptyList())
+
+        val response = runBlocking {
+            service.findOrderItemsByOrderId(OrderIdRequest.newBuilder().setOrderId(ORDER_ID).build())
+        }
+
+        assertThat(response.itemsList).isEmpty()
+    }
+
+    @Test
+    fun 배송이_끝난_주문을_그_구매자가_물으면_배송_완료다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isTrue()
+    }
+
+    @Test
+    fun 배송이_끝난_주문이라도_다른_구매자가_물으면_배송_완료가_아니다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+
+        assertThat(isDelivered(ORDER_ID, 99L)).isFalse()
+    }
+
+    @Test
+    fun 주문이_없으면_배송_완료가_아니다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty())
+        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
+    }
+
+    @Test
+    fun 배송_정보가_없으면_배송_완료가_아니다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
+    }
+
+    @Test
+    fun 배송_중인_주문은_배송_완료가_아니다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.IN_TRANSIT))
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
+    }
+
+    private fun isDelivered(orderId: Long, buyerId: Long): Boolean =
+        runBlocking {
+            service.isDelivered(DeliveredCheckRequest.newBuilder().setOrderId(orderId).setBuyerId(buyerId).build())
+        }.delivered
+
+    private fun shipping(status: ShippingStatus): Shipping =
+        Shipping.create(
+            orderId = ORDER_ID, buyerId = BUYER_ID, carrierName = "CJ",
+            trackingNumber = "1234", recipientName = "홍길동",
+            recipientPhone = "010-0000-0000", recipientAddress = "서울"
+        ).also {
+            it.updateStatus(ShippingStatus.IN_TRANSIT)
+            if (status == ShippingStatus.DELIVERED) it.updateStatus(ShippingStatus.DELIVERED)
+        }
 
     private fun request() = OrderItemIdRequest.newBuilder().setOrderItemId(ORDER_ITEM_ID).build()
 
