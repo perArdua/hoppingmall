@@ -13,8 +13,6 @@ import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.order.refund.exception.RefundException
 import com.hoppingmall.order.refund.exception.code.RefundErrorCode
-import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
-import com.hoppingmall.order.shipping.enum.ShippingStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -34,7 +32,6 @@ import java.time.LocalDateTime
 class InternalOrderController(
     private val orderRepository: OrderRepository,
     private val orderItemRepository: OrderItemRepository,
-    private val shippingRepository: ShippingRepository,
     private val refundItemRepository: RefundItemRepository,
     private val refundRepository: RefundRepository
 ) {
@@ -56,40 +53,6 @@ class InternalOrderController(
         )))
     }
 
-    @GetMapping("/orders/{orderId}/items")
-    fun getOrderItems(@PathVariable orderId: Long): ResponseEntity<List<OrderItemResponse>> {
-        val items = orderItemRepository.findByOrderId(orderId)
-        return ResponseEntity.ok(items.map { item ->
-            OrderItemResponse(
-                id = item.id!!,
-                orderId = item.orderId,
-                sellerId = item.sellerId,
-                productId = item.productId,
-                productName = item.productName,
-                productPrice = item.productPrice,
-                quantity = item.quantity,
-                totalPrice = item.totalPrice
-            )
-        })
-    }
-
-    @GetMapping("/order-items/{orderItemId}")
-    fun getOrderItem(@PathVariable orderItemId: Long): ResponseEntity<OrderItemResponse> {
-        val item = orderItemRepository.findByIdOrNull(orderItemId)
-            ?: return ResponseEntity.notFound().build()
-        return ResponseEntity.ok(OrderItemResponse(
-            id = item.id!!,
-            orderId = item.orderId,
-            sellerId = item.sellerId,
-            productId = item.productId,
-            productName = item.productName,
-            productPrice = item.productPrice,
-            quantity = item.quantity,
-            totalPrice = item.totalPrice,
-            buyerId = orderRepository.findByIdOrNull(item.orderId)?.buyerId
-        ))
-    }
-
     @PostMapping("/orders/{orderId}/cancel")
     @Transactional
     fun cancelOrder(@PathVariable orderId: Long): ResponseEntity<Void> {
@@ -109,15 +72,6 @@ class InternalOrderController(
         orderRepository.save(order)
         orderRepository.cancelPreparingShipping(orderId)
         return ResponseEntity.ok().build()
-    }
-
-    @GetMapping("/orders/{orderId}/delivered")
-    fun isDelivered(@PathVariable orderId: Long, @RequestParam buyerId: Long): ResponseEntity<Boolean> {
-        val order = orderRepository.findByIdOrNull(orderId)
-            ?: return ResponseEntity.ok(false)
-        if (order.buyerId != buyerId) return ResponseEntity.ok(false)
-        val shipping = shippingRepository.findByOrderId(orderId)
-        return ResponseEntity.ok(shipping?.status == ShippingStatus.DELIVERED)
     }
 
     /**
