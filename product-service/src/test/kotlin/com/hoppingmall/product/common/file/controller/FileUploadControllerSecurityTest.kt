@@ -4,7 +4,7 @@ import com.hoppingmall.product.common.file.FileUploadService
 import com.hoppingmall.product.common.file.dto.FileUploadResponse
 import com.hoppingmall.product.product.dto.response.ProductImageResponse
 import com.hoppingmall.product.product.service.ProductImageService
-import com.hoppingmall.product.support.TestCacheConfig
+import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -14,21 +14,15 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
 import org.springframework.mock.web.MockMultipartFile
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.multipart
 
 @DisplayName("파일 업로드 보안 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(TestCacheConfig::class)
-class FileUploadControllerSecurityTest {
+class FileUploadControllerSecurityTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
