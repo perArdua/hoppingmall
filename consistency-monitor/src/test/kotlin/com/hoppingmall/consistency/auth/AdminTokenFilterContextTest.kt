@@ -1,5 +1,6 @@
 package com.hoppingmall.consistency.auth
 
+import com.hoppingmall.consistency.support.MySqlContainerSupport
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
@@ -8,13 +9,13 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 
 @SpringBootTest(
     properties = [
-        "spring.datasource.url=jdbc:h2:mem:monitor-auth;MODE=MySQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.hikari.connection-init-sql=SELECT 1",
         "consistency.initial-delay-ms=3600000",
         "jwt.secret=${TestTokens.SECRET}",
         "management.prometheus.metrics.export.enabled=true"
@@ -50,5 +51,13 @@ class AdminTokenFilterContextTest {
     fun 액추에이터_밖의_모르는_경로도_토큰이_없으면_401() {
         mockMvc.get("/api/v1/unknown").andExpect { status { isUnauthorized() } }
         mockMvc.get("/actuatorx").andExpect { status { isUnauthorized() } }
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "consistency_auth")
+        }
     }
 }

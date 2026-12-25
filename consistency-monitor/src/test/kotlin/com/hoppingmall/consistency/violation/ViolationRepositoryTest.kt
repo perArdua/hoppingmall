@@ -1,16 +1,21 @@
 package com.hoppingmall.consistency.violation
 
+import com.hoppingmall.consistency.support.MySqlContainerSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
 import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import java.time.LocalDateTime
 
-@JdbcTest(properties = ["spring.datasource.url=jdbc:h2:mem:violations;MODE=MySQL;DB_CLOSE_DELAY=-1"])
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(ViolationRepository::class)
 @DisplayName("ViolationRepository")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -65,5 +70,13 @@ class ViolationRepositoryTest {
     @Test
     fun DB_현재_시각을_읽는다() {
         assertThat(repository.now()).isNotNull()
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "consistency_violations")
+        }
     }
 }
