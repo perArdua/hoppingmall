@@ -1,6 +1,7 @@
 package com.hoppingmall.common.sort
 
 import com.hoppingmall.common.GlobalExceptionHandler
+import com.hoppingmall.common.support.MySqlContainerSupport
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import org.junit.jupiter.api.BeforeEach
@@ -10,11 +11,14 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -51,7 +55,8 @@ class SortErrorTestController(private val repository: SortErrorTestItemRepositor
         repository.findByOwnerId(ownerId, pageable).content.map { it.id }
 }
 
-@DataJpaTest
+@DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @DisplayName("GlobalExceptionHandler 정렬 속성 오류 응답 테스트")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class GlobalExceptionHandlerSortErrorTest {
@@ -95,5 +100,13 @@ class GlobalExceptionHandlerSortErrorTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$[0]").value(2))
             .andExpect(jsonPath("$[1]").value(1))
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "sort_error")
+        }
     }
 }
