@@ -9,6 +9,7 @@ import com.hoppingmall.settlement.port.OrderItemQueryPort
 import com.hoppingmall.settlement.port.RefundQueryPort
 import com.hoppingmall.settlement.port.SellerInfo
 import com.hoppingmall.settlement.port.SellerQueryPort
+import com.hoppingmall.settlement.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -38,7 +39,7 @@ import java.time.LocalDateTime
 @ActiveProfiles("test")
 @DisplayName("정산의 판매자 id는 사용자 id")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SettlementSellerUserIdTest {
+class SettlementSellerUserIdTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc

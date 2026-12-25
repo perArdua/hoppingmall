@@ -8,6 +8,7 @@ import com.hoppingmall.settlement.port.OrderItemQueryPort
 import com.hoppingmall.settlement.port.RefundQueryPort
 import com.hoppingmall.settlement.port.SellerInfo
 import com.hoppingmall.settlement.port.SellerQueryPort
+import com.hoppingmall.settlement.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -33,7 +34,7 @@ import java.time.LocalDateTime
 @ActiveProfiles("test")
 @DisplayName("같은 주문 항목이 두 정산에 들어가는 정산 생성")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SettlementItemDuplicateTest {
+class SettlementItemDuplicateTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
