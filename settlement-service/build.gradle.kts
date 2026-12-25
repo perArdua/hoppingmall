@@ -45,7 +45,6 @@ dependencies {
 	implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("io.micrometer:micrometer-registry-prometheus")
 	implementation("io.micrometer:micrometer-tracing-bridge-otel")

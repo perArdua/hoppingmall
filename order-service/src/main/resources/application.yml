@@ -3,10 +3,6 @@ spring:
     name: order-service
 
   datasource:
-    url: jdbc:h2:mem:orderdb;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
@@ -20,7 +16,6 @@ spring:
     baseline-version: 1
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: update
     open-in-view: false

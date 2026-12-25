@@ -62,7 +62,6 @@ dependencies {
 	implementation("org.springframework.kafka:spring-kafka")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("io.micrometer:micrometer-registry-prometheus")
 	implementation("io.micrometer:micrometer-tracing-bridge-otel")

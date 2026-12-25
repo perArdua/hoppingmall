@@ -15,7 +15,7 @@
 |------|------|
 | Language | Kotlin, Java 21 |
 | Framework | Spring Boot 3.5, Spring Cloud Gateway |
-| DB | MySQL 8.0, H2 (테스트) |
+| DB | MySQL 8.0 |
 | Messaging | Kafka (트랜잭션 발행·read_committed, Transactional Outbox) |
 | Cache | Redis Cluster (Redisson), Caffeine |
 | Communication | gRPC, REST (Resilience4j Circuit Breaker) |

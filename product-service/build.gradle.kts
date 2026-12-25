@@ -60,7 +60,6 @@ dependencies {
 	implementation("com.github.ben-manes.caffeine:caffeine")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("org.apache.commons:commons-csv:1.12.0")
 
