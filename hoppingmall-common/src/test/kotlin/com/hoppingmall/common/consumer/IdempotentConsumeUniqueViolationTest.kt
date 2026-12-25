@@ -1,5 +1,6 @@
 package com.hoppingmall.common.consumer
 
+import com.hoppingmall.common.support.MySqlContainerSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -12,7 +13,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
-import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.transaction.support.TransactionTemplate
 
 @DisplayName("IdempotentConsumeTemplate 무결성 위반 구분")
@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate
 class IdempotentConsumeUniqueViolationTest {
 
     private val logger = LoggerFactory.getLogger(javaClass)
-    private val dataSource = DriverManagerDataSource("jdbc:h2:mem:idempotent-consume;DB_CLOSE_DELAY=-1", "sa", "")
+    private val dataSource = MySqlContainerSupport.dataSource("idempotent_consume")
     private val jdbcTemplate = JdbcTemplate(dataSource)
     private val transactionTemplate = TransactionTemplate(DataSourceTransactionManager(dataSource))
 

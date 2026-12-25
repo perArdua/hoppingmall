@@ -21,6 +21,8 @@ repositories {
 	maven { url = uri("https://packages.confluent.io/maven/") }
 }
 
+extra["testcontainers.version"] = "1.21.4"
+
 dependencyManagement {
 	imports {
 		mavenBom("org.springframework.boot:spring-boot-dependencies:3.5.0")
@@ -52,6 +54,8 @@ dependencies {
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 	testImplementation("org.springframework.boot:spring-boot-starter-validation")
 	testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+	testImplementation("org.testcontainers:mysql:1.21.4")
+	testRuntimeOnly("com.mysql:mysql-connector-j")
 	testRuntimeOnly("com.h2database:h2")
 	testRuntimeOnly("org.jetbrains.kotlin:kotlin-reflect")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")

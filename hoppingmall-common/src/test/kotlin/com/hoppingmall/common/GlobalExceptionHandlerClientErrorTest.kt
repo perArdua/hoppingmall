@@ -1,5 +1,6 @@
 package com.hoppingmall.common
 
+import com.hoppingmall.common.support.MySqlContainerSupport
 import org.hibernate.exception.ConstraintViolationException
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind
 import org.junit.jupiter.api.BeforeEach
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -82,7 +82,7 @@ class ClientErrorTestController(private val jdbcTemplate: JdbcTemplate) {
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class GlobalExceptionHandlerClientErrorTest {
 
-    private val dataSource = DriverManagerDataSource("jdbc:h2:mem:client-error;DB_CLOSE_DELAY=-1", "sa", "")
+    private val dataSource = MySqlContainerSupport.dataSource("client_error")
     private val jdbcTemplate = JdbcTemplate(dataSource)
 
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(ClientErrorTestController(jdbcTemplate))
