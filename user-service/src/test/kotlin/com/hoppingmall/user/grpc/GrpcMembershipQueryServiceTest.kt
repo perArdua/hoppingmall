@@ -61,4 +61,28 @@ class GrpcMembershipQueryServiceTest {
 
         assertEquals("0.07", response.earningRate)
     }
+
+    @Test
+    fun SILVER_등급_적립률을_반환한다() = runBlocking {
+        val userId = 3L
+        val membership = Membership(userId = userId, grade = MembershipGrade.SILVER, totalSpent = BigDecimal("100000"))
+        whenever(membershipRepository.findByUserId(userId)).thenReturn(membership)
+
+        val request = userIdRequest { this.userId = userId }
+        val response = grpcMembershipQueryService.getPointEarningRate(request)
+
+        assertEquals("0.02", response.earningRate)
+    }
+
+    @Test
+    fun PLATINUM_등급_적립률을_반환한다() = runBlocking {
+        val userId = 4L
+        val membership = Membership(userId = userId, grade = MembershipGrade.PLATINUM, totalSpent = BigDecimal("1000000"))
+        whenever(membershipRepository.findByUserId(userId)).thenReturn(membership)
+
+        val request = userIdRequest { this.userId = userId }
+        val response = grpcMembershipQueryService.getPointEarningRate(request)
+
+        assertEquals("0.05", response.earningRate)
+    }
 }
