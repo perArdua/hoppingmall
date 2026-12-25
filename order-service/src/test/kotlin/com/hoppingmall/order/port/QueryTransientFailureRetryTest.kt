@@ -28,7 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-@DisplayName("상품·결제 조회의 일시 장애 재시도")
+@DisplayName("결제 조회의 일시 장애 재시도")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @SpringBootTest(classes = [QueryTransientFailureRetryTest.TestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
