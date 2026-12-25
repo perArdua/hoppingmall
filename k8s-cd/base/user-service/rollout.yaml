@@ -46,7 +46,7 @@ spec:
             - containerPort: 9082
           env:
             - name: SPRING_PROFILES_ACTIVE
-              value: "k8s,grpc"
+              value: "k8s"
             - name: GATEWAY_IDENTITY_SECRET
               valueFrom:
                 secretKeyRef:
