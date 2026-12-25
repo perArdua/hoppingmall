@@ -1,5 +1,6 @@
 package com.hoppingmall.user
 
+import com.hoppingmall.user.support.MySqlApplicationTestSupport
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.boot.test.context.SpringBootTest
@@ -19,7 +20,7 @@ import org.springframework.test.context.TestPropertySource
     "spring.main.allow-bean-definition-overriding=true",
     "spring.profiles.active=test"
 ])
-class UserServiceApplicationTests {
+class UserServiceApplicationTests : MySqlApplicationTestSupport() {
 
     @TestConfiguration
     class TestInfraConfig {

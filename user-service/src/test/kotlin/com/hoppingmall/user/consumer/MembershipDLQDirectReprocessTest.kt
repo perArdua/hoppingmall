@@ -10,6 +10,7 @@ import com.hoppingmall.user.config.KafkaConsumerConfig
 import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
 import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.domain.repository.MembershipRepository
+import com.hoppingmall.user.support.MySqlApplicationTestSupport
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -38,7 +39,7 @@ import java.math.BigDecimal
 ])
 @DisplayName("멤버십 컨슈머 DLQ 메시지의 소비 그룹별 직접 재처리")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-class MembershipDLQDirectReprocessTest {
+class MembershipDLQDirectReprocessTest : MySqlApplicationTestSupport() {
 
     @MockitoBean
     private lateinit var dlqMessagePublisher: DLQMessagePublisher

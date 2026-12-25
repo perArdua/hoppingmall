@@ -1,6 +1,7 @@
 package com.hoppingmall.user.config
 
 import com.hoppingmall.user.UserServiceApplicationTests
+import com.hoppingmall.user.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -22,7 +23,7 @@ import org.springframework.test.context.TestPropertySource
     "spring.main.allow-bean-definition-overriding=true",
     "spring.profiles.active=test"
 ])
-class TaskSchedulingConfigTest {
+class TaskSchedulingConfigTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var applicationContext: ApplicationContext

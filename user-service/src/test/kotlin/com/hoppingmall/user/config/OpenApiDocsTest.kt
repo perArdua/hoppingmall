@@ -2,6 +2,7 @@ package com.hoppingmall.user.config
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.user.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -35,7 +36,7 @@ import java.util.UUID
     "spring.main.allow-bean-definition-overriding=true",
     "spring.profiles.active=test"
 ])
-class OpenApiDocsTest {
+class OpenApiDocsTest : MySqlApplicationTestSupport() {
 
     @TestConfiguration
     class TestInfraConfig {
