@@ -12,6 +12,7 @@ import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.publisher.KafkaDLQMessagePublisher
+import com.hoppingmall.dlq.support.MySqlContainerSupport
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.domain.EntityScan
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -41,13 +43,16 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.mock.MockProducerFactory
 import org.springframework.test.context.ContextConfiguration
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.concurrent.CopyOnWriteArrayList
 
 @DisplayName("DLQ 재발행 통합")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@DataJpaTest
+@DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = [DLQRepublishIntegrationTest.TestConfig::class])
 @Import(DLQCommandService::class, DLQScheduler::class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -388,5 +393,11 @@ class DLQRepublishIntegrationTest {
 
         private fun avroSerializer(): Serializer<Any> =
             KafkaAvroSerializer().apply { configure(serdeConfig(), false) }
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "dlq_republish")
+        }
     }
 }

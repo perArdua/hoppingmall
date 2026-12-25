@@ -9,6 +9,7 @@ import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.publisher.NoOpDLQMessagePublisher
 import com.hoppingmall.dlq.reprocess.DLQMessageReprocessor
 import com.hoppingmall.dlq.reprocess.DLQReprocessors
+import com.hoppingmall.dlq.support.MySqlContainerSupport
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -27,6 +28,8 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.ContextConfiguration
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -35,7 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 @DisplayName("DLQ 실패한 소비 그룹의 처리기로 직접 재처리")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@DataJpaTest(properties = ["spring.datasource.url=jdbc:h2:mem:dlq-direct-reprocess;LOCK_TIMEOUT=10000;DB_CLOSE_DELAY=-1"])
+@DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = [DLQDirectReprocessTest.TestConfig::class])
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -288,5 +291,11 @@ class DLQDirectReprocessTest {
         private const val SAGA_GROUP = "order-saga-service"
         private const val CANCELLATION_GROUP = "order-cancellation-result-service"
         private const val VALUE = """{"eventType":"PaymentCancelled","orderId":300}"""
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "dlq_direct_reprocess")
+        }
     }
 }

@@ -6,6 +6,7 @@ import com.hoppingmall.dlq.domain.DeadLetterMessage
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
+import com.hoppingmall.dlq.support.MySqlContainerSupport
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -24,6 +25,8 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.ContextConfiguration
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,7 +36,7 @@ import java.util.concurrent.TimeUnit
 
 @DisplayName("DLQ 재처리 여러 인스턴스 동시 실행")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@DataJpaTest(properties = ["spring.datasource.url=jdbc:h2:mem:dlq-multi-instance;LOCK_TIMEOUT=10000;DB_CLOSE_DELAY=-1"])
+@DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = [DLQMultiInstanceRetryTest.TestConfig::class])
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -164,5 +167,13 @@ class DLQMultiInstanceRetryTest {
         @Bean
         fun instanceB(repository: DLQMessageRepository, publisher: BlockingPublisher): DLQCommandService =
             DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()))
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "dlq_multi_instance")
+        }
     }
 }
