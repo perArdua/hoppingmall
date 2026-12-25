@@ -28,6 +28,8 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -36,10 +38,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.WebApplicationType
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.util.concurrent.TimeUnit
@@ -47,32 +50,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("gRPC 조회 서킷 브레이커가 실패로 세는 응답과 세지 않는 응답")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(classes = [GrpcQueryCircuitBreakerStatusTest.TestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@ImportAutoConfiguration(
-    AopAutoConfiguration::class,
-    CircuitBreakerAutoConfiguration::class,
-    CircuitBreakerMetricsAutoConfiguration::class,
-    RetryAutoConfiguration::class
-)
 class GrpcQueryCircuitBreakerStatusTest {
 
-    @Autowired
-    private lateinit var productQueryAdapter: GrpcProductQueryAdapter
-
-    @Autowired
-    private lateinit var paymentQueryAdapter: GrpcPaymentQueryAdapter
-
-    @Autowired
-    private lateinit var productService: FakeProductQueryService
-
-    @Autowired
-    private lateinit var paymentService: FakePaymentQueryService
-
-    @Autowired
-    private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
-
-    @Autowired
-    private lateinit var meterRegistry: MeterRegistry
+    private val productQueryAdapter: GrpcProductQueryAdapter = context.getBean(GrpcProductQueryAdapter::class.java)
+    private val paymentQueryAdapter: GrpcPaymentQueryAdapter = context.getBean(GrpcPaymentQueryAdapter::class.java)
+    private val productService: FakeProductQueryService = context.getBean(FakeProductQueryService::class.java)
+    private val paymentService: FakePaymentQueryService = context.getBean(FakePaymentQueryService::class.java)
+    private val circuitBreakerRegistry: CircuitBreakerRegistry = context.getBean(CircuitBreakerRegistry::class.java)
+    private val meterRegistry: MeterRegistry = context.getBean(MeterRegistry::class.java)
 
     @BeforeEach
     fun setUp() {
@@ -324,6 +309,12 @@ class GrpcQueryCircuitBreakerStatusTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ImportAutoConfiguration(
+        AopAutoConfiguration::class,
+        CircuitBreakerAutoConfiguration::class,
+        CircuitBreakerMetricsAutoConfiguration::class,
+        RetryAutoConfiguration::class
+    )
     class TestConfig {
         private val serverName = InProcessServerBuilder.generateName()
 
@@ -359,6 +350,20 @@ class GrpcQueryCircuitBreakerStatusTest {
     }
 
     companion object {
+        private lateinit var context: ConfigurableApplicationContext
+
+        @JvmStatic
+        @BeforeAll
+        fun startContext() {
+            context = SpringApplicationBuilder(TestConfig::class.java).web(WebApplicationType.NONE).run()
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun closeContext() {
+            context.close()
+        }
+
         private const val PRODUCT_QUERY = "product-query"
         private const val PAYMENT_QUERY = "payment-query"
         private const val PRODUCT_ID = 1L

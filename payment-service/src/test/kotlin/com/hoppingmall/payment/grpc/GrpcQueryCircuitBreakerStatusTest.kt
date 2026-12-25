@@ -22,6 +22,8 @@ import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.stub.StreamObserver
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -29,10 +31,11 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
-import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.WebApplicationType
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
@@ -42,24 +45,13 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("gRPC 조회 서킷 브레이커가 실패로 세는 응답과 세지 않는 응답")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(classes = [GrpcQueryCircuitBreakerStatusTest.TestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
 class GrpcQueryCircuitBreakerStatusTest {
 
-    @Autowired
-    private lateinit var membershipQueryAdapter: GrpcMembershipQueryAdapter
-
-    @Autowired
-    private lateinit var orderQueryAdapter: GrpcOrderQueryAdapter
-
-    @Autowired
-    private lateinit var membershipService: FakeMembershipQueryService
-
-    @Autowired
-    private lateinit var orderService: FakeOrderQueryService
-
-    @Autowired
-    private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+    private val membershipQueryAdapter: GrpcMembershipQueryAdapter = context.getBean(GrpcMembershipQueryAdapter::class.java)
+    private val orderQueryAdapter: GrpcOrderQueryAdapter = context.getBean(GrpcOrderQueryAdapter::class.java)
+    private val membershipService: FakeMembershipQueryService = context.getBean(FakeMembershipQueryService::class.java)
+    private val orderService: FakeOrderQueryService = context.getBean(FakeOrderQueryService::class.java)
+    private val circuitBreakerRegistry: CircuitBreakerRegistry = context.getBean(CircuitBreakerRegistry::class.java)
 
     @BeforeEach
     fun setUp() {
@@ -248,6 +240,7 @@ class GrpcQueryCircuitBreakerStatusTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
     @Import(GrpcRetryConfig::class)
     class TestConfig {
         private val serverName = InProcessServerBuilder.generateName()
@@ -281,6 +274,20 @@ class GrpcQueryCircuitBreakerStatusTest {
     }
 
     companion object {
+        private lateinit var context: ConfigurableApplicationContext
+
+        @JvmStatic
+        @BeforeAll
+        fun startContext() {
+            context = SpringApplicationBuilder(TestConfig::class.java).web(WebApplicationType.NONE).run()
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun closeContext() {
+            context.close()
+        }
+
         private const val USER_ID = 3L
         private const val ORDER_ID = 7L
         private const val PRODUCT_ID = 100L
