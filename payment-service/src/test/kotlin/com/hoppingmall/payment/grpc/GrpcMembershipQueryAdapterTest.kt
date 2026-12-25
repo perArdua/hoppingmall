@@ -1,8 +1,8 @@
 package com.hoppingmall.payment.grpc
 
-import com.hoppingmall.mall.membership.grpc.EarningRateResponse
-import com.hoppingmall.mall.membership.grpc.MembershipQueryServiceGrpc
-import com.hoppingmall.mall.membership.grpc.UserIdRequest
+import com.hoppingmall.user.grpc.EarningRateResponse
+import com.hoppingmall.user.grpc.MembershipQueryServiceGrpc
+import com.hoppingmall.user.grpc.UserIdRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
