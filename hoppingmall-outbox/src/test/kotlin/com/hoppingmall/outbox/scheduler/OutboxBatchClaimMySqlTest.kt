@@ -50,7 +50,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import javax.sql.DataSource
 
 @DisplayName("아웃박스 일괄 선점의 MySQL 잠금 선점")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -68,9 +67,6 @@ class OutboxBatchClaimMySqlTest {
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
-
-    @Autowired
-    private lateinit var dataSource: DataSource
 
     private val sendCounts = ConcurrentHashMap<String, AtomicInteger>()
 
@@ -119,7 +115,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             backoff,
-            OutboxPublisherStartupCheck(kafka.template, claimer, dataSource),
+            OutboxPublisherStartupCheck(kafka.template, claimer),
             recorder,
             claimer,
             OutboxClaimedEventDeliverer(

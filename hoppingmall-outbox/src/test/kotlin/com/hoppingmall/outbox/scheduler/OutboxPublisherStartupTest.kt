@@ -19,20 +19,16 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
-import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
-import java.sql.Connection
-import java.sql.DatabaseMetaData
 import java.time.LocalDateTime
-import javax.sql.DataSource
 
-@DisplayName("제품 이름만 MySQL로 답하는 목 DataSource로 띄운 outbox 발행기와 깨우기의 기본 기동")
+@DisplayName("outbox 발행기와 깨우기의 기본 기동")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class OutboxPublisherMockMySqlStartupTest {
+class OutboxPublisherStartupTest {
 
     private val contextRunner = ApplicationContextRunner()
         .withBean(OutboxEventRepository::class.java, { mock<OutboxEventRepository>() })
@@ -47,7 +43,6 @@ class OutboxPublisherMockMySqlStartupTest {
         .withBean(OutboxKafkaSender::class.java)
         .withBean(OutboxClaimedEventDeliverer::class.java)
         .withBean(OutboxEventPublisher::class.java)
-        .withBean(DataSource::class.java, { dataSourceReportingMySql() })
 
     @Test
     fun 기본_설정이면_컨텍스트가_경고_없이_뜨고_발행기는_잠금_조회로_일괄_선점한다() {
@@ -152,16 +147,6 @@ class OutboxPublisherMockMySqlStartupTest {
             ReflectionTestUtils.setField(it, "id", id)
             it.deferralCount = deferralCount
         }
-
-    private fun dataSourceReportingMySql(): DataSource {
-        val metaData = mock<DatabaseMetaData>()
-        whenever(metaData.databaseProductName).thenReturn("MySQL")
-        val connection = mock<Connection>()
-        whenever(connection.metaData).thenReturn(metaData)
-        val dataSource = mock<DataSource>()
-        whenever(dataSource.connection).thenReturn(connection)
-        return dataSource
-    }
 
     private fun captureProblems(action: () -> Unit): List<String> {
         val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java) as Logger

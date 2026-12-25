@@ -35,7 +35,7 @@ class OutboxEventPublisher(
 
     @PostConstruct
     fun configureClaimMode() {
-        startupCheck.verify()
+        startupCheck.warnIfClaimAgeExceedsStaleWindow()
     }
 
     fun warnIfClaimAgeExceedsStaleWindow() {
