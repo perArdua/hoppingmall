@@ -156,7 +156,7 @@ class ProductQueryRetrySeparationTest {
 
     companion object {
         private const val PRODUCT_ID = 1L
-        private const val PRODUCT_QUERY = "product-query"
+        private const val PRODUCT_QUERY = "product-query-grpc"
         private const val PRODUCT_URL = "http://product-service"
     }
 }

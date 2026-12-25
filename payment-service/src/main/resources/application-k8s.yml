@@ -47,8 +47,6 @@ management:
       endpoint: http://zipkin.hoppingmall.svc.cluster.local:9411/api/v2/spans
 
 services:
-  user-service:
-    url: http://user-service.hoppingmall.svc.cluster.local:8082
   order-service:
     url: http://order-service.hoppingmall.svc.cluster.local:8084
   product-service:

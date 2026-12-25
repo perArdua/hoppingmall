@@ -146,7 +146,6 @@ val jacocoExcludedDirs = listOf(
 	"**/CouponCompensationConsumer*",
 	"**/CouponCompensationKafkaConfig*",
 	"**/HttpOrderCommandAdapter*",
-	"**/HttpOrderQueryAdapter*",
 	"**/HttpInventoryCommandAdapter*",
 	"**/RefundEventLog*"
 )

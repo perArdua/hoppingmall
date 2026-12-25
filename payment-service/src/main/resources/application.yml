@@ -81,8 +81,6 @@ management:
       enabled: true
 
 services:
-  user-service:
-    url: http://localhost:8082
   order-service:
     url: http://localhost:8084
   product-service:
@@ -153,8 +151,6 @@ resilience4j:
           - io.grpc.StatusRuntimeException
           - java.io.IOException
     instances:
-      membership-query:
-        baseConfig: default
       order-query:
         baseConfig: default
 
