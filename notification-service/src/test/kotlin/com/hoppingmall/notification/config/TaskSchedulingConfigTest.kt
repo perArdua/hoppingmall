@@ -1,5 +1,6 @@
 package com.hoppingmall.notification.config
 
+import com.hoppingmall.notification.support.MySqlContainerSupport
 import com.hoppingmall.notification.support.TestCacheConfig
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -19,6 +20,8 @@ import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.scheduling.config.ScheduledTaskHolder
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 
 @DisplayName("알림 서비스 스케줄 작업 등록")
@@ -29,6 +32,7 @@ import org.springframework.test.context.TestPropertySource
 @TestPropertySource(properties = [
     "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
     "spring.main.allow-bean-definition-overriding=true",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
     "spring.kafka.bootstrap-servers=localhost:9092",
     "spring.kafka.consumer.group-id=notification-service"
 ])
@@ -67,4 +71,12 @@ class TaskSchedulingConfigTest {
         applicationContext.getBeansOfType(ScheduledTaskHolder::class.java).values
             .flatMap { it.scheduledTasks }
             .map { it.task.toString() }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "notification_scheduling")
+        }
+    }
 }
