@@ -7,6 +7,7 @@ import com.hoppingmall.dlq.domain.DeadLetterMessage
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.service.DLQCommandService
+import com.hoppingmall.dlq.service.DLQScheduler
 import com.hoppingmall.product.category.dto.request.CategoryCreateRequest
 import com.hoppingmall.product.category.service.CategoryCommandService
 import com.hoppingmall.product.common.enums.ProductStatus
@@ -29,13 +30,11 @@ import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.domain.PageRequest
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 
 @DisplayName("상품 통계 DLQ 메시지 직접 재처리 순서 MySQL 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@TestPropertySource(properties = ["dlq.scheduler.enabled=false"])
 class StatisticsDLQDirectReprocessMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @MockitoBean
@@ -43,6 +42,9 @@ class StatisticsDLQDirectReprocessMySqlIntegrationTest : MySqlIntegrationTestSup
 
     @MockitoBean
     private lateinit var dlqMessagePublisher: DLQMessagePublisher
+
+    @MockitoBean
+    private lateinit var dlqScheduler: DLQScheduler
 
     @Autowired
     private lateinit var dlqCommandService: DLQCommandService

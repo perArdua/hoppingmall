@@ -1,5 +1,6 @@
 package com.hoppingmall.product.inventory.service
 
+import com.hoppingmall.dlq.service.DLQScheduler
 import com.hoppingmall.product.ProductServiceApplication
 import com.hoppingmall.product.config.CacheConfig
 import com.hoppingmall.product.internal.InternalInventoryController
@@ -226,7 +227,6 @@ class BucketModeStartupMySqlIntegrationTest {
         "grpc.server.port" to "-1",
         "grpc.client.order-service.address" to "in-process:$orderServerName",
         "services.order-service.url" to "http://127.0.0.1:1",
-        "dlq.scheduler.enabled" to "false",
         "inventory.mode-guard.recheck-ms" to "3600000"
     )
 
@@ -277,7 +277,7 @@ class BucketModeStartupMySqlIntegrationTest {
 
         override fun match(metadataReader: MetadataReader, metadataReaderFactory: MetadataReaderFactory): Boolean =
             metadataReader.resource.url.toString().startsWith(testClassesRoot) ||
-                metadataReader.classMetadata.className == CacheConfig::class.java.name
+                metadataReader.classMetadata.className in EXCLUDED_COMPONENTS
 
         override fun equals(other: Any?): Boolean = other is TestClassExcludeFilter
 
@@ -323,6 +323,7 @@ class BucketModeStartupMySqlIntegrationTest {
         private const val RESERVATION_TTL_SECONDS = 600L
         private const val AWAIT_MS = 20_000L
         private const val UNREACHABLE_KAFKA = "127.0.0.1:1"
+        private val EXCLUDED_COMPONENTS = setOf(CacheConfig::class.java.name, DLQScheduler::class.java.name)
         private val FAST_LINK_CHECK = mapOf("inventory.link-check.interval-ms" to "200")
         private val REDIS_AUTO_CONFIGURATIONS = listOf(
             "org.redisson.spring.starter.RedissonAutoConfigurationV2",
