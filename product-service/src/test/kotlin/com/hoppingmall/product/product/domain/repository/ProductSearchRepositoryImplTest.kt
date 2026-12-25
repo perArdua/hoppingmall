@@ -98,7 +98,7 @@ class ProductSearchRepositoryImplTest {
     inner class FullTextSearch {
 
         @Test
-        fun MySQL에서_키워드로_FullText_검색한다() {
+        fun 키워드로_FullText_검색한다() {
             val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
@@ -114,7 +114,7 @@ class ProductSearchRepositoryImplTest {
         }
 
         @Test
-        fun MySQL에서_모든_조건으로_FullText_검색한다() {
+        fun 모든_조건으로_FullText_검색한다() {
             val repo = ProductSearchRepositoryImpl(entityManager)
             val pageable = PageRequest.of(0, 10)
 
