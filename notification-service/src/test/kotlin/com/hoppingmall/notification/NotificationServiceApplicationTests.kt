@@ -1,5 +1,6 @@
 package com.hoppingmall.notification
 
+import com.hoppingmall.notification.support.MySqlContainerSupport
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.boot.test.context.SpringBootTest
@@ -12,6 +13,8 @@ import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.data.redis.serializer.StringRedisSerializer
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 
 @SpringBootTest
@@ -20,6 +23,7 @@ import org.springframework.test.context.TestPropertySource
 @TestPropertySource(properties = [
     "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
     "spring.main.allow-bean-definition-overriding=true",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
     "spring.kafka.bootstrap-servers=localhost:9092",
     "spring.kafka.consumer.group-id=notification-service"
 ])
@@ -53,5 +57,13 @@ class NotificationServiceApplicationTests {
 
     @Test
     fun contextLoads() {
+    }
+
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "notification_context")
+        }
     }
 }

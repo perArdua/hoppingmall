@@ -3,6 +3,7 @@ package com.hoppingmall.notification.consumer
 import com.hoppingmall.notification.domain.NotificationRepository
 import com.hoppingmall.notification.dto.response.UnreadCountResponse
 import com.hoppingmall.notification.service.NotificationSseService
+import com.hoppingmall.notification.support.MySqlContainerSupport
 import com.hoppingmall.notification.support.TestCacheConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.assertj.core.api.Assertions.assertThat
@@ -29,6 +30,8 @@ import org.springframework.data.redis.connection.RedisConnectionFactory
 import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -41,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference
 @TestPropertySource(properties = [
     "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
     "spring.main.allow-bean-definition-overriding=true",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
     "spring.kafka.bootstrap-servers=localhost:9092",
     "spring.kafka.consumer.group-id=notification-service"
 ])
@@ -147,5 +151,11 @@ class NotificationEventConsumerAfterCommitTest {
     companion object {
         private const val UNREAD_COUNT_CACHE = "unread-count"
         private const val USER_ID = 7L
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "notification_after_commit")
+        }
     }
 }

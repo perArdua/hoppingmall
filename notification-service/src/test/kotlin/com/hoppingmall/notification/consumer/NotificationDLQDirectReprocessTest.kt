@@ -7,6 +7,7 @@ import com.hoppingmall.dlq.publisher.DLQMessagePublisher
 import com.hoppingmall.dlq.service.DLQCommandService
 import com.hoppingmall.notification.config.KafkaConsumerConfig
 import com.hoppingmall.notification.domain.NotificationRepository
+import com.hoppingmall.notification.support.MySqlContainerSupport
 import com.hoppingmall.notification.support.TestCacheConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.assertj.core.api.Assertions.assertThat
@@ -31,6 +32,8 @@ import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.kafka.support.KafkaUtils
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 
@@ -40,6 +43,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 @TestPropertySource(properties = [
     "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.redisson.spring.starter.RedissonAutoConfigurationV2,org.redisson.spring.starter.RedissonAutoConfigurationV4,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration",
     "spring.main.allow-bean-definition-overriding=true",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
     "spring.kafka.bootstrap-servers=localhost:9092",
     "spring.kafka.consumer.group-id=notification-service"
 ])
@@ -149,5 +153,11 @@ class NotificationDLQDirectReprocessTest {
     companion object {
         private const val NOTIFICATION_GROUP = "notification-service"
         private const val USER_ID = 7L
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun mysqlProperties(registry: DynamicPropertyRegistry) {
+            MySqlContainerSupport.register(registry, "notification_dlq_reprocess")
+        }
     }
 }
