@@ -5,7 +5,7 @@ import com.hoppingmall.product.category.service.CategoryCommandService
 import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
-import com.hoppingmall.product.support.TestCacheConfig
+import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import com.hoppingmall.product.wishlist.domain.repository.WishlistRepository
 import com.hoppingmall.product.wishlist.dto.request.WishlistCreateRequest
 import com.hoppingmall.product.wishlist.service.WishlistCommandService
@@ -18,10 +18,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
-import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
@@ -30,17 +26,11 @@ import java.util.UUID
 
 @DisplayName("상품 id로 찜 해제·찜 확인 응답 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(TestCacheConfig::class)
-class WishlistByProductRequestTest {
+class WishlistByProductRequestTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var jdbcTemplate: JdbcTemplate
 
     @Autowired
     private lateinit var categoryCommandService: CategoryCommandService
