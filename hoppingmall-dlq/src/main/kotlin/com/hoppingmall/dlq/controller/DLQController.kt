@@ -9,13 +9,11 @@ import com.hoppingmall.dlq.dto.DLQRetryResultResponse
 import com.hoppingmall.dlq.dto.DLQStatsResponse
 import com.hoppingmall.dlq.service.DLQCommandService
 import com.hoppingmall.dlq.service.DLQQueryService
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.data.domain.Page
 import org.springframework.web.bind.annotation.*
 
 @RestController
 @RequestMapping("/api/v1/admin/dlq")
-@ConditionalOnProperty(name = ["dlq.admin.enabled"], havingValue = "true", matchIfMissing = true)
 class DLQController(
     private val dlqCommandService: DLQCommandService,
     private val dlqQueryService: DLQQueryService

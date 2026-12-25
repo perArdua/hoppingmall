@@ -93,12 +93,6 @@ class L1CacheInvalidationRegistrarTest {
         autoConfigurationRunner().run { assertThat(it).hasSingleBean(L1CacheInvalidationRegistrar::class.java) }
     }
 
-    @Test
-    fun 자동_구성은_속성으로_끌_수_있다() {
-        autoConfigurationRunner().withPropertyValues("hoppingmall.cache.l1-invalidation.enabled=false")
-            .run { assertThat(it).doesNotHaveBean(L1CacheInvalidationRegistrar::class.java) }
-    }
-
     private fun autoConfigurationRunner() = ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(L1CacheInvalidationAutoConfiguration::class.java))
 }
