@@ -8,7 +8,9 @@ import com.hoppingmall.common.event.AvroJsonDeserializer
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.user.domain.MembershipEventLog
 import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
+import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.service.MembershipCommandService
+import com.hoppingmall.user.service.MembershipPendingRevertService
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
@@ -36,6 +38,12 @@ class MembershipEventConsumerAvroRoundTripTest {
 
     @Mock
     private lateinit var membershipEventLogRepository: MembershipEventLogRepository
+
+    @Mock
+    private lateinit var membershipPendingRevertRepository: MembershipPendingRevertRepository
+
+    @Mock
+    private lateinit var membershipPendingRevertService: MembershipPendingRevertService
 
     private val globalObjectMapper = jacksonObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
@@ -70,6 +78,8 @@ class MembershipEventConsumerAvroRoundTripTest {
         val consumer = MembershipEventConsumer(
             membershipCommandService,
             membershipEventLogRepository,
+            membershipPendingRevertRepository,
+            membershipPendingRevertService,
             KafkaEventMapper(globalObjectMapper)
         )
         whenever(membershipEventLogRepository.existsByEventId("membership-TXN_1")).thenReturn(false)

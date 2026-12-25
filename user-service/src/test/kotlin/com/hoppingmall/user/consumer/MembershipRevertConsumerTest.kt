@@ -10,8 +10,10 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.user.domain.Membership
 import com.hoppingmall.user.domain.enums.MembershipGrade
 import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
+import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.domain.repository.MembershipRepository
 import com.hoppingmall.user.service.MembershipCommandServiceImpl
+import com.hoppingmall.user.service.MembershipPendingRevertService
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
@@ -39,6 +41,7 @@ import java.math.BigDecimal
 @Import(
     MembershipCommandServiceImpl::class,
     MembershipEventConsumer::class,
+    MembershipPendingRevertService::class,
     MembershipRevertConsumerTest.TestConfig::class
 )
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
@@ -61,12 +64,16 @@ class MembershipRevertConsumerTest {
     @Autowired
     private lateinit var membershipEventLogRepository: MembershipEventLogRepository
 
+    @Autowired
+    private lateinit var membershipPendingRevertRepository: MembershipPendingRevertRepository
+
     private val scope = "membership-revert-consumer"
     private val userId = 37L
     private val converter = AvroEventConverter(jacksonObjectMapper())
 
     @BeforeEach
     fun setUp() {
+        membershipPendingRevertRepository.deleteAll()
         membershipEventLogRepository.deleteAll()
         membershipRepository.deleteAll()
     }
@@ -180,7 +187,7 @@ class MembershipRevertConsumerTest {
     }
 
     @Test
-    fun 더하기보다_먼저_온_되돌리기는_완료로_남지_않고_예외로_끝나_다시_시도된다() {
+    fun 더하기보다_먼저_온_되돌리기는_완료로_남지_않고_예외로_끝나며_더하기가_올_때_깎이고_다시_와도_한_번만_깎인다() {
         val thrown = catchThrowable { cancel(paymentId = 1L, amount = "60000") }
 
         assertThat(thrown).isNotNull()
@@ -188,6 +195,10 @@ class MembershipRevertConsumerTest {
         assertThat(membershipRepository.findByUserId(userId)?.totalSpent ?: BigDecimal.ZERO).isEqualByComparingTo("0")
 
         purchase(paymentId = 1L, amount = "60000")
+
+        assertThat(membership().totalSpent).isEqualByComparingTo("0")
+        assertThat(membershipEventLogRepository.count()).isEqualTo(2L)
+
         cancel(paymentId = 1L, amount = "60000")
 
         assertThat(membership().totalSpent).isEqualByComparingTo("0")

@@ -10,14 +10,20 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.dlq.reprocess.DLQReprocessors
 import com.hoppingmall.dlq.service.DLQCommandService
 import com.hoppingmall.user.config.JpaConfig
+import com.hoppingmall.user.domain.MembershipEventLog
+import com.hoppingmall.user.domain.enums.MembershipEventType
 import com.hoppingmall.user.domain.enums.MembershipGrade
+import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
 import com.hoppingmall.user.domain.repository.MembershipRepository
+import com.hoppingmall.user.service.MembershipCommandService
 import com.hoppingmall.user.service.MembershipCommandServiceImpl
+import com.hoppingmall.user.service.MembershipPendingRevertService
 import com.hoppingmall.user.support.MySqlJpaTestSupport
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -31,6 +37,13 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestPropertySource
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 @DisplayName("멤버십 더하기·되돌리기 도착 순서별 누적 금액 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -39,6 +52,7 @@ import org.springframework.test.context.TestPropertySource
     JpaConfig::class,
     MembershipCommandServiceImpl::class,
     MembershipEventConsumer::class,
+    MembershipPendingRevertService::class,
     MembershipDLQReprocessor::class,
     DLQReprocessors::class,
     MembershipArrivalOrderMySqlIntegrationTest.TestConfig::class
@@ -60,6 +74,15 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired
     private lateinit var membershipRepository: MembershipRepository
+
+    @Autowired
+    private lateinit var membershipEventLogRepository: MembershipEventLogRepository
+
+    @Autowired
+    private lateinit var membershipCommandService: MembershipCommandService
+
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
 
     private val converter = AvroEventConverter(jacksonObjectMapper())
 
@@ -148,6 +171,190 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(membershipRepository.findByUserId(USER_ID)).isNull()
     }
 
+    @Test
+    fun 먼저_온_되돌리기는_거듭_실패해도_금액을_한_번만_적어_두고_누적_금액과_처리_기록은_건드리지_않는다() {
+        arrive(purchase(paymentId = 1L, amount = "150000"))
+        val revert = refund(paymentId = 2L, refundId = 21L, amount = "60000")
+
+        val thrown = catchThrowable { membershipEventConsumer.handleMembershipUpdateRequest(revert) }
+        assertThat(arrive(revert)).isFalse()
+        assertThat(exhaustDlqRetries(revert)).isFalse()
+
+        assertThat(thrown)
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=2")
+        assertThat(pendingReverts()).containsExactly("membership-revert-refund-21|$USER_ID|2|1002|60000.00")
+        assertThat(eventLogs()).containsExactly("membership-TXN_1|PURCHASE")
+        assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
+    }
+
+    @Test
+    fun 더하기가_오면_적어_둔_되돌리기를_함께_반영해_처리_기록을_남기고_적어_둔_것은_지운다() {
+        val first = refund(paymentId = 1L, refundId = 11L, amount = "30000")
+        val second = refund(paymentId = 1L, refundId = 12L, amount = "60000")
+        val otherPayment = cancel(paymentId = 2L, amount = "80000")
+        listOf(first, second, otherPayment).forEach { assertThat(arrive(it)).isFalse() }
+
+        assertThat(arrive(purchase(paymentId = 1L, amount = "150000"))).isTrue()
+
+        assertMembership(totalSpent = "60000", grade = MembershipGrade.BRONZE)
+        assertThat(eventLogs()).containsExactly(
+            "membership-revert-refund-11|REVERT",
+            "membership-revert-refund-12|REVERT",
+            "membership-TXN_1|PURCHASE"
+        )
+        assertThat(pendingReverts()).containsExactly("membership-revert-cancel-2|$USER_ID|2|1002|80000.00")
+    }
+
+    @Test
+    fun 더하기와_함께_반영된_되돌리기는_DLQ가_다시_처리해도_한_번만_깎이고_재처리는_성공으로_끝난다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        assertThat(arrive(revert)).isFalse()
+        arrive(purchase(paymentId = 1L, amount = "150000"))
+
+        assertThat(retryFromDlq(revert)).isTrue()
+        assertThat(arrive(revert)).isTrue()
+
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(eventLogs()).containsExactly("membership-revert-refund-11|REVERT", "membership-TXN_1|PURCHASE")
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 이전_누적_금액이_있을_때_더하기보다_큰_되돌리기가_먼저_와도_순서대로_온_것과_같이_0에서_멈춘다() {
+        arrive(purchase(paymentId = 1L, amount = "30000"))
+        val cancel = cancel(paymentId = 2L, amount = "50000")
+
+        assertThat(arrive(cancel)).isFalse()
+        arrive(purchase(paymentId = 2L, amount = "10000"))
+
+        assertMembership(totalSpent = "0", grade = MembershipGrade.BRONZE)
+    }
+
+    @Test
+    fun 금액이_0_이하인_되돌리기는_적어_두지_않고_비재시도_예외로_끝난다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "0")
+
+        val thrown = catchThrowable { membershipEventConsumer.handleMembershipUpdateRequest(revert) }
+
+        assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessage("되돌릴 금액은 0보다 커야 합니다")
+        assertThat(pendingReverts()).isEmpty()
+
+        assertThat(arrive(purchase(paymentId = 1L, amount = "150000"))).isTrue()
+        assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
+    }
+
+    @Test
+    fun 이미_반영된_되돌리기를_적어_둔_것이_남아_있어도_더하기는_막히지_않고_두_번_빼지_않는다() {
+        arrive(purchase(paymentId = 1L, amount = "150000"))
+        insertPendingRevert(eventId = "membership-revert-refund-21", paymentId = 2L, amount = "60000")
+        membershipEventLogRepository.save(
+            MembershipEventLog(
+                eventId = "membership-revert-refund-21", paymentId = 2L, orderId = 1002L, type = MembershipEventType.REVERT
+            )
+        )
+
+        assertThat(arrive(purchase(paymentId = 2L, amount = "80000"))).isTrue()
+
+        assertMembership(totalSpent = "230000", grade = MembershipGrade.SILVER)
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 적어_둔_것을_모르는_옛_방식으로_더하기가_처리된_뒤에는_되돌리기_재처리가_빼면서_적어_둔_것을_지운다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        assertThat(arrive(revert)).isFalse()
+        addPurchaseWithoutPendingReverts(paymentId = 1L, amount = "150000")
+        assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
+
+        assertThat(retryFromDlq(revert)).isTrue()
+
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(eventLogs()).containsExactly("membership-TXN_1|PURCHASE", "membership-revert-refund-11|REVERT")
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 적어_둔_것을_모르는_옛_방식으로_더하기가_처리되고_되돌리기_재처리도_끝났으면_누적_금액은_높게_남고_적어_둔_것이_남는다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        assertThat(arrive(revert)).isFalse()
+        assertThat(exhaustDlqRetries(revert)).isFalse()
+
+        addPurchaseWithoutPendingReverts(paymentId = 1L, amount = "150000")
+
+        assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
+        assertThat(pendingReverts()).containsExactly("membership-revert-refund-11|$USER_ID|1|1001|60000.00")
+    }
+
+    @Test
+    fun 되돌리기는_멤버십_잠금을_얻은_뒤에_더하기_기록을_읽어_먼저_커밋된_더하기를_놓치지_않는다() {
+        membershipCommandService.createMembership(USER_ID)
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        val commitPurchase = CountDownLatch(1)
+        val purchaseTransaction = holdMembershipLockUntil(commitPurchase) {
+            jdbcTemplate.update("UPDATE memberships SET total_spent = 150000, grade = 'SILVER' WHERE user_id = ?", USER_ID)
+            jdbcTemplate.update(
+                "INSERT INTO membership_event_logs (event_id, payment_id, order_id, type, created_at) " +
+                    "VALUES ('membership-TXN_1', 1, 1001, 'PURCHASE', NOW(6))"
+            )
+        }
+
+        val reverting = executor.submit<Boolean> { arrive(revert) }
+        awaitLockWaitOrCompletion(reverting, "되돌리기", "memberships")
+        commitPurchase.countDown()
+        purchaseTransaction.get(30, TimeUnit.SECONDS)
+
+        assertThat(reverting.get(30, TimeUnit.SECONDS)).isTrue()
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 더하기는_멤버십_잠금을_얻은_뒤에_적어_둔_되돌리기를_읽어_먼저_커밋된_것을_놓치지_않는다() {
+        membershipCommandService.createMembership(USER_ID)
+        val purchase = purchase(paymentId = 1L, amount = "150000")
+        val commitPendingRevert = CountDownLatch(1)
+        val pendingRevertTransaction = holdMembershipLockUntil(commitPendingRevert) {
+            insertPendingRevert(eventId = "membership-revert-refund-11", paymentId = 1L, amount = "60000")
+        }
+
+        val adding = executor.submit<Boolean> { arrive(purchase) }
+        awaitLockWaitOrCompletion(adding, "더하기", "memberships")
+        commitPendingRevert.countDown()
+        pendingRevertTransaction.get(30, TimeUnit.SECONDS)
+
+        assertThat(adding.get(30, TimeUnit.SECONDS)).isTrue()
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 멤버십이_없는_회원에게_되돌리기와_더하기가_동시에_와도_되돌린_만큼_깎이고_적어_둔_것이_남지_않는다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        val purchase = purchase(paymentId = 1L, amount = "150000")
+
+        repeat(CONCURRENT_ROUNDS) {
+            cleanMembershipTables()
+            val start = CountDownLatch(1)
+            val reverting = executor.submit<Boolean> {
+                start.await()
+                runCatching { membershipEventConsumer.handleMembershipUpdateRequest(revert) }.isSuccess
+            }
+            val adding = executor.submit<Boolean> {
+                start.await()
+                arrive(purchase)
+            }
+            start.countDown()
+
+            val reverted = reverting.get(30, TimeUnit.SECONDS)
+            assertThat(adding.get(30, TimeUnit.SECONDS)).isTrue()
+            if (!reverted) assertThat(retryFromDlq(revert)).isTrue()
+
+            assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+            assertThat(pendingReverts()).isEmpty()
+        }
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("arrivalOrders")
     fun 두_결제의_더하기와_되돌리기가_어떤_순서로_오고_실패한_것이_DLQ_재처리를_다_써도_끝_값이_같다(order: String) {
@@ -215,6 +422,51 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         return false
     }
 
+    private fun holdMembershipLockUntil(commit: CountDownLatch, changeBeforeCommit: () -> Unit): Future<*> {
+        val locked = CountDownLatch(1)
+        val transaction = executor.submit<Unit> {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                jdbcTemplate.queryForList("SELECT id FROM memberships WHERE user_id = ? FOR UPDATE", USER_ID)
+                locked.countDown()
+                assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue()
+                changeBeforeCommit()
+            }
+        }
+        assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue()
+        return transaction
+    }
+
+    private fun addPurchaseWithoutPendingReverts(paymentId: Long, amount: String) {
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            membershipCommandService.addPurchaseAmount(USER_ID, BigDecimal(amount))
+            membershipEventLogRepository.save(
+                MembershipEventLog(
+                    eventId = "membership-TXN_$paymentId", paymentId = paymentId, orderId = paymentId + ORDER_ID_OFFSET
+                )
+            )
+        }
+    }
+
+    private fun insertPendingRevert(eventId: String, paymentId: Long, amount: String) {
+        jdbcTemplate.update(
+            "INSERT INTO membership_pending_reverts (event_id, user_id, payment_id, order_id, amount, created_at) " +
+                "VALUES (?, ?, ?, ?, ?, NOW(6))",
+            eventId, USER_ID, paymentId, paymentId + ORDER_ID_OFFSET, BigDecimal(amount)
+        )
+    }
+
+    private fun pendingReverts(): List<String> =
+        jdbcTemplate.queryForList(
+            "SELECT CONCAT_WS('|', event_id, user_id, payment_id, order_id, amount) FROM membership_pending_reverts ORDER BY id",
+            String::class.java
+        )
+
+    private fun eventLogs(): List<String> =
+        jdbcTemplate.queryForList(
+            "SELECT CONCAT_WS('|', event_id, type) FROM membership_event_logs ORDER BY id",
+            String::class.java
+        )
+
     private fun assertMembership(totalSpent: String, grade: MembershipGrade) {
         val membership = membershipRepository.findByUserId(USER_ID)!!
         assertThat(membership.totalSpent).isEqualByComparingTo(totalSpent)
@@ -258,7 +510,10 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         )
     )
 
-    private fun roundTrip(eventType: String, eventData: Map<String, Any?>): String {
+    private fun roundTrip(eventType: String, eventData: Map<String, Any?>): String =
+        ROUND_TRIPPED.getOrPut(eventType to eventData) { serializeAndDeserialize(eventType, eventData) }
+
+    private fun serializeAndDeserialize(eventType: String, eventData: Map<String, Any?>): String {
         val config = mapOf(
             "schema.registry.url" to "mock://$SCHEMA_SCOPE",
             "value.subject.name.strategy" to TopicRecordNameStrategy::class.java.name
@@ -276,7 +531,9 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         private const val LISTENER_ATTEMPTS = 4
         private const val USER_ID = 37L
         private const val ORDER_ID_OFFSET = 1000L
-        private val MEMBERSHIP_TABLES = listOf("membership_event_logs", "memberships")
+        private const val CONCURRENT_ROUNDS = 20
+        private val ROUND_TRIPPED = ConcurrentHashMap<Pair<String, Map<String, Any?>>, String>()
+        private val MEMBERSHIP_TABLES = listOf("membership_pending_reverts", "membership_event_logs", "memberships")
         private val SINGLE_PAYMENT_MESSAGE_NAMES = listOf("더하기1", "환불1a", "환불1b")
         private val MESSAGE_NAMES = SINGLE_PAYMENT_MESSAGE_NAMES + listOf("더하기2", "취소2")
 
