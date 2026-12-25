@@ -6,12 +6,10 @@ import com.hoppingmall.payment.coupon.service.CouponCommandServiceImpl
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 @Component
-@ConditionalOnProperty(name = ["coupon.reconciliation.enabled"], havingValue = "true")
 class CouponStockReconciliationScheduler(
     private val couponRepository: CouponRepository,
     private val userCouponRepository: UserCouponRepository,
