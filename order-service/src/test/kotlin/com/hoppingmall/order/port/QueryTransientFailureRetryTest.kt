@@ -205,6 +205,24 @@ class QueryTransientFailureRetryTest {
     }
 
     @Test
+    fun gRPC_주문별_결제_조회가_재시도를_다_써도_UNAVAILABLE이면_세_번_부른_뒤_조회_불가_예외를_던진다() {
+        whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
+
+        assertThatThrownBy { grpcPaymentQueryAdapter.findByOrderId(ORDER_ID) }
+            .isInstanceOf(PaymentQueryUnavailableException::class.java)
+        verify(paymentStub, times(3)).findPaymentByOrderId(any())
+    }
+
+    @Test
+    fun gRPC_조회_불가를_구분하는_결제_조회가_재시도를_다_써도_UNAVAILABLE이면_세_번_부른_뒤_조회_불가_예외를_던진다() {
+        whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
+
+        assertThatThrownBy { grpcPaymentQueryAdapter.findByOrderIdOrThrowIfUnavailable(ORDER_ID) }
+            .isInstanceOf(PaymentQueryUnavailableException::class.java)
+        verify(paymentStub, times(3)).findPaymentByOrderId(any())
+    }
+
+    @Test
     fun gRPC_결제_조회가_NOT_FOUND면_다시_조회하지_않고_없음으로_돌려준다() {
         whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.NOT_FOUND))
 

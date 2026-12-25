@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
@@ -110,6 +112,15 @@ class PaymentQueryNotFoundOrUnavailableTest {
             .isInstanceOf(PaymentQueryUnavailableException::class.java)
         assertThatThrownBy { grpcAdapter.findById(PAYMENT_ID) }
             .isInstanceOf(PaymentQueryUnavailableException::class.java)
+    }
+
+    @Test
+    fun gRPC_결제_서비스가_INTERNAL이면_다시_조회하지_않고_조회_불가_예외를_던진다() {
+        whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.INTERNAL))
+
+        assertThatThrownBy { grpcAdapter.findByOrderId(ORDER_ID) }
+            .isInstanceOf(PaymentQueryUnavailableException::class.java)
+        verify(paymentStub, times(1)).findPaymentByOrderId(any())
     }
 
     @Test
