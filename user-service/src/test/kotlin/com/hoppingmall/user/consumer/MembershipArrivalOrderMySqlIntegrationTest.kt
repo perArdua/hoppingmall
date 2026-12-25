@@ -27,14 +27,14 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestPropertySource
 
 @DisplayName("멤버십 더하기·되돌리기 도착 순서별 누적 금액 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@DataJpaTest(showSql = false, properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
+@TestPropertySource(properties = ["spring.jpa.properties.hibernate.show_sql=false"])
 @Import(
     JpaConfig::class,
     MembershipCommandServiceImpl::class,
