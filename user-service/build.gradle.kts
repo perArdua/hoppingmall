@@ -57,7 +57,6 @@ dependencies {
 	implementation("org.redisson:redisson-spring-boot-starter:4.3.0")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("io.jsonwebtoken:jjwt-api:0.11.5")
 	runtimeOnly("io.jsonwebtoken:jjwt-impl:0.11.5")

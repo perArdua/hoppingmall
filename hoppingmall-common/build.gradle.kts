@@ -56,7 +56,6 @@ dependencies {
 	testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 	testImplementation("org.testcontainers:mysql:1.21.4")
 	testRuntimeOnly("com.mysql:mysql-connector-j")
-	testRuntimeOnly("com.h2database:h2")
 	testRuntimeOnly("org.jetbrains.kotlin:kotlin-reflect")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
