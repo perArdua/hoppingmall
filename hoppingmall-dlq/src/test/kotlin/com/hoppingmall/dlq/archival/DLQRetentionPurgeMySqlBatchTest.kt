@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.testcontainers.containers.MySQLContainer
 import java.util.concurrent.TimeUnit
 
-@DisplayName("보관이 꺼져 있을 때 처리 완료된 DLQ 메시지 퍼지 (MySQL)")
+@DisplayName("처리 완료된 DLQ 메시지 퍼지 (MySQL)")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 @DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)

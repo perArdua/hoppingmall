@@ -1,6 +1,5 @@
 package com.hoppingmall.dlq.service
 
-import com.hoppingmall.dlq.archival.NoOpDLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -269,7 +268,6 @@ class DLQDirectReprocessTest {
                 repository,
                 publisher,
                 DefaultDLQMetrics(SimpleMeterRegistry()),
-                NoOpDLQArchivalService(),
                 null,
                 reprocessors
             )
@@ -280,7 +278,6 @@ class DLQDirectReprocessTest {
                 repository,
                 NoOpDLQMessagePublisher(),
                 DefaultDLQMetrics(SimpleMeterRegistry()),
-                NoOpDLQArchivalService(),
                 null,
                 reprocessors
             )

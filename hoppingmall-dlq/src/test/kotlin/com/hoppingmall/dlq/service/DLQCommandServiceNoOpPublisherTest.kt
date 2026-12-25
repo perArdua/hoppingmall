@@ -1,6 +1,5 @@
 package com.hoppingmall.dlq.service
 
-import com.hoppingmall.dlq.archival.DLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -25,12 +24,10 @@ class DLQCommandServiceNoOpPublisherTest {
 
     private val dlqMessageRepository: DLQMessageRepository = mock()
     private val dlqMetrics: DLQMetrics = mock()
-    private val dlqArchivalService: DLQArchivalService = mock()
     private val dlqCommandService = DLQCommandService(
         dlqMessageRepository,
         NoOpDLQMessagePublisher(),
-        dlqMetrics,
-        dlqArchivalService
+        dlqMetrics
     )
 
     @Test

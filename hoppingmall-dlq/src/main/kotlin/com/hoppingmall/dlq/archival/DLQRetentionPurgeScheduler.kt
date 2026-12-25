@@ -4,14 +4,12 @@ import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.repository.DLQ_PURGE_BATCH_SIZE
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
 @Component
-@ConditionalOnProperty(name = ["dlq.archival.enabled"], havingValue = "false", matchIfMissing = true)
 @EnableConfigurationProperties(DLQRetentionProperties::class)
 class DLQRetentionPurgeScheduler(
     private val dlqMessageRepository: DLQMessageRepository,

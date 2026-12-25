@@ -132,34 +132,6 @@ interface DLQMessageRepository : JpaRepository<DLQMessage, Long> {
         consumerGroup: String
     ): Boolean
 
-    @Query("""
-        SELECT d FROM DLQMessage d
-        WHERE d.status = :status
-        AND d.archivedAt IS NULL
-        ORDER BY d.createdAt ASC
-    """)
-    fun findUnarchivedByStatus(
-        @Param("status") status: DLQStatus,
-        pageable: Pageable
-    ): Page<DLQMessage>
-
-    @Transactional
-    @Modifying
-    @Query(
-        value = """
-        DELETE FROM dlq_messages
-        WHERE status = :status
-        AND archived_at IS NOT NULL
-        AND archived_at < :beforeTimestamp
-        LIMIT $DLQ_PURGE_BATCH_SIZE
-    """,
-        nativeQuery = true
-    )
-    fun deleteArchivedMessagesBefore(
-        @Param("status") status: String,
-        @Param("beforeTimestamp") beforeTimestamp: Long
-    ): Int
-
     @Transactional
     @Modifying
     @Query(

@@ -1,7 +1,6 @@
 package com.hoppingmall.dlq.controller
 
 import com.hoppingmall.common.GlobalExceptionHandler
-import com.hoppingmall.dlq.archival.DLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
@@ -38,7 +37,7 @@ class DLQSingleRetryResponseTest {
     private fun mockMvc(messagePublisher: DLQMessagePublisher = publisher): MockMvc =
         MockMvcBuilders.standaloneSetup(
             DLQController(
-                DLQCommandService(repository, messagePublisher, mock<DLQMetrics>(), mock<DLQArchivalService>()),
+                DLQCommandService(repository, messagePublisher, mock<DLQMetrics>()),
                 DLQQueryService(repository)
             )
         )

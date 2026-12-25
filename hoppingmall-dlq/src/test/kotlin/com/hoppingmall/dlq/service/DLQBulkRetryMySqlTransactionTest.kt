@@ -1,7 +1,5 @@
 package com.hoppingmall.dlq.service
 
-import com.hoppingmall.dlq.archival.DLQArchivalService
-import com.hoppingmall.dlq.archival.NoOpDLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
@@ -181,9 +179,6 @@ class DLQBulkRetryMySqlTransactionTest {
 
         @Bean
         fun dlqMetrics(): DLQMetrics = DefaultDLQMetrics(SimpleMeterRegistry())
-
-        @Bean
-        fun dlqArchivalService(): DLQArchivalService = NoOpDLQArchivalService()
     }
 
     companion object {
