@@ -24,6 +24,11 @@ class MembershipCommandServiceImpl(
         return MembershipResponse.from(saved)
     }
 
+    override fun lockMembership(userId: Long) {
+        membershipRepository.findByUserIdForUpdate(userId)
+            ?: membershipRepository.save(Membership.create(userId))
+    }
+
     @CacheEvict(cacheNames = ["membership"], key = "#userId")
     override fun addPurchaseAmount(userId: Long, amount: BigDecimal): MembershipResponse {
         val membership = membershipRepository.findByUserIdForUpdate(userId)
