@@ -199,7 +199,7 @@ class GlobalExceptionHandler(
         ex is DuplicateKeyException || causes(ex).any { cause ->
             when (cause) {
                 is ConstraintViolationException -> cause.kind == ConstraintViolationException.ConstraintKind.UNIQUE
-                is SQLException -> cause.errorCode == MYSQL_DUPLICATE_ENTRY || cause.sqlState == SQL_STATE_UNIQUE_VIOLATION
+                is SQLException -> cause.errorCode == MYSQL_DUPLICATE_ENTRY
                 else -> false
             }
         }
@@ -262,7 +262,6 @@ class GlobalExceptionHandler(
         const val INVALID_VALUE = "올바르지 않은 값입니다."
         const val UNKNOWN = "unknown"
         const val MYSQL_DUPLICATE_ENTRY = 1062
-        const val SQL_STATE_UNIQUE_VIOLATION = "23505"
         const val MAX_CAUSE_DEPTH = 16
     }
 }
