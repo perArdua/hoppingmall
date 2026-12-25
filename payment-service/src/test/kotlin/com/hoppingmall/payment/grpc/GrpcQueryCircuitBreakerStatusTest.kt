@@ -1,13 +1,13 @@
 package com.hoppingmall.payment.grpc
 
-import com.hoppingmall.mall.membership.grpc.EarningRateResponse
-import com.hoppingmall.mall.membership.grpc.MembershipQueryServiceGrpc
-import com.hoppingmall.mall.membership.grpc.UserIdRequest
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.OrderItemListResponse
 import com.hoppingmall.order.grpc.OrderItemResponse
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.payment.port.exception.OrderItemQueryFailedException
+import com.hoppingmall.user.grpc.EarningRateResponse
+import com.hoppingmall.user.grpc.MembershipQueryServiceGrpc
+import com.hoppingmall.user.grpc.UserIdRequest
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
