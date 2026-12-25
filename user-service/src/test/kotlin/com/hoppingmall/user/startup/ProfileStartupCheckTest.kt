@@ -1,5 +1,6 @@
 package com.hoppingmall.user.startup
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.user.UserServiceApplication
@@ -35,6 +36,7 @@ class ProfileStartupCheckTest {
         SpringApplicationBuilder(UserServiceApplication::class.java)
             .environment(requiredEnvironment())
             .profiles(profile)
+            .initializers(RequiredProfileCheck())
             .run(*infrastructureArguments())
             .use { context ->
                 assertThat(context.isActive).isTrue()

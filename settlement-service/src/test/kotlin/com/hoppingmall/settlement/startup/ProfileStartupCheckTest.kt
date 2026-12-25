@@ -1,5 +1,6 @@
 package com.hoppingmall.settlement.startup
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.settlement.SettlementServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
@@ -33,6 +34,7 @@ class ProfileStartupCheckTest {
         SpringApplicationBuilder(SettlementServiceApplication::class.java)
             .environment(requiredEnvironment())
             .profiles(profile)
+            .initializers(RequiredProfileCheck())
             .run(*infrastructureArguments())
             .use { context -> assertThat(context.isActive).isTrue() }
     }
