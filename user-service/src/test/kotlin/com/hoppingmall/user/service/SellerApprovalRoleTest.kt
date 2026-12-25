@@ -17,6 +17,7 @@ import com.hoppingmall.user.domain.repository.UserRepository
 import com.hoppingmall.user.dto.request.SellerApprovalRequest
 import com.hoppingmall.user.dto.request.SignInRequest
 import com.hoppingmall.user.exception.user.UserNotFoundException
+import com.hoppingmall.user.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -30,6 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestPropertySource
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 
 @SpringBootTest
 @Import(UserServiceApplicationTests.TestInfraConfig::class)
@@ -40,7 +43,7 @@ import org.springframework.test.context.TestPropertySource
 ])
 @DisplayName("판매자 승인과 사용자 역할")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-class SellerApprovalRoleTest {
+class SellerApprovalRoleTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var adminCommandService: AdminCommandService
@@ -62,6 +65,9 @@ class SellerApprovalRoleTest {
 
     @Autowired
     private lateinit var refreshTokenService: RefreshTokenService
+
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
 
     private lateinit var authService: AuthServiceImpl
 
@@ -91,7 +97,7 @@ class SellerApprovalRoleTest {
 
         adminCommandService.updateSellerApprovalStatus(seller.id!!, SellerApprovalRequest("APPROVED"))
 
-        assertThat(sellerRepository.findById(seller.id!!).get().getApprovalStatus())
+        assertThat(findSeller(seller.id!!).getApprovalStatus())
             .isEqualTo(Seller.ApprovalStatus.APPROVED)
         assertThat(userRepository.findById(user.id!!).get().getRole()).isEqualTo(Role.SELLER)
     }
@@ -103,7 +109,7 @@ class SellerApprovalRoleTest {
 
         adminCommandService.updateSellerApprovalStatus(seller.id!!, SellerApprovalRequest("REJECTED"))
 
-        assertThat(sellerRepository.findById(seller.id!!).get().getApprovalStatus())
+        assertThat(findSeller(seller.id!!).getApprovalStatus())
             .isEqualTo(Seller.ApprovalStatus.REJECTED)
         assertThat(userRepository.findById(user.id!!).get().getRole()).isEqualTo(Role.BUYER)
     }
@@ -128,7 +134,7 @@ class SellerApprovalRoleTest {
             adminCommandService.updateSellerApprovalStatus(seller.id!!, SellerApprovalRequest("APPROVED"))
         }.isInstanceOf(UserNotFoundException::class.java)
 
-        assertThat(sellerRepository.findById(seller.id!!).get().getApprovalStatus())
+        assertThat(findSeller(seller.id!!).getApprovalStatus())
             .isEqualTo(Seller.ApprovalStatus.PENDING)
     }
 
@@ -155,6 +161,9 @@ class SellerApprovalRoleTest {
 
         assertThat(tokenProvider.getUserRoleFromToken(afterApproval.accessToken)).isEqualTo(Role.SELLER)
     }
+
+    private fun findSeller(id: Long): Seller =
+        TransactionTemplate(transactionManager).execute { sellerRepository.findById(id).get() }!!
 
     private fun saveUser(email: String, role: Role): User =
         userRepository.save(
