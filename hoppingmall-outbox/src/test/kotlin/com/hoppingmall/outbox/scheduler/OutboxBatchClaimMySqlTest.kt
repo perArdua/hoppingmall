@@ -101,7 +101,7 @@ class OutboxBatchClaimMySqlTest {
     }
 
     @Test
-    fun 연결된_DB가_MySQL이면_기동_점검을_통과하고_잠금_조회로_일괄_선점한다() {
+    fun 기동_때_부르는_한도_점검_뒤에_쌓인_이벤트를_잠금_조회로_일괄_선점한다() {
         insertPending(150)
         startStatementHistory()
         val kafka = countingKafka()
@@ -123,7 +123,7 @@ class OutboxBatchClaimMySqlTest {
             )
         )
 
-        publisher.configureClaimMode()
+        publisher.warnIfClaimAgeExceedsStaleWindow()
         publisher.publishPendingEvents()
 
         assertThat(countByStatus("PUBLISHED")).isEqualTo(150L)
