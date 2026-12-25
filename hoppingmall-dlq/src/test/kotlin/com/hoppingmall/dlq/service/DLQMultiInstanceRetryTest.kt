@@ -1,6 +1,5 @@
 package com.hoppingmall.dlq.service
 
-import com.hoppingmall.dlq.archival.NoOpDLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -160,10 +159,10 @@ class DLQMultiInstanceRetryTest {
 
         @Bean
         fun instanceA(repository: DLQMessageRepository, publisher: BlockingPublisher): DLQCommandService =
-            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()), NoOpDLQArchivalService())
+            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()))
 
         @Bean
         fun instanceB(repository: DLQMessageRepository, publisher: BlockingPublisher): DLQCommandService =
-            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()), NoOpDLQArchivalService())
+            DLQCommandService(repository, publisher, DefaultDLQMetrics(SimpleMeterRegistry()))
     }
 }

@@ -1,7 +1,6 @@
 package com.hoppingmall.dlq.controller
 
 import com.hoppingmall.common.GlobalExceptionHandler
-import com.hoppingmall.dlq.archival.DLQArchivalService
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.repository.DLQMessageRepository
 import com.hoppingmall.dlq.domain.repository.DLQStatsProjection
@@ -28,7 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 class DLQAdminResponseNamingTest {
 
     private val repository: DLQMessageRepository = mock()
-    private val commandService = DLQCommandService(repository, mock<DLQMessagePublisher>(), mock<DLQMetrics>(), mock<DLQArchivalService>())
+    private val commandService = DLQCommandService(repository, mock<DLQMessagePublisher>(), mock<DLQMetrics>())
     private val mockMvc: MockMvc = MockMvcBuilders.standaloneSetup(DLQController(commandService, DLQQueryService(repository)))
         .setControllerAdvice(GlobalExceptionHandler())
         .build()

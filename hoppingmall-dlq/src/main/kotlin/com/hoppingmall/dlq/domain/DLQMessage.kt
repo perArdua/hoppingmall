@@ -59,7 +59,7 @@ class DLQMessage(
     var nextRetryAt: Long? = null,
 
     @Column(name = "archived_at")
-    var archivedAt: Long? = null,
+    val archivedAt: Long? = null,
 
     @Column(name = "content_hash", length = 64)
     var contentHash: String? = null,
@@ -94,10 +94,6 @@ class DLQMessage(
         this.status = DLQStatus.PENDING
         this.nextRetryAt = calculateNextRetryAt(this.retryCount)
         this.notes = "재발행 뒤 다시 실패"
-    }
-
-    fun markAsArchived() {
-        this.archivedAt = System.currentTimeMillis()
     }
 
     fun getMessageKey(): String = "${originalTopic}:${originalPartition}:${originalOffset}"

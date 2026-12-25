@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.common.event.AvroJsonDeserializer
-import com.hoppingmall.dlq.archival.DLQArchivalService
-import com.hoppingmall.dlq.archival.NoOpDLQArchivalService
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -378,9 +376,6 @@ class DLQRepublishIntegrationTest {
 
         @Bean
         fun dlqMetrics(): DLQMetrics = DefaultDLQMetrics(SimpleMeterRegistry())
-
-        @Bean
-        fun dlqArchivalService(): DLQArchivalService = NoOpDLQArchivalService()
     }
 
     companion object {
