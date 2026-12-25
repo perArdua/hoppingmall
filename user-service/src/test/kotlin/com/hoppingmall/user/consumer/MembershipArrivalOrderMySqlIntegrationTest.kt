@@ -36,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -218,6 +219,68 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
         assertThat(eventLogs()).containsExactly("membership-revert-refund-11|REVERT", "membership-TXN_1|PURCHASE")
         assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun DLQ_재처리가_더하기_앞에서_실패하고_뒤에서_다시_돌아도_되돌리기는_한_번만_깎인다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        assertThat(arrive(revert)).isFalse()
+        assertThat(retryFromDlq(revert)).isFalse()
+
+        arrive(purchase(paymentId = 1L, amount = "150000"))
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+
+        assertThat(retryFromDlq(revert)).isTrue()
+        assertThat(retryFromDlq(revert)).isTrue()
+
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(eventLogs()).containsExactly("membership-revert-refund-11|REVERT", "membership-TXN_1|PURCHASE")
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 적어_둔_것_없이_실패했던_되돌리기는_더하기가_처리된_뒤의_재처리에서_전처럼_깎인다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        arrive(purchase(paymentId = 1L, amount = "150000"))
+        assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
+
+        assertThat(retryFromDlq(revert)).isTrue()
+
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
+        assertThat(eventLogs()).containsExactly("membership-TXN_1|PURCHASE", "membership-revert-refund-11|REVERT")
+        assertThat(pendingReverts()).isEmpty()
+    }
+
+    @Test
+    fun 같은_되돌리기를_두_쪽이_동시에_적으려_하면_유일_키로_하나만_남고_늦은_쪽은_예외로_끝난다() {
+        val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
+        val purchase = purchase(paymentId = 1L, amount = "150000")
+        val recorded = CountDownLatch(1)
+        val commitFirst = CountDownLatch(1)
+        val first = executor.submit<Unit> {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                insertPendingRevert(eventId = "membership-revert-refund-11", paymentId = 1L, amount = "60000")
+                recorded.countDown()
+                assertThat(commitFirst.await(30, TimeUnit.SECONDS)).isTrue()
+            }
+        }
+        assertThat(recorded.await(15, TimeUnit.SECONDS)).isTrue()
+
+        val second = executor.submit<Throwable?> {
+            catchThrowable { membershipEventConsumer.handleMembershipUpdateRequest(revert) }
+        }
+        awaitLockWaitOrCompletion(second, "늦은 쪽의 기록", "membership_pending_reverts")
+        commitFirst.countDown()
+        first.get(30, TimeUnit.SECONDS)
+
+        assertThat(second.get(30, TimeUnit.SECONDS)).isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThat(pendingReverts()).containsExactly("membership-revert-refund-11|$USER_ID|1|1001|60000.00")
+        assertThat(eventLogs()).isEmpty()
+
+        assertThat(arrive(revert)).isFalse()
+        assertThat(pendingReverts()).hasSize(1)
+        assertThat(arrive(purchase)).isTrue()
+        assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
     }
 
     @Test
