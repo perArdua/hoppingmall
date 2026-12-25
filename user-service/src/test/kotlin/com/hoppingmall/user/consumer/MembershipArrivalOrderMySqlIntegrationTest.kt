@@ -97,6 +97,11 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         MockSchemaRegistry.dropScope(SCHEMA_SCOPE)
     }
 
+    @AfterEach
+    fun leaveMembershipTablesEmpty() {
+        cleanMembershipTables()
+    }
+
     @Test
     fun 더하기_뒤에_되돌리기가_오면_되돌린_만큼_깎인다() {
         arrive(purchase(paymentId = 1L, amount = "150000"))
@@ -362,7 +367,9 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
             )
         }
 
-        val reverting = executor.submit<Boolean> { arrive(revert) }
+        val reverting = executor.submit<Boolean> {
+            runCatching { membershipEventConsumer.handleMembershipUpdateRequest(revert) }.isSuccess
+        }
         awaitLockWaitOrCompletion(reverting, "되돌리기", "memberships")
         commitPurchase.countDown()
         purchaseTransaction.get(30, TimeUnit.SECONDS)

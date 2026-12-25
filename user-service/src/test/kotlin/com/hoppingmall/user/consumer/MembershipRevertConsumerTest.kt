@@ -194,14 +194,14 @@ class MembershipRevertConsumerTest {
         assertThat(membershipEventLogRepository.count()).isZero()
         assertThat(membershipRepository.findByUserId(userId)?.totalSpent ?: BigDecimal.ZERO).isEqualByComparingTo("0")
 
-        purchase(paymentId = 1L, amount = "60000")
+        purchase(paymentId = 1L, amount = "150000")
 
-        assertThat(membership().totalSpent).isEqualByComparingTo("0")
+        assertThat(membership().totalSpent).isEqualByComparingTo("90000")
         assertThat(membershipEventLogRepository.count()).isEqualTo(2L)
 
         cancel(paymentId = 1L, amount = "60000")
 
-        assertThat(membership().totalSpent).isEqualByComparingTo("0")
+        assertThat(membership().totalSpent).isEqualByComparingTo("90000")
         assertThat(membershipEventLogRepository.count()).isEqualTo(2L)
     }
 }
