@@ -9,6 +9,7 @@ import com.hoppingmall.settlement.enums.SettlementStatus
 import com.hoppingmall.settlement.port.OrderItemInfo
 import com.hoppingmall.settlement.port.OrderItemQueryPort
 import com.hoppingmall.settlement.port.RefundQueryPort
+import com.hoppingmall.settlement.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -31,7 +32,7 @@ import java.time.LocalDateTime
 @ActiveProfiles("test")
 @DisplayName("정산 목록의 현재 상태")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SettlementListCurrentStateTest {
+class SettlementListCurrentStateTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var settlementCommandService: SettlementCommandService

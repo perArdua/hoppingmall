@@ -7,6 +7,7 @@ import com.hoppingmall.settlement.exception.SettlementAlreadyExistsException
 import com.hoppingmall.settlement.port.OrderItemInfo
 import com.hoppingmall.settlement.port.OrderItemQueryPort
 import com.hoppingmall.settlement.port.RefundQueryPort
+import com.hoppingmall.settlement.support.MySqlApplicationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -29,7 +30,7 @@ import java.time.LocalDateTime
 @ActiveProfiles("test")
 @DisplayName("정산 기간 겹침")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class SettlementPeriodOverlapTest {
+class SettlementPeriodOverlapTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var settlementCommandService: SettlementCommandService

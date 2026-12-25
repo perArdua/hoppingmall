@@ -1,6 +1,7 @@
 package com.hoppingmall.settlement.port
 
 import com.hoppingmall.common.BusinessException
+import com.hoppingmall.settlement.support.MySqlApplicationTestSupport
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.assertj.core.api.Assertions.assertThat
@@ -30,7 +31,7 @@ import java.time.LocalDateTime
 @ActiveProfiles("test")
 @DisplayName("HTTP 어댑터의 뒷단 4xx 응답 처리")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class HttpAdapterClientErrorTest {
+class HttpAdapterClientErrorTest : MySqlApplicationTestSupport() {
 
     @Autowired
     private lateinit var sellerQueryPort: SellerQueryPort
