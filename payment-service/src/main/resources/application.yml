@@ -121,6 +121,7 @@ resilience4j:
         waitDurationInOpenState: 10s
       order-command:
         baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.RefundNotCompletedPredicate
       order-query:
         baseConfig: default
         waitDurationInOpenState: 10s
