@@ -1,8 +1,8 @@
 package com.hoppingmall.payment.grpc
 
-import com.hoppingmall.mall.membership.grpc.MembershipQueryServiceGrpc
-import com.hoppingmall.mall.membership.grpc.UserIdRequest
 import com.hoppingmall.payment.port.MembershipQueryPort
+import com.hoppingmall.user.grpc.MembershipQueryServiceGrpc
+import com.hoppingmall.user.grpc.UserIdRequest
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import io.github.resilience4j.retry.annotation.Retry
 import io.grpc.StatusRuntimeException

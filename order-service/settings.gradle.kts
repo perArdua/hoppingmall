@@ -23,3 +23,9 @@ val outboxPath = if (file("../hoppingmall-outbox").exists()) "../hoppingmall-out
     else null
 
 outboxPath?.let { includeBuild(it) }
+
+val protoPath = if (file("../hoppingmall-proto").exists()) "../hoppingmall-proto"
+    else if (file("/hoppingmall-proto").exists()) "/hoppingmall-proto"
+    else null
+
+protoPath?.let { includeBuild(it) }

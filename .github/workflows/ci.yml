@@ -49,6 +49,7 @@ jobs:
               - 'hoppingmall-idempotency/**'
               - 'hoppingmall-dlq/**'
               - 'hoppingmall-outbox/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
             payment_service:
               - 'payment-service/**'
@@ -57,6 +58,7 @@ jobs:
               - 'hoppingmall-dlq/**'
               - 'hoppingmall-outbox/**'
               - 'hoppingmall-cache/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
             product_service:
               - 'product-service/**'
@@ -64,6 +66,7 @@ jobs:
               - 'hoppingmall-idempotency/**'
               - 'hoppingmall-cache/**'
               - 'hoppingmall-dlq/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
             settlement_service:
               - 'settlement-service/**'
@@ -84,6 +87,7 @@ jobs:
               - 'user-service/**'
               - 'hoppingmall-common/**'
               - 'hoppingmall-dlq/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
             k8s:
               - 'k8s/**'
@@ -94,6 +98,7 @@ jobs:
               - 'hoppingmall-dlq/**'
               - 'hoppingmall-idempotency/**'
               - 'hoppingmall-outbox/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
 
       - name: 실행 매트릭스 생성
@@ -387,7 +392,7 @@ jobs:
         run: |
           chmod +x ./gradlew
           failed_modules=()
-          for module in hoppingmall-common hoppingmall-cache hoppingmall-dlq hoppingmall-idempotency hoppingmall-outbox; do
+          for module in hoppingmall-common hoppingmall-cache hoppingmall-dlq hoppingmall-idempotency hoppingmall-outbox hoppingmall-proto; do
             if [ -d "$module" ] && [ -f "$module/build.gradle.kts" ]; then
               echo "Testing $module..."
               if [ -f "$module/gradlew" ]; then
