@@ -19,23 +19,21 @@ import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
+import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.annotation.Propagation
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
@@ -45,7 +43,6 @@ import java.math.BigDecimal
 
 @DisplayName("주문 트랜잭션 경계")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@DataJpaTest
 @Import(
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
@@ -54,9 +51,7 @@ import java.math.BigDecimal
     OrderSagaConsumer::class,
     OrderTransactionalRollbackTest.TestConfig::class
 )
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-class OrderTransactionalRollbackTest {
+class OrderTransactionalRollbackTest : MySqlJpaTestSupport() {
 
     @Autowired
     private lateinit var orderCommandService: OrderCommandServiceImpl
@@ -108,6 +103,12 @@ class OrderTransactionalRollbackTest {
 
     @MockitoBean
     private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
+    @BeforeEach
+    fun cleanSagaTables() {
+        jdbcTemplate.update("DELETE FROM saga_event_log_steps")
+        jdbcTemplate.update("DELETE FROM saga_event_logs")
+    }
 
     @Test
     fun compensateFailedConfirmation_중_역보상_이벤트_발행이_실패하면_주문_취소가_롤백된다() {
