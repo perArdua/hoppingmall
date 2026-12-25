@@ -83,15 +83,6 @@ class OrderItemWithdrawalRestrictionTest {
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
     @Test
-    fun 상품_HTTP_응답의_제한과_사유를_읽는다() {
-        val info = productFromHttp(RESTRICTED_PRODUCT_ID, restricted = true)
-
-        val json = json(info)
-        assertThat(json.path("withdrawal_restricted").asBoolean()).isTrue()
-        assertThat(json.path("withdrawal_restriction_reason").asText()).isEqualTo("CUSTOM_MADE")
-    }
-
-    @Test
     fun 상품_gRPC_응답의_제한과_사유를_읽는다() {
         val restricted = grpcProduct(RESTRICTED_PRODUCT_ID, restricted = true)
         val free = grpcProduct(FREE_PRODUCT_ID, restricted = false)
@@ -131,7 +122,7 @@ class OrderItemWithdrawalRestrictionTest {
         )
         whenever(cartItemRepository.deleteUnchanged(any(), any(), any())).thenReturn(1)
         whenever(productQueryPort.findProductsByIds(listOf(RESTRICTED_PRODUCT_ID, FREE_PRODUCT_ID))).thenReturn(
-            listOf(productFromHttp(RESTRICTED_PRODUCT_ID, restricted = true), productFromHttp(FREE_PRODUCT_ID, restricted = false))
+            listOf(product(RESTRICTED_PRODUCT_ID, restricted = true), product(FREE_PRODUCT_ID, restricted = false))
         )
         whenever(inventoryCommandPort.batchReserveStock(any()))
             .thenReturn(mapOf(RESTRICTED_PRODUCT_ID to "rsv-1", FREE_PRODUCT_ID to "rsv-2"))
@@ -166,14 +157,12 @@ class OrderItemWithdrawalRestrictionTest {
         assertThat(items.getValue(FREE_PRODUCT_ID).path("withdrawal_restriction_reason").isNull).isTrue()
     }
 
-    private fun productFromHttp(id: Long, restricted: Boolean): ProductInfo {
-        val restriction = if (restricted) ""","withdrawal_restricted":true,"withdrawal_restriction_reason":"CUSTOM_MADE""""
-        else ""","withdrawal_restricted":false,"withdrawal_restriction_reason":null"""
-        return objectMapper.readValue(
-            """{"id":$id,"name":"상품$id","price":20000,"seller_id":$SELLER_ID$restriction}""",
-            ProductInfo::class.java
+    private fun product(id: Long, restricted: Boolean): ProductInfo =
+        ProductInfo(
+            id = id, name = "상품$id", price = BigDecimal("20000"), sellerId = SELLER_ID,
+            withdrawalRestricted = restricted,
+            withdrawalRestrictionReason = if (restricted) "CUSTOM_MADE" else null
         )
-    }
 
     private fun grpcProduct(id: Long, restricted: Boolean): ProductResponse {
         val bytes = ByteArrayOutputStream()

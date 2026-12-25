@@ -14,7 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
 import org.springframework.security.core.userdetails.UserDetailsService
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -30,7 +29,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
         "internal.service.token=startup-test-token"
     ]
 )
-@ActiveProfiles("grpc")
 class OrderServiceStartupTest {
 
     @Autowired
@@ -40,7 +38,7 @@ class OrderServiceStartupTest {
     private lateinit var redissonClient: RedissonClient
 
     @Test
-    fun grpc_프로필에서_gRPC_서버와_보안_설정을_포함한_컨텍스트가_뜬다() {
+    fun gRPC_서버와_보안_설정을_포함한_컨텍스트가_뜬다() {
         assertThat(context.getBeansOfType(SecurityFilterChain::class.java)).isNotEmpty()
         assertThat(context.getBean(GrpcOrderQueryService::class.java)).isNotNull()
         val grpcServers = context.getBeansOfType(GrpcServerLifecycle::class.java).values.map { it.isRunning }
