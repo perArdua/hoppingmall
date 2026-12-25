@@ -4,6 +4,7 @@ import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.idempotency.IdempotencyAspect
 import com.hoppingmall.payment.PaymentServiceApplication
+import com.hoppingmall.payment.coupon.infrastructure.CouponStockReconciliationScheduler
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
 import com.github.dockerjava.api.model.Ports
@@ -46,6 +47,9 @@ class ProfileStartupCheckTest {
                     .describedAs("%s 프로필에 등록된 DLQMetrics 빈", profile)
                     .singleElement()
                     .isInstanceOf(DefaultDLQMetrics::class.java)
+                assertThat(context.getBeanNamesForType(CouponStockReconciliationScheduler::class.java))
+                    .describedAs("%s 프로필에 등록된 CouponStockReconciliationScheduler 빈", profile)
+                    .containsExactly("couponStockReconciliationScheduler")
             }
     }
 
