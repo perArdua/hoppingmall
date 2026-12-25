@@ -73,6 +73,7 @@ class GrpcQueryCircuitBreakerStatusTest {
         assertThat(membershipService.calls.get()).isEqualTo(10)
         assertThat(membershipQuery().state).isEqualTo(CircuitBreaker.State.CLOSED)
         assertThat(membershipQuery().metrics.numberOfFailedCalls).isZero()
+        assertThat(membershipQuery().metrics.numberOfSuccessfulCalls).isZero()
         membershipService.failure = null
         assertThat(membershipQueryAdapter.getPointEarningRate(USER_ID)).isEqualByComparingTo(GRADE_RATE)
     }
@@ -121,6 +122,7 @@ class GrpcQueryCircuitBreakerStatusTest {
         assertThat(orderService.calls.get()).isEqualTo(10)
         assertThat(orderQuery().state).isEqualTo(CircuitBreaker.State.CLOSED)
         assertThat(orderQuery().metrics.numberOfFailedCalls).isZero()
+        assertThat(orderQuery().metrics.numberOfSuccessfulCalls).isZero()
         orderService.failure = null
         assertThat(orderQueryAdapter.findOrderItemsByOrderId(ORDER_ID).map { it.productId }).containsExactly(PRODUCT_ID)
     }
@@ -164,6 +166,7 @@ class GrpcQueryCircuitBreakerStatusTest {
 
         repeat(10) { breaker.onError(0, TimeUnit.NANOSECONDS, StatusRuntimeException(Status.NOT_FOUND)) }
         assertThat(breaker.metrics.numberOfFailedCalls).isZero()
+        assertThat(breaker.metrics.numberOfBufferedCalls).isZero()
 
         breaker.onError(0, TimeUnit.NANOSECONDS, StatusRuntimeException(Status.UNAVAILABLE))
         assertThat(breaker.metrics.numberOfFailedCalls).isEqualTo(1)
