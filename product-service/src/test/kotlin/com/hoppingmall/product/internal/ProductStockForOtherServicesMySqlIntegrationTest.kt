@@ -34,9 +34,6 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
     protected lateinit var grpcProductQueryService: GrpcProductQueryService
 
     @Autowired
-    protected lateinit var internalProductController: InternalProductController
-
-    @Autowired
     protected lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
@@ -104,7 +101,6 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
         val expected = mapOf(soldOut to 0, partlyReserved to 3, untouched to 16, noInventory to 0)
 
         assertThat(grpcStocks(productIds)).isEqualTo(expected)
-        assertThat(httpStocks(productIds)).isEqualTo(expected)
     }
 
     @Test
@@ -141,9 +137,7 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
         grpcSingle = runBlocking {
             grpcProductQueryService.findProductById(ProductIdRequest.newBuilder().setProductId(productId).build())
         }.stockQuantity,
-        grpcList = grpcStocks(listOf(productId)).getValue(productId),
-        httpSingle = internalProductController.getProduct(productId).body!!.stockQuantity,
-        httpList = httpStocks(listOf(productId)).getValue(productId)
+        grpcList = grpcStocks(listOf(productId)).getValue(productId)
     )
 
     protected fun product(): Long =
@@ -158,9 +152,6 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
         runBlocking {
             grpcProductQueryService.findProductsByIds(ProductIdsRequest.newBuilder().addAllProductIds(productIds).build())
         }.productsList.associate { it.id to it.stockQuantity }
-
-    private fun httpStocks(productIds: List<Long>): Map<Long, Int> =
-        internalProductController.getProductsByIds(productIds).body!!.associate { it.id to it.stockQuantity }
 
     private fun statementsSentBy(read: () -> Unit): Map<String, Long> =
         (1..MEASURE_ROUNDS)
@@ -189,9 +180,9 @@ abstract class ProductStockForOtherServicesScenarios : MySqlIntegrationTestSuppo
         else -> null
     }
 
-    protected data class StockReads(val grpcSingle: Int, val grpcList: Int, val httpSingle: Int, val httpList: Int) {
+    protected data class StockReads(val grpcSingle: Int, val grpcList: Int) {
         companion object {
-            fun all(stock: Int) = StockReads(stock, stock, stock, stock)
+            fun all(stock: Int) = StockReads(stock, stock)
         }
     }
 

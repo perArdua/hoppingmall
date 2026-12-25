@@ -7,7 +7,6 @@ import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.domain.repository.SettlementRefundProjection
 import com.hoppingmall.order.refund.enum.RefundStatus
-import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -36,9 +35,6 @@ class InternalOrderControllerTest {
     private lateinit var orderItemRepository: OrderItemRepository
 
     @Mock
-    private lateinit var shippingRepository: ShippingRepository
-
-    @Mock
     private lateinit var refundItemRepository: RefundItemRepository
 
     @Mock
@@ -46,68 +42,6 @@ class InternalOrderControllerTest {
 
     @InjectMocks
     private lateinit var controller: InternalOrderController
-
-    @Test
-    fun 주문의_주문상품_목록을_조회한다() {
-        val orderItem = OrderItem.create(
-            orderId = 10L, sellerId = 1L, productId = 100L,
-            productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 2
-        )
-        ReflectionTestUtils.setField(orderItem, "id", 1L)
-
-        whenever(orderItemRepository.findByOrderId(10L)).thenReturn(listOf(orderItem))
-
-        val response = controller.getOrderItems(10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).hasSize(1)
-        assertThat(response.body!![0].productName).isEqualTo("테스트 상품")
-        assertThat(response.body!![0].totalPrice).isEqualByComparingTo(BigDecimal("20000"))
-    }
-
-    @Test
-    fun 주문상품_단건을_조회한다() {
-        val orderItem = OrderItem.create(
-            orderId = 10L, sellerId = 1L, productId = 100L,
-            productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 1
-        )
-        ReflectionTestUtils.setField(orderItem, "id", 1L)
-
-        whenever(orderItemRepository.findById(1L)).thenReturn(java.util.Optional.of(orderItem))
-
-        val response = controller.getOrderItem(1L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body!!.id).isEqualTo(1L)
-        assertThat(response.body!!.buyerId).isNull()
-    }
-
-    @Test
-    fun 주문상품_단건_조회는_리뷰_작성자_확인을_위해_주문의_구매자_id를_함께_준다() {
-        val orderItem = OrderItem.create(
-            orderId = 10L, sellerId = 1L, productId = 100L,
-            productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 1
-        )
-        ReflectionTestUtils.setField(orderItem, "id", 1L)
-        val order = com.hoppingmall.order.order.domain.Order.create(buyerId = 7L, totalAmount = BigDecimal("10000"))
-        ReflectionTestUtils.setField(order, "id", 10L)
-
-        whenever(orderItemRepository.findById(1L)).thenReturn(java.util.Optional.of(orderItem))
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-
-        val response = controller.getOrderItem(1L)
-
-        assertThat(response.body!!.buyerId).isEqualTo(7L)
-    }
-
-    @Test
-    fun 존재하지_않는_주문상품_단건_조회_시_NOT_FOUND를_반환한다() {
-        whenever(orderItemRepository.findById(999L)).thenReturn(java.util.Optional.empty())
-
-        val response = controller.getOrderItem(999L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
-    }
 
     @Test
     fun 내부_API로_주문을_취소한다() {
@@ -163,70 +97,6 @@ class InternalOrderControllerTest {
         val response = controller.cancelOrder(10L)
 
         assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-    }
-
-    @Test
-    fun 배송완료_여부를_조회한다_배송완료() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        ReflectionTestUtils.setField(order, "id", 10L)
-        val shipping = com.hoppingmall.order.shipping.domain.Shipping.create(
-            orderId = 10L, buyerId = 10L, carrierName = "CJ",
-            trackingNumber = "1234", recipientName = "홍길동",
-            recipientPhone = "010-0000-0000", recipientAddress = "서울"
-        )
-        shipping.updateStatus(com.hoppingmall.order.shipping.enum.ShippingStatus.IN_TRANSIT)
-        shipping.updateStatus(com.hoppingmall.order.shipping.enum.ShippingStatus.DELIVERED)
-
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(shipping)
-
-        val response = controller.isDelivered(10L, 10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).isTrue()
-    }
-
-    @Test
-    fun 배송완료_여부를_조회한다_다른_구매자() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        ReflectionTestUtils.setField(order, "id", 10L)
-
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-
-        val response = controller.isDelivered(10L, 99L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).isFalse()
-    }
-
-    @Test
-    fun 배송완료_여부를_조회한다_주문없음() {
-        whenever(orderRepository.findById(999L)).thenReturn(java.util.Optional.empty())
-
-        val response = controller.isDelivered(999L, 10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).isFalse()
-    }
-
-    @Test
-    fun 배송완료_여부를_조회한다_배송정보_없음() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        ReflectionTestUtils.setField(order, "id", 10L)
-
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(null)
-
-        val response = controller.isDelivered(10L, 10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).isFalse()
     }
 
     @Test
