@@ -115,8 +115,8 @@ class PaymentQueryNotFoundOrUnavailableTest {
     }
 
     @Test
-    fun gRPC_결제_서비스가_INTERNAL이면_다시_조회하지_않고_조회_불가_예외를_던진다() {
-        whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.INTERNAL))
+    fun gRPC_결제_서비스가_UNKNOWN이면_다시_조회하지_않고_조회_불가_예외를_던진다() {
+        whenever(paymentStub.findPaymentByOrderId(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
 
         assertThatThrownBy { grpcAdapter.findByOrderId(ORDER_ID) }
             .isInstanceOf(PaymentQueryUnavailableException::class.java)

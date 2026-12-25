@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
-import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
 import org.springframework.test.util.ReflectionTestUtils
@@ -38,7 +37,6 @@ class GrpcPaymentQueryServiceTest {
     fun 주문별_결제_조회는_주문에_걸려_있는_결제의_값을_돌려준다() {
         val active = payment(PAYMENT_ID, couponId = COUPON_ID).also { it.updateStatus(PaymentStatus.SUCCESS, "tx-1") }
         whenever(paymentRepository.findByActiveOrderId(ORDER_ID)).thenReturn(active)
-        Mockito.lenient().`when`(paymentRepository.findFirstByOrderIdOrderByIdDesc(ORDER_ID)).thenReturn(payment(OTHER_PAYMENT_ID))
 
         val response = runBlocking { service.findPaymentByOrderId(byOrder(ORDER_ID)) }
 

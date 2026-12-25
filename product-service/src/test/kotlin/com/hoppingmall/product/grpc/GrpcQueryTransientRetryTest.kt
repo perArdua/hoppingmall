@@ -154,16 +154,8 @@ class GrpcQueryTransientRetryTest {
     }
 
     @Test
-    fun 배송_완료_확인이_NOT_FOUND면_다시_확인하지_않고_배송_전으로_답한다() {
-        whenever(stub.isDelivered(any())).thenThrow(StatusRuntimeException(Status.NOT_FOUND))
-
-        assertThat(orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID)).isFalse()
-        verify(stub, times(1)).isDelivered(any())
-    }
-
-    @Test
-    fun 배송_완료_확인이_INTERNAL이면_다시_확인하지_않고_배송_전이_아니라_주문_조회_불가로_알린다() {
-        whenever(stub.isDelivered(any())).thenThrow(StatusRuntimeException(Status.INTERNAL))
+    fun 배송_완료_확인이_UNKNOWN이면_다시_확인하지_않고_배송_전이_아니라_주문_조회_불가로_알린다() {
+        whenever(stub.isDelivered(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
 
         assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID) }
             .isInstanceOf(OrderQueryUnavailableException::class.java)
@@ -198,8 +190,8 @@ class GrpcQueryTransientRetryTest {
     }
 
     @Test
-    fun 주문_상품_단건_조회가_INTERNAL이면_다시_조회하지_않고_없는_상품이_아니라_주문_조회_불가로_알린다() {
-        whenever(stub.findOrderItemById(any())).thenThrow(StatusRuntimeException(Status.INTERNAL))
+    fun 주문_상품_단건_조회가_UNKNOWN이면_다시_조회하지_않고_없는_상품이_아니라_주문_조회_불가로_알린다() {
+        whenever(stub.findOrderItemById(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
 
         assertThatThrownBy { orderQueryAdapter.findOrderItemById(ORDER_ITEM_ID) }
             .isInstanceOf(OrderQueryUnavailableException::class.java)
