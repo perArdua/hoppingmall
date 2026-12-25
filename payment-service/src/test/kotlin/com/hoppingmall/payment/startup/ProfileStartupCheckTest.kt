@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.startup
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.idempotency.IdempotencyAspect
@@ -37,6 +38,7 @@ class ProfileStartupCheckTest {
         SpringApplicationBuilder(PaymentServiceApplication::class.java)
             .environment(requiredEnvironment())
             .profiles(profile)
+            .initializers(RequiredProfileCheck())
             .run(*infrastructureArguments())
             .use { context ->
                 assertThat(context.isActive).isTrue()

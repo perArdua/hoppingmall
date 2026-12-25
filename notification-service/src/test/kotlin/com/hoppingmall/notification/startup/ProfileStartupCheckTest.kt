@@ -1,5 +1,6 @@
 package com.hoppingmall.notification.startup
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.notification.NotificationServiceApplication
@@ -35,6 +36,7 @@ class ProfileStartupCheckTest {
         SpringApplicationBuilder(NotificationServiceApplication::class.java)
             .environment(requiredEnvironment())
             .profiles(profile)
+            .initializers(RequiredProfileCheck())
             .run(*infrastructureArguments())
             .use { context ->
                 assertThat(context.isActive).isTrue()

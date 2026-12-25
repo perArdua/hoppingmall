@@ -1,5 +1,6 @@
 package com.hoppingmall.payment
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.common.time.ServiceTimeZone
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
@@ -11,5 +12,7 @@ class PaymentServiceApplication
 
 fun main(args: Array<String>) {
     ServiceTimeZone.apply()
-    runApplication<PaymentServiceApplication>(*args)
+    runApplication<PaymentServiceApplication>(*args) {
+        addInitializers(RequiredProfileCheck())
+    }
 }
