@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.autoconfigure.AutoConfigurations
@@ -16,8 +17,11 @@ import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfigurat
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.core.io.ClassPathResource
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("user 스키마 이력(Flyway)과 엔티티 검증")
@@ -33,7 +37,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
     }
 
     @Test
@@ -62,7 +66,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT email FROM users", String::class.java)).containsExactly("kept@example.com")
     }
 
@@ -84,12 +88,56 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach { (table, column, _) ->
             assertThat(columnType(database, table, column)).isEqualTo("varchar(32)")
         }
         assertThat(jdbc(database).queryForList("SELECT role FROM users", String::class.java)).containsExactly("SELLER")
         assertThat(jdbc(database).queryForList("SELECT approval_status FROM sellers", String::class.java)).containsExactly("APPROVED")
+    }
+
+    @Test
+    fun 먼저_온_되돌리기를_적어_두는_표가_없는_기존_DB에는_표를_만들고_기존_멤버십_데이터는_그대로_둔다() {
+        val database = freshDatabase("pending_reverts")
+        runner(database, "docker")
+            .withPropertyValues("spring.flyway.target=2", "spring.jpa.hibernate.ddl-auto=none")
+            .run { context -> assertThat(context).hasNotFailed() }
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true")
+        assertThat(tableNames(database)).doesNotContain("membership_pending_reverts")
+        jdbc(database).update("INSERT INTO memberships (user_id, grade, total_spent, created_at) VALUES (7, 'SILVER', 150000, NOW(6))")
+        jdbc(database).update(
+            "INSERT INTO membership_event_logs (event_id, payment_id, order_id, type, created_at) VALUES ('membership-TXN_1', 1, 1001, 'PURCHASE', NOW(6))"
+        )
+
+        runner(database, "docker").run { context ->
+            assertThat(context).hasNotFailed()
+        }
+
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
+        assertThat(tableNames(database)).contains("membership_pending_reverts")
+        assertThat(jdbc(database).queryForList("SELECT CONCAT_WS('|', user_id, grade, total_spent) FROM memberships", String::class.java))
+            .containsExactly("7|SILVER|150000.00")
+        assertThat(jdbc(database).queryForList("SELECT CONCAT_WS('|', event_id, payment_id, type) FROM membership_event_logs", String::class.java))
+            .containsExactly("membership-TXN_1|1|PURCHASE")
+    }
+
+    @Test
+    fun 새_마이그레이션이_적용된_DB에_그_파일이_없는_옛_버전의_마이그레이션만으로_붙어도_기동한다(@TempDir olderMigrations: Path) {
+        val database = freshDatabase("rolled_back")
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+        listOf("V1__baseline.sql", "V2__enum_columns_to_varchar.sql").forEach { file ->
+            ClassPathResource("db/migration/$file").inputStream.use { Files.copy(it, olderMigrations.resolve(file)) }
+        }
+
+        runner(database, "docker")
+            .withPropertyValues(
+                "spring.flyway.locations=filesystem:${olderMigrations.toFile().invariantSeparatorsPath}",
+                "spring.jpa.hibernate.ddl-auto=none"
+            )
+            .run { context -> assertThat(context).hasNotFailed() }
+
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
+        assertThat(tableNames(database)).contains("membership_pending_reverts")
     }
 
     @Test
@@ -193,6 +241,13 @@ class FlywayMigrationMySqlTest {
             database,
             table,
             column
+        )
+
+    private fun tableNames(database: String): List<String> =
+        jdbc(database).queryForList(
+            "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?",
+            String::class.java,
+            database
         )
 
     private fun tables(database: String): List<String> =

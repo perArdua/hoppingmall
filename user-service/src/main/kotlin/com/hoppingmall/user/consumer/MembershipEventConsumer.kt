@@ -7,7 +7,9 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.user.domain.MembershipEventLog
 import com.hoppingmall.user.domain.enums.MembershipEventType
 import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
+import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.service.MembershipCommandService
+import com.hoppingmall.user.service.MembershipPendingRevertService
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.stereotype.Service
@@ -18,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional
 class MembershipEventConsumer(
     private val membershipCommandService: MembershipCommandService,
     private val membershipEventLogRepository: MembershipEventLogRepository,
+    private val membershipPendingRevertRepository: MembershipPendingRevertRepository,
+    private val membershipPendingRevertService: MembershipPendingRevertService,
     private val kafkaEventMapper: KafkaEventMapper
 ) {
 
@@ -36,6 +40,7 @@ class MembershipEventConsumer(
             return
         }
         val event = kafkaEventMapper.treeToValue(node, MembershipUpdateRequestEvent::class.java)
+        membershipCommandService.lockMembership(event.userId)
         executeIdempotently(
             eventId = event.eventId,
             eventDescription = "멤버십",
@@ -43,6 +48,7 @@ class MembershipEventConsumer(
             existsCheck = { membershipEventLogRepository.existsByEventId(event.eventId) }
         ) {
             membershipCommandService.addPurchaseAmount(event.userId, event.amount)
+            applyPendingReverts(event)
 
             membershipEventLogRepository.save(
                 MembershipEventLog(
@@ -56,15 +62,47 @@ class MembershipEventConsumer(
         }
     }
 
+    private fun applyPendingReverts(event: MembershipUpdateRequestEvent) {
+        val pendingReverts = membershipPendingRevertRepository.findByPaymentIdOrderByIdAsc(event.paymentId)
+        pendingReverts.forEach { pendingRevert ->
+            if (!membershipEventLogRepository.existsByEventId(pendingRevert.eventId)) {
+                membershipCommandService.revertPurchaseAmount(event.userId, pendingRevert.amount)
+
+                membershipEventLogRepository.save(
+                    MembershipEventLog(
+                        eventId = pendingRevert.eventId,
+                        paymentId = pendingRevert.paymentId,
+                        orderId = pendingRevert.orderId,
+                        type = MembershipEventType.REVERT
+                    )
+                )
+
+                log.info(
+                    "더하기보다 먼저 와 있던 멤버십 되돌리기 반영: userId={}, paymentId={}, eventId={}, amount={}",
+                    event.userId, pendingRevert.paymentId, pendingRevert.eventId, pendingRevert.amount
+                )
+            }
+        }
+        membershipPendingRevertRepository.deleteAll(pendingReverts)
+    }
+
     private fun revert(event: MembershipRevertRequestEvent) {
+        membershipCommandService.lockMembership(event.userId)
         executeIdempotently(
             eventId = event.eventId,
             eventDescription = "멤버십 되돌리기",
             logger = log,
             existsCheck = { membershipEventLogRepository.existsByEventId(event.eventId) }
         ) {
-            check(membershipEventLogRepository.existsPurchaseByPaymentId(event.paymentId, MembershipEventType.PURCHASE)) {
-                "같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 수 없음: paymentId=${event.paymentId}"
+            if (!membershipEventLogRepository.existsPurchaseByPaymentId(event.paymentId, MembershipEventType.PURCHASE)) {
+                membershipPendingRevertService.recordIfAbsent(
+                    eventId = event.eventId,
+                    userId = event.userId,
+                    paymentId = event.paymentId,
+                    orderId = event.orderId,
+                    amount = event.amount
+                )
+                error("같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=${event.paymentId}")
             }
 
             membershipCommandService.revertPurchaseAmount(event.userId, event.amount)
@@ -77,6 +115,7 @@ class MembershipEventConsumer(
                     type = MembershipEventType.REVERT
                 )
             )
+            membershipPendingRevertRepository.deleteByEventId(event.eventId)
 
             log.info(
                 "멤버십 되돌리기 완료: userId={}, amount={}, reason={}, refundId={}",

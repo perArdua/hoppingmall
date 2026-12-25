@@ -16,6 +16,8 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -81,5 +83,32 @@ class MembershipCommandServiceImplTest {
         assertThat(response.totalSpent).isEqualTo(BigDecimal("500000"))
         assertThat(response.grade).isEqualTo(MembershipGrade.GOLD)
         verify(membershipRepository, times(2)).save(any<Membership>())
+    }
+
+    @Test
+    fun 멤버십이_있으면_잠그기만_하고_새로_만들지_않는다() {
+        val membership = Membership.create(5L).withId(3L)
+        whenever(membershipRepository.findByUserIdForUpdate(5L)).thenReturn(membership)
+
+        membershipCommandService.lockMembership(5L)
+
+        verify(membershipRepository).findByUserIdForUpdate(5L)
+        verify(membershipRepository, never()).save(any<Membership>())
+    }
+
+    @Test
+    fun 잠글_멤버십이_없으면_새로_만든다() {
+        whenever(membershipRepository.findByUserIdForUpdate(6L)).thenReturn(null)
+        whenever(membershipRepository.save(any<Membership>())).thenAnswer {
+            (it.arguments[0] as Membership).withId(4L)
+        }
+
+        membershipCommandService.lockMembership(6L)
+
+        val saved = argumentCaptor<Membership>()
+        verify(membershipRepository).save(saved.capture())
+        assertThat(saved.firstValue.userId).isEqualTo(6L)
+        assertThat(saved.firstValue.totalSpent).isEqualByComparingTo("0")
+        assertThat(saved.firstValue.grade).isEqualTo(MembershipGrade.BRONZE)
     }
 }

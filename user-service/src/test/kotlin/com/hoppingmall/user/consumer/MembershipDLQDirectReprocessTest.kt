@@ -8,6 +8,7 @@ import com.hoppingmall.dlq.service.DLQCommandService
 import com.hoppingmall.user.UserServiceApplicationTests
 import com.hoppingmall.user.config.KafkaConsumerConfig
 import com.hoppingmall.user.domain.repository.MembershipEventLogRepository
+import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.domain.repository.MembershipRepository
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.assertj.core.api.Assertions.assertThat
@@ -55,11 +56,15 @@ class MembershipDLQDirectReprocessTest {
     private lateinit var membershipEventLogRepository: MembershipEventLogRepository
 
     @Autowired
+    private lateinit var membershipPendingRevertRepository: MembershipPendingRevertRepository
+
+    @Autowired
     private lateinit var membershipEventConsumer: MembershipEventConsumer
 
     @BeforeEach
     fun setUp() {
         dlqMessageRepository.deleteAllInBatch()
+        membershipPendingRevertRepository.deleteAllInBatch()
         membershipEventLogRepository.deleteAllInBatch()
         membershipRepository.deleteAllInBatch()
     }
@@ -106,7 +111,7 @@ class MembershipDLQDirectReprocessTest {
     }
 
     @Test
-    fun 구매보다_먼저_DLQ에_간_되돌림은_재처리를_다시_기다렸다가_구매_처리_뒤_재처리에서_깎인다() {
+    fun 구매보다_먼저_DLQ에_간_되돌림은_재처리를_다시_기다리다가_구매가_처리될_때_깎이고_그_뒤의_재처리는_성공으로_끝난다() {
         recoverInListenerThread(record(revert("evt-membership-dlq-revert")))
         val dlqMessageId = dlqMessageRepository.findAll().single().id!!
 
@@ -116,6 +121,7 @@ class MembershipDLQDirectReprocessTest {
         assertThat(dlqMessageRepository.findById(dlqMessageId).orElseThrow().status).isEqualTo(DLQStatus.PENDING)
 
         membershipEventConsumer.handleMembershipUpdateRequest(purchase("evt-membership-dlq-purchase"))
+        assertThat(totalSpent()).isEqualByComparingTo(PURCHASE_AMOUNT.subtract(REVERT_AMOUNT))
         val late = dlqCommandService.retryDLQMessage(dlqMessageId)
 
         assertThat(late).isTrue()
@@ -124,6 +130,31 @@ class MembershipDLQDirectReprocessTest {
         val after = dlqMessageRepository.findById(dlqMessageId).orElseThrow()
         assertThat(after.status).isEqualTo(DLQStatus.PROCESSED)
         assertThat(after.retryCount).isEqualTo(2)
+    }
+
+    @Test
+    fun 구매보다_먼저_DLQ에_간_되돌림이_재처리를_다_쓰고_실패로_끝난_뒤에_구매가_와도_깎인다() {
+        recoverInListenerThread(record(revert("evt-membership-dlq-revert-exhausted")))
+        val dlqMessageId = dlqMessageRepository.findAll().single().id!!
+
+        val retries = (1..DLQCommandService.MAX_RETRY_COUNT).map { dlqCommandService.retryDLQMessage(dlqMessageId) }
+
+        assertThat(retries).containsOnly(false)
+        val exhausted = dlqMessageRepository.findById(dlqMessageId).orElseThrow()
+        assertThat(exhausted.status).isEqualTo(DLQStatus.FAILED)
+        assertThat(exhausted.exceptionMessage).isEqualTo(
+            "java.lang.IllegalStateException: 같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=$PAYMENT_ID"
+        )
+        assertThat(membershipPendingRevertRepository.findAll().map { it.eventId })
+            .containsExactly("evt-membership-dlq-revert-exhausted")
+
+        membershipEventConsumer.handleMembershipUpdateRequest(purchase("evt-membership-dlq-late-purchase"))
+
+        assertThat(totalSpent()).isEqualByComparingTo(PURCHASE_AMOUNT.subtract(REVERT_AMOUNT))
+        assertThat(membershipEventLogRepository.existsByEventId("evt-membership-dlq-revert-exhausted")).isTrue()
+        assertThat(membershipPendingRevertRepository.count()).isZero()
+        assertThat(dlqMessageRepository.findById(dlqMessageId).orElseThrow().status).isEqualTo(DLQStatus.FAILED)
+        verify(dlqMessagePublisher, never()).publish(any(), any(), anyOrNull())
     }
 
     private fun totalSpent(): BigDecimal =
