@@ -360,6 +360,26 @@ class DLQCommandServiceTest {
         }
 
         @Test
+        fun 처리_완료된_DLQ_메시지들을_삭제하고_삭제한_건수를_반환한다() {
+            val topic = "payment"
+            val processedMessages = PageImpl(
+                listOf(
+                    createDLQMessage(topic = topic, status = DLQStatus.PROCESSED),
+                    createDLQMessage(topic = topic, status = DLQStatus.PROCESSED)
+                )
+            )
+
+            whenever(dlqMessageRepository.findByOriginalTopicAndStatusOrderByCreatedAtDesc(
+                eq(topic), eq(DLQStatus.PROCESSED), any()
+            )).thenReturn(processedMessages)
+
+            val deletedCount = dlqCommandService.clearProcessedDLQMessages(topic)
+
+            assertEquals(2, deletedCount)
+            verify(dlqMessageRepository).deleteAll(processedMessages.content)
+        }
+
+        @Test
         fun 삭제할_메시지가_없으면_0을_반환하고_deleteAll을_호출하지_않는다() {
             val topic = "payment"
             val emptyPage = PageImpl<DLQMessage>(emptyList())

@@ -89,12 +89,16 @@ class L1CacheInvalidationRegistrarTest {
     }
 
     @Test
-    fun 자동_구성은_기본으로_켜지고_속성으로_끌_수_있다() {
-        val runner = ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(L1CacheInvalidationAutoConfiguration::class.java))
+    fun 자동_구성은_설정_없이_무효화_등록기를_만든다() {
+        autoConfigurationRunner().run { assertThat(it).hasSingleBean(L1CacheInvalidationRegistrar::class.java) }
+    }
 
-        runner.run { assertThat(it).hasSingleBean(L1CacheInvalidationRegistrar::class.java) }
-        runner.withPropertyValues("hoppingmall.cache.l1-invalidation.enabled=false")
+    @Test
+    fun 자동_구성은_속성으로_끌_수_있다() {
+        autoConfigurationRunner().withPropertyValues("hoppingmall.cache.l1-invalidation.enabled=false")
             .run { assertThat(it).doesNotHaveBean(L1CacheInvalidationRegistrar::class.java) }
     }
+
+    private fun autoConfigurationRunner() = ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(L1CacheInvalidationAutoConfiguration::class.java))
 }
