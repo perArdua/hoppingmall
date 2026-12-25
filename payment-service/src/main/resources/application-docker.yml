@@ -48,8 +48,6 @@ management:
       endpoint: http://tempo:4318/v1/traces
 
 services:
-  user-service:
-    url: http://user-service:8082
   order-service:
     url: http://order-service:8084
   product-service:
