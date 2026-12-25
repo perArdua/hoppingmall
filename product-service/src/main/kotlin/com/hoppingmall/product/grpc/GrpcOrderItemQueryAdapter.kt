@@ -7,12 +7,10 @@ import com.hoppingmall.product.statistics.port.OrderItemQueryPort
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import io.github.resilience4j.retry.annotation.Retry
 import net.devh.boot.grpc.client.inject.GrpcClient
-import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 
 @Component
-@Profile("grpc")
 class GrpcOrderItemQueryAdapter(
     @GrpcClient("order-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: OrderQueryServiceGrpc.OrderQueryServiceBlockingStub
 ) : OrderItemQueryPort {

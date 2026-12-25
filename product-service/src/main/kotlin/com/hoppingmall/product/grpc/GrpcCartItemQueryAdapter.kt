@@ -8,11 +8,9 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import io.github.resilience4j.retry.annotation.Retry
 import net.devh.boot.grpc.client.inject.GrpcClient
 import org.slf4j.LoggerFactory
-import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 
 @Component
-@Profile("grpc")
 class GrpcCartItemQueryAdapter(
     @GrpcClient("order-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: CartItemQueryServiceGrpc.CartItemQueryServiceBlockingStub
 ) : CartItemQueryPort {

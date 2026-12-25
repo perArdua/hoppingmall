@@ -169,13 +169,6 @@ resilience4j:
         retryExceptions:
           - io.grpc.StatusRuntimeException
           - java.io.IOException
-    instances:
-      order-query:
-        baseConfig: default
-      cart-query:
-        baseConfig: default
-      order-item-query:
-        baseConfig: default
 
 springdoc:
   default-flat-param-object: true
