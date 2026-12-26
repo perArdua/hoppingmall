@@ -53,6 +53,11 @@ class GrpcClientKeepAliveRegistrationTest {
         assertThat(sources).isNotEmpty().noneMatch { HAND_BUILT_CHANNEL.containsMatchIn(it) }
     }
 
+    @Test
+    fun main_코드는_gRPC_채널_이름을_문자열로_바로_적는다() {
+        assertThat(sources).noneMatch { UNREADABLE_CLIENT_NAME.containsMatchIn(it) }
+    }
+
     private fun clientNamesInMainCode(): Set<String> =
         sources.flatMap { source -> CLIENT_NAME.findAll(source).map { it.groupValues[1] } }.toSet()
 
@@ -71,7 +76,8 @@ class GrpcClientKeepAliveRegistrationTest {
 
     private companion object {
         val GRPC_CLIENT_CLASS = Regex(""".+\.grpc\.Grpc(\w+Adapter|Client\w*Config)""")
-        val CLIENT_NAME = Regex("""\bGrpcClient\(\s*(?:value\s*=\s*)?"([^"]+)"""")
+        val CLIENT_NAME = Regex("""\bGrpcClient\s*\(\s*(?:value\s*=\s*)?"([^"]+)"""")
+        val UNREADABLE_CLIENT_NAME = Regex("""\bGrpcClient(?:\s+as\b|\s*\(\s*+(?!(?:value\s*=\s*)?"))""")
         val HAND_BUILT_CHANNEL = Regex("ChannelBuilder|GrpcChannelFactory|GrpcChannelConfigurer|keepAlive|idleTimeout")
     }
 }

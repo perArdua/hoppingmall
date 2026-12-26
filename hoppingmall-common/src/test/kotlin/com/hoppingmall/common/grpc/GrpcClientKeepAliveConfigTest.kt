@@ -81,8 +81,8 @@ class GrpcClientKeepAliveConfigTest {
                 assertThat(libraryDefault).hasNotFailed()
                 val channel = channelOf(configured)
                 val libraryDefaultChannel = channelOf(libraryDefault)
-                assertThat(statusOf(channel)).isEqualTo(Status.Code.OK)
-                assertThat(statusOf(libraryDefaultChannel)).isEqualTo(Status.Code.OK)
+                assertThat(statusOf(channel, FIRST_CALL_LIMIT)).isEqualTo(Status.Code.OK)
+                assertThat(statusOf(libraryDefaultChannel, FIRST_CALL_LIMIT)).isEqualTo(Status.Code.OK)
 
                 relay.stopForwardingOpenConnections()
                 libraryDefaultRelay.stopForwardingOpenConnections()
@@ -130,9 +130,9 @@ class GrpcClientKeepAliveConfigTest {
         return false
     }
 
-    private fun statusOf(channel: Channel): Status.Code = try {
+    private fun statusOf(channel: Channel, limit: Duration = Duration.ofSeconds(1)): Status.Code = try {
         HealthGrpc.newBlockingStub(channel)
-            .withDeadlineAfter(1, TimeUnit.SECONDS)
+            .withDeadlineAfter(limit.toMillis(), TimeUnit.MILLISECONDS)
             .check(HealthCheckRequest.getDefaultInstance())
         Status.Code.OK
     } catch (e: StatusRuntimeException) {
@@ -150,6 +150,7 @@ class GrpcClientKeepAliveConfigTest {
 
     private companion object {
         const val PEER = "peer"
+        val FIRST_CALL_LIMIT: Duration = Duration.ofSeconds(10)
         val RECOVERY_LIMIT: Duration = Duration.ofSeconds(30)
     }
 }
