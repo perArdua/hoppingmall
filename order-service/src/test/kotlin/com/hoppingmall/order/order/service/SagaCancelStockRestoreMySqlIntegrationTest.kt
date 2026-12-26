@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.order.order.domain.SagaEventLog
+import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.domain.Refund
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -21,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @DisplayName("사가가 취소한 주문에서 예약 id 없는 항목의 재고 복원 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -103,6 +106,70 @@ class SagaCancelStockRestoreMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertThat(appender.list.map { it.level }).containsExactly(Level.WARN)
     }
 
+    @Test
+    fun 신청만_된_환불이_있는_주문은_행을_남기고_재고도_돌아온다() {
+        val orderId = saveOrder(OrderStatus.PAID, OrderedItem(PRODUCT_A, 3))
+        saveUnfinishedSaga(orderId)
+        saveRequestedRefund(orderId)
+
+        sagaTimeoutScheduler().checkTimedOutSagas()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("DONE")
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 재고_확정_실패_보상이_예약을_돌리지_않은_채_취소하게_되면_행을_남기고_예약도_돌린다() {
+        val orderId = saveOrder(OrderStatus.PAID, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
+
+        compensateWhileShippingFails(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(productServer.reservationStatus("rsv-a")).isEqualTo("CANCELLED")
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("DONE")
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 예약을_돌리지_않은_채_취소하게_돼도_끝난_환불이_있으면_행을_남기지_않는다() {
+        val orderId = saveOrder(OrderStatus.PAID, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
+        saveCompletedRefund(orderId)
+
+        compensateWhileShippingFails(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)).isNull()
+        assertThat(productServer.received).isEmpty()
+    }
+
+    private fun compensateWhileShippingFails(orderId: Long) {
+        saveUnfinishedSaga(orderId)
+        setOrderStatus(orderId, OrderStatus.SHIPPED)
+        val event = PaymentCompletedEvent(
+            paymentId = PAYMENT_ID, orderId = orderId, userId = BUYER_ID, amount = BigDecimal("50000"),
+            pointAmount = BigDecimal.ZERO, transactionId = TRANSACTION_ID
+        )
+        val enteredAt = AtomicLong()
+
+        val compensation = TransactionTemplate(transactionManager).execute {
+            orderRepository.lockById(orderId)
+            val pending = executor.submit {
+                enteredAt.set(System.currentTimeMillis())
+                orderSagaConsumer.compensateFailedConfirmation("payment-completed-$TRANSACTION_ID", event)
+            }
+            awaitLockWait(pending, enteredAt, "재고 확정 실패 보상", "orders")
+            setOrderStatus(orderId, OrderStatus.PAID)
+            pending
+        }!!
+
+        compensation.get(20, TimeUnit.SECONDS)
+    }
+
+    private fun setOrderStatus(orderId: Long, status: OrderStatus) {
+        jdbcTemplate.update("UPDATE orders SET status = ? WHERE id = ?", status.name, orderId)
+    }
+
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
@@ -123,15 +190,22 @@ class SagaCancelStockRestoreMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     private fun saveCompletedRefund(orderId: Long) {
-        val refund = Refund.create(
-            orderId = orderId, paymentId = PAYMENT_ID, buyerId = BUYER_ID, sellerId = 5L,
-            reason = RefundReason.CHANGE_OF_MIND, reasonDetail = null,
-            refundAmount = BigDecimal("30000"), isFullRefund = false
-        )
+        val refund = requestedRefund(orderId)
         refund.approve(BUYER_ID)
         refund.complete()
         refundRepository.save(refund)
     }
+
+    private fun saveRequestedRefund(orderId: Long) {
+        refundRepository.save(requestedRefund(orderId))
+    }
+
+    private fun requestedRefund(orderId: Long): Refund =
+        Refund.create(
+            orderId = orderId, paymentId = PAYMENT_ID, buyerId = BUYER_ID, sellerId = 5L,
+            reason = RefundReason.CHANGE_OF_MIND, reasonDetail = null,
+            refundAmount = BigDecimal("30000"), isFullRefund = false
+        )
 
     companion object {
         private const val TRANSACTION_ID = "txn-restore-1"

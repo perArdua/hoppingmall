@@ -204,7 +204,7 @@ class OrderSagaConsumer(
     fun compensateFailedConfirmation(eventId: String, event: PaymentCompletedEvent) {
         sagaCompensationMetrics.recordTriggered()
         val startTime = System.currentTimeMillis()
-        restoreReservationsBeforeCancel(event.orderId)
+        val reservationsRestored = restoreReservationsBeforeCancel(event.orderId)
         var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(event.orderId)
@@ -225,7 +225,11 @@ class OrderSagaConsumer(
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(event.orderId)
-            restorationRecorded = stockRestorationRecorder.recordItemsWithoutReservation(event.orderId)
+            restorationRecorded = if (reservationsRestored) {
+                stockRestorationRecorder.recordItemsWithoutReservation(event.orderId)
+            } else {
+                stockRestorationRecorder.recordUnlessRefundCompleted(event.orderId)
+            }
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -257,13 +261,14 @@ class OrderSagaConsumer(
         }
     }
 
-    private fun restoreReservationsBeforeCancel(orderId: Long) {
-        val order = orderRepository.findByIdOrNull(orderId) ?: return
-        if (order.status != OrderStatus.PAID || !order.isCancellable()) return
+    private fun restoreReservationsBeforeCancel(orderId: Long): Boolean {
+        val order = orderRepository.findByIdOrNull(orderId) ?: return false
+        if (order.status != OrderStatus.PAID || !order.isCancellable()) return false
         val reservationIds = orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
-        if (reservationIds.isEmpty()) return
+        if (reservationIds.isEmpty()) return true
         inventoryCommandPort.cancelReservations(reservationIds)
         inventoryCommandPort.cancelConfirmedReservations(reservationIds)
+        return true
     }
 
     private fun reconstructReservationIds(orderId: Long): List<String>? {

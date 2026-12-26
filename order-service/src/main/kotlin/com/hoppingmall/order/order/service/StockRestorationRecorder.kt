@@ -31,8 +31,13 @@ class StockRestorationRecorder(
     @Transactional(propagation = Propagation.MANDATORY)
     fun recordItemsWithoutReservation(orderId: Long): Boolean {
         if (orderItemRepository.findByOrderId(orderId).none { it.reservationId == null }) return false
+        return recordUnlessRefundCompleted(orderId)
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun recordUnlessRefundCompleted(orderId: Long): Boolean {
         if (refundRepository.existsByOrderIdAndStatusInAndDeletedAtIsNull(orderId, setOf(RefundStatus.COMPLETED))) {
-            log.warn("환불이 끝난 항목이 있어 예약 id 없는 항목의 재고 복원을 남기지 않음: orderId={}", orderId)
+            log.warn("끝난 환불이 있어 취소된 주문의 재고 복원을 남기지 않음: orderId={}", orderId)
             return false
         }
         record(orderId)
