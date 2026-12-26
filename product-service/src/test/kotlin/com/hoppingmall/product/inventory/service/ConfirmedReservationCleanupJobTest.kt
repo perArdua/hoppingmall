@@ -35,7 +35,7 @@ import java.time.LocalDateTime
 class ConfirmedReservationCleanupJobTest {
 
     private val server = ExpectedTerminalChecks("test-internal-token")
-    private val rows = ConfirmedRows(listOf("old-1", "old-2", "old-3", "old-4", "old-5"))
+    private var rows = ConfirmedRows(listOf("old-1", "old-2", "old-3", "old-4", "old-5"))
     private val meterRegistry = SimpleMeterRegistry()
     private val logger = LoggerFactory.getLogger(ConfirmedReservationCleanupJob::class.java) as Logger
     private val logs = ListAppender<ILoggingEvent>().apply { start() }
@@ -62,7 +62,72 @@ class ConfirmedReservationCleanupJobTest {
         assertThat(rows.remaining).containsExactly("old-2", "old-3", "old-5")
         assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 5, deleted = 2, failed = false, skipped = 1))
         assertThat(meterRegistry.meters.map { it.id.getTag("reason") }).containsExactly("cancelled_order")
-        assertThat(meterRegistry.get("inventory.reservation.confirmed_cleanup.skipped").counter().count()).isEqualTo(1.0)
+        assertThat(skippedCount()).isEqualTo(1.0)
+    }
+
+    @Test
+    fun 취소된_예약이_로그에_싣는_열_개를_넘어도_모두_남기고_모두_센다() {
+        val ids = (1..24).map { "old-$it" }
+        val cancelled = ids.filterIndexed { index, _ -> index % 2 == 0 }
+        rows = ConfirmedRows(ids)
+        expectCheck(ids, answer(ids.reversed(), cancelled.reversed()))
+
+        val result = job(server.adapter, batchSize = 500).cleanUp(LocalDateTime.now())
+
+        server.verify()
+        assertThat(rows.remaining).isEqualTo(cancelled)
+        assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 24, deleted = 12, failed = false, skipped = 12))
+        assertThat(skippedCount()).isEqualTo(12.0)
+    }
+
+    @Test
+    fun 끝난_예약이_하나뿐이고_취소된_것이면_남긴다() {
+        expectCheck(rows.remaining, answer(listOf("old-3"), listOf("old-3")))
+
+        val result = job(server.adapter, batchSize = 500).cleanUp(LocalDateTime.now())
+
+        server.verify()
+        assertThat(rows.remaining).hasSize(5)
+        assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 5, deleted = 0, failed = false, skipped = 1))
+        assertThat(skippedCount()).isEqualTo(1.0)
+    }
+
+    @Test
+    fun 가득_찬_500개가_모두_취소된_예약이면_모두_남기고_다음_쪽을_마저_정리한다() {
+        val ids = (1..502).map { "old-$it" }
+        rows = ConfirmedRows(ids)
+        expectCheck(ids.take(500), answer(ids.take(500), ids.take(500)))
+        expectCheck(ids.drop(500), answer(listOf("old-501"), emptyList()))
+
+        val result = job(server.adapter, batchSize = 500).cleanUp(LocalDateTime.now())
+
+        server.verify()
+        assertThat(rows.remaining).isEqualTo(ids - "old-501")
+        assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 502, deleted = 1, failed = false, skipped = 500))
+        assertThat(skippedCount()).isEqualTo(500.0)
+    }
+
+    @Test
+    fun 묻지_않은_예약이나_끝나지_않은_예약이_취소_목록에_있어도_지우고_세는_것이_달라지지_않는다() {
+        expectCheck(rows.remaining, answer(listOf("old-1", "old-2", "not-asked-1"), listOf("not-asked-1", "not-asked-2", "old-4", "old-2")))
+
+        val result = job(server.adapter, batchSize = 500).cleanUp(LocalDateTime.now())
+
+        server.verify()
+        assertThat(rows.remaining).containsExactly("old-2", "old-3", "old-4", "old-5")
+        assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 5, deleted = 1, failed = false, skipped = 1))
+        assertThat(skippedCount()).isEqualTo(1.0)
+    }
+
+    @Test
+    fun 남은_예약이_배치_크기에_딱_맞게_끝나면_더_묻지_않는다() {
+        expectCheck(rows.remaining, answer(rows.remaining, emptyList()))
+
+        val result = job(server.adapter, batchSize = 5).cleanUp(LocalDateTime.now())
+
+        server.verify()
+        assertThat(rows.remaining).isEmpty()
+        assertThat(result).isEqualTo(ConfirmedReservationCleanupJob.CleanupResult(asked = 5, deleted = 5, failed = false, skipped = 0))
     }
 
     @ParameterizedTest
@@ -102,6 +167,9 @@ class ConfirmedReservationCleanupJobTest {
             meterRegistry
         )
 
+    private fun skippedCount(): Double =
+        meterRegistry.get("inventory.reservation.confirmed_cleanup.skipped").counter().count()
+
     private fun expectCheck(reservationIds: List<String>, reply: GrpcReply) =
         server.expect({ asked -> assertThat(asked).isEqualTo(reservationIds) }, reply)
 
@@ -129,6 +197,10 @@ class ConfirmedReservationCleanupJobTest {
                 rowMapper.mapRow(row, index)!!
             }
 
-        override fun update(sql: String, vararg args: Any?): Int = args.dropLast(1).count { rows.remove(it as Long) != null }
+        override fun update(sql: String, vararg args: Any?): Int {
+            val ids = args.dropLast(1)
+            check(ids.isNotEmpty()) { "IN ()은 MySQL에서 문법 오류다" }
+            return ids.count { rows.remove(it as Long) != null }
+        }
     }
 }

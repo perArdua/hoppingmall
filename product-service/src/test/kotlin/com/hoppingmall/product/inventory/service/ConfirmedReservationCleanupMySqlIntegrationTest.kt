@@ -227,6 +227,46 @@ class ConfirmedReservationCleanupMySqlIntegrationTest : MySqlIntegrationTestSupp
     }
 
     @Test
+    fun 묻는_사이_상태만_바뀐_예약은_갱신_시각이_오래됐어도_지우지_않는다() {
+        insert("old-a", "CONFIRMED", old)
+        insert("old-b", "CONFIRMED", old)
+        expectCheck(listOf("old-a", "old-b")) { call ->
+            jdbcTemplate.update(
+                "UPDATE inventory_reservations SET status = 'CANCELLED', updated_at = ? WHERE reservation_id = 'old-a'",
+                Timestamp.valueOf(old)
+            )
+            answer(listOf("old-a", "old-b"))(call)
+        }
+
+        val result = job().cleanUp(now)
+
+        server.verify()
+        assertThat(result.deleted).isEqualTo(1)
+        assertThat(remaining()).containsExactly("old-a")
+        assertThat(statusOf("old-a")).isEqualTo("CANCELLED")
+    }
+
+    @Test
+    fun 묻는_사이_갱신_시각만_바뀐_예약은_확정_상태여도_지우지_않는다() {
+        insert("old-a", "CONFIRMED", old)
+        insert("old-b", "CONFIRMED", old)
+        expectCheck(listOf("old-a", "old-b")) { call ->
+            jdbcTemplate.update(
+                "UPDATE inventory_reservations SET updated_at = ? WHERE reservation_id = 'old-a'",
+                Timestamp.valueOf(now)
+            )
+            answer(listOf("old-a", "old-b"))(call)
+        }
+
+        val result = job().cleanUp(now)
+
+        server.verify()
+        assertThat(result.deleted).isEqualTo(1)
+        assertThat(remaining()).containsExactly("old-a")
+        assertThat(statusOf("old-a")).isEqualTo("CONFIRMED")
+    }
+
+    @Test
     fun 한_번에_묻는_예약은_500개를_넘지_않는다() {
         val ids = (1..501).map { "old-%04d".format(it) }
         jdbcTemplate.batchUpdate(INSERT_SQL, ids.map { arrayOf(it, PRODUCT_ID, "CONFIRMED", Timestamp.valueOf(old), Timestamp.valueOf(old), Timestamp.valueOf(old)) })
