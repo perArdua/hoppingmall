@@ -95,6 +95,14 @@ class GrpcSellerQueryServiceTest {
     }
 
     @Test
+    fun 가장_작은_사용자_id_1은_거절하지_않고_조회한다() {
+        whenever(sellerRepository.findNullableByUserId(1L)).thenReturn(null, Seller.fixture(userId = 1L).withId(SELLER_ID))
+
+        assertThat(statusOf { stub().findSellerByUserId(request(1L)) }).isEqualTo(Status.Code.NOT_FOUND)
+        assertThat(stub().findSellerByUserId(request(1L)).userId).isEqualTo(1L)
+    }
+
+    @Test
     fun DB_오류는_UNKNOWN이다() {
         whenever(sellerRepository.findNullableByUserId(any())).thenThrow(DataAccessResourceFailureException("연결 실패"))
 
