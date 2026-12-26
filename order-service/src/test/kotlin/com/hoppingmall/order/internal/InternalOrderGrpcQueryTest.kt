@@ -117,7 +117,7 @@ class InternalOrderGrpcQueryTest {
         whenever(orderItemRepository.findDeliveredItemsBySellerAndPeriod(any(), any(), any())).thenReturn(
             listOf(
                 item(21L, 5L, null, price = BigDecimal("10000.00"), quantity = 3),
-                item(20L, 6L, null, price = BigDecimal("0.10"), quantity = 1)
+                item(20L, 5L, null, price = BigDecimal("0.10"), quantity = 1)
             )
         )
 
@@ -135,7 +135,7 @@ class InternalOrderGrpcQueryTest {
                 }
                 items += orderItemResponse {
                     id = 20L
-                    orderId = 6L
+                    orderId = 5L
                     sellerId = SELLER_USER_ID
                     productId = 120L
                     productName = "상품 20"
@@ -160,12 +160,15 @@ class InternalOrderGrpcQueryTest {
     @Test
     fun 완료_환불은_저장소가_준_순서와_금액을_그대로_준다() {
         whenever(refundItemRepository.findSettlementRefundsBySellerAndPeriod(any(), any(), any())).thenReturn(
-            listOf(refund(1L, BigDecimal("50000.00")), refund(2L, BigDecimal("-3000.00")), refund(3L, BigDecimal("1E+4")))
+            listOf(
+                refund(1L, BigDecimal("50000.00")), refund(2L, BigDecimal("-3000.00")),
+                refund(3L, BigDecimal("1E+4")), refund(4L, BigDecimal("50000.00"))
+            )
         )
 
         assertThat(runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest()) }).isEqualTo(
             completedRefundListResponse {
-                refunds += listOf(1L to "50000.00", 2L to "-3000.00", 3L to "10000").map { (id, amount) ->
+                refunds += listOf(1L to "50000.00", 2L to "-3000.00", 3L to "10000", 4L to "50000.00").map { (id, amount) ->
                     completedRefundResponse {
                         refundId = id
                         refundAmount = amount
