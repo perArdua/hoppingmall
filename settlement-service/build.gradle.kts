@@ -31,6 +31,7 @@ extra["testcontainers.version"] = "1.21.4"
 
 dependencies {
 	implementation("com.hoppingmall:hoppingmall-common:0.0.1-SNAPSHOT")
+	implementation("com.hoppingmall:hoppingmall-proto:0.0.1-SNAPSHOT")
 	implementation("org.jetbrains.kotlin:kotlin-stdlib")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
@@ -49,6 +50,9 @@ dependencies {
 	implementation("io.micrometer:micrometer-registry-prometheus")
 	implementation("io.micrometer:micrometer-tracing-bridge-otel")
 	implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+	implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
+
+	implementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 
 	implementation("net.logstash.logback:logstash-logback-encoder:8.0")
 

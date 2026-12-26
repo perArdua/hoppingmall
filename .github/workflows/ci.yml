@@ -71,6 +71,7 @@ jobs:
             settlement_service:
               - 'settlement-service/**'
               - 'hoppingmall-common/**'
+              - 'hoppingmall-proto/**'
               - '.github/workflows/**'
             consistency_monitor:
               - 'consistency-monitor/**'
