@@ -82,7 +82,7 @@ class OrderSagaConsumerAvroRoundTripTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             KafkaEventMapper(objectMapper),

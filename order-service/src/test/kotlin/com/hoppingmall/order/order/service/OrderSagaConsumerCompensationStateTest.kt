@@ -90,7 +90,7 @@ class OrderSagaConsumerCompensationStateTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -105,7 +105,7 @@ class OrderSagaConsumerCompensationStateTest {
 
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, never()).cancelReservations(any())
         assertThat(order.status).isEqualTo(OrderStatus.SHIPPED)
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }
@@ -116,7 +116,7 @@ class OrderSagaConsumerCompensationStateTest {
 
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, never()).cancelReservations(any())
         assertThat(order.status).isEqualTo(OrderStatus.DELIVERED)
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }
@@ -127,7 +127,7 @@ class OrderSagaConsumerCompensationStateTest {
 
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, never()).cancelReservations(any())
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }
@@ -138,7 +138,7 @@ class OrderSagaConsumerCompensationStateTest {
 
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
-        verify(inventoryCommandPort).cancelReservation(RESERVATION_ID)
+        verify(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }

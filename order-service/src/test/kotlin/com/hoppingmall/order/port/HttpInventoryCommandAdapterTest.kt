@@ -90,16 +90,6 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 예약_취소_실패_시_예외를_발생시킨다() {
-        whenever(restTemplate.postForEntity(
-            any<String>(), eq(null), eq(Void::class.java)
-        )).thenThrow(RuntimeException("연결 실패"))
-
-        assertThatThrownBy { adapter.cancelReservation("rsv-1") }
-            .isInstanceOf(RuntimeException::class.java)
-    }
-
-    @Test
     fun 일괄_예약_취소_실패_시_예외를_발생시킨다() {
         whenever(restTemplate.postForEntity(
             any<String>(), any(), eq(Void::class.java)
@@ -123,16 +113,18 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 재고_증가를_수행한다() {
+    fun 재고_증가는_요청_키를_헤더로_보낸다() {
         whenever(restTemplate.postForEntity(
-            any<String>(), eq(null), eq(Void::class.java)
+            any<String>(), any(), eq(Void::class.java)
         )).thenReturn(ResponseEntity.ok().build())
 
-        adapter.increaseStock(1L, 5)
+        adapter.increaseStock(1L, 5, "order-1-item-2-restore")
 
-        org.mockito.kotlin.verify(restTemplate).postForEntity(
-            any<String>(), eq(null), eq(Void::class.java)
+        val request = argumentCaptor<org.springframework.http.HttpEntity<*>>()
+        verify(restTemplate).postForEntity(
+            eq("http://localhost:8083/internal/api/v1/inventory/1/increase?quantity=5"), request.capture(), eq(Void::class.java)
         )
+        assertThat(request.firstValue.headers.getFirst("X-Request-Key")).isEqualTo("order-1-item-2-restore")
     }
 
     @Test
@@ -195,11 +187,10 @@ class HttpInventoryCommandAdapterTest {
 
         adapter.confirmReservations(listOf("rsv-1"))
         adapter.cancelReservations(listOf("rsv-1"))
-        adapter.cancelReservation("rsv-1")
         adapter.reserveStock(1L, 1)
 
         val bodies = argumentCaptor<Any>()
-        verify(restTemplate, times(4)).postForEntity(any<String>(), bodies.capture(), any<Class<*>>())
+        verify(restTemplate, times(3)).postForEntity(any<String>(), bodies.capture(), any<Class<*>>())
         assertThat(bodies.allValues).noneMatch { it is org.springframework.http.HttpEntity<*> }
         verify(restTemplate, never()).exchange(
             any<String>(),
@@ -227,19 +218,6 @@ class HttpInventoryCommandAdapterTest {
             any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
         )
         return request.firstValue
-    }
-
-    @Test
-    fun 예약_취소를_수행한다() {
-        whenever(restTemplate.postForEntity(
-            any<String>(), eq(null), eq(Void::class.java)
-        )).thenReturn(ResponseEntity.ok().build())
-
-        adapter.cancelReservation("rsv-1")
-
-        org.mockito.kotlin.verify(restTemplate).postForEntity(
-            any<String>(), eq(null), eq(Void::class.java)
-        )
     }
 
     @Test

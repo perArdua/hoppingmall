@@ -88,7 +88,9 @@ class SagaTimeoutReversalPaymentFieldsTest {
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            mock(),
+            mock()
         )
     }
 

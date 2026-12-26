@@ -29,7 +29,9 @@ class SagaTimeoutScheduler(
     private val paymentQueryPort: PaymentQueryPort,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val transactionTemplate: TransactionTemplate,
-    private val sagaCompensationMetrics: SagaCompensationMetrics
+    private val sagaCompensationMetrics: SagaCompensationMetrics,
+    private val stockRestorationRecorder: StockRestorationRecorder,
+    private val stockRestorationDelivery: StockRestorationDelivery
 ) {
     private val logger = LoggerFactory.getLogger(SagaTimeoutScheduler::class.java)
 
@@ -64,6 +66,7 @@ class SagaTimeoutScheduler(
 
         val payment = resolveReversalPayment(timedOutSaga)
         restoreReservations(orderId)
+        var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return@execute false
@@ -81,6 +84,7 @@ class SagaTimeoutScheduler(
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(orderId)
+            restorationRecorded = stockRestorationRecorder.recordItemsWithoutReservation(orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -102,6 +106,7 @@ class SagaTimeoutScheduler(
         } ?: false
 
         if (compensated) {
+            if (restorationRecorded) stockRestorationDelivery.deliverNow(orderId)
             sagaCompensationMetrics.recordTimeoutTriggered()
             logger.warn("saga 타임아웃 보상 완료: orderId={}, eventId={}", orderId, eventId)
         }

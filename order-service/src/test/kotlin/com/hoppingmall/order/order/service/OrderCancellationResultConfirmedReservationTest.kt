@@ -57,8 +57,8 @@ class OrderCancellationResultConfirmedReservationTest {
     private val objectMapper = ObjectMapper()
 
     private fun createConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, mock()
     )
 
@@ -122,15 +122,14 @@ class OrderCancellationResultConfirmedReservationTest {
     }
 
     @Test
-    fun 결제_취소_완료를_받으면_기존_배치_취소와_단건_취소는_부르지_않는다() {
+    fun 결제_취소_완료를_받으면_확정_전_예약_취소도_부르고_재고_증가는_부르지_않는다() {
         val order = cancelRequestedOrder()
         stubCancelRequested(order)
 
         createConsumer().handleCancellationResult(cancellationCompletedMessage())
 
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-        verify(inventoryCommandPort, never()).cancelReservation(any())
-        verify(inventoryCommandPort, never()).increaseStock(any(), any())
+        verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-1", "rsv-2"))
+        verify(inventoryCommandPort, never()).increaseStock(any(), any(), any())
     }
 
     @Test

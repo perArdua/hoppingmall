@@ -35,10 +35,12 @@ class HttpInventoryCommandAdapter(
     }
 
     @CircuitBreaker(name = "inventory-command")
-    override fun increaseStock(productId: Long, quantity: Int) {
+    override fun increaseStock(productId: Long, quantity: Int, requestKey: String) {
+        val headers = org.springframework.http.HttpHeaders()
+        headers.set(INCREASE_REQUEST_KEY_HEADER, requestKey)
         restTemplate.postForEntity(
             "$productServiceUrl/internal/api/v1/inventory/$productId/increase?quantity=$quantity",
-            null,
+            org.springframework.http.HttpEntity<Void>(headers),
             Void::class.java
         )
     }
@@ -63,15 +65,6 @@ class HttpInventoryCommandAdapter(
             ConfirmationResponse::class.java
         )
         return response.body?.confirmed ?: false
-    }
-
-    @CircuitBreaker(name = "inventory-command")
-    override fun cancelReservation(reservationId: String) {
-        restTemplate.postForEntity(
-            "$productServiceUrl/internal/api/v1/inventory/reservations/$reservationId/cancel",
-            null,
-            Void::class.java
-        )
     }
 
     @CircuitBreaker(name = "inventory-command")
@@ -126,6 +119,7 @@ class HttpInventoryCommandAdapter(
         const val RESERVE_BUDGET_MS = 5000L
         const val RESPONSE_MARGIN_MS = 1000L
         const val REQUEST_KEY_HEADER = "X-Reservation-Request-Key"
+        const val INCREASE_REQUEST_KEY_HEADER = "X-Request-Key"
     }
 
     data class ReservationResponse(val reservationId: String = "")

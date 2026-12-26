@@ -81,7 +81,7 @@ class OrderSagaConsumerTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             kafkaEventMapper,
@@ -336,7 +336,7 @@ class OrderSagaConsumerTest {
         consumer.handlePaymentCompensation("{}")
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verify(inventoryCommandPort).cancelReservation("rsv-1")
+        verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
     }
 
     @Test

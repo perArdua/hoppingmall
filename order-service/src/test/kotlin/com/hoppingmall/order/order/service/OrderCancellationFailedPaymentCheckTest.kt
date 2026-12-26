@@ -88,8 +88,8 @@ class OrderCancellationFailedPaymentCheckTest {
             )
         )
         consumer = OrderCancellationResultConsumer(
-            orderRepository, orderItemRepository, sagaEventLogRepository,
-            inventoryCommandPort, transactionalEventPublisher,
+            orderRepository, sagaEventLogRepository,
+            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
             objectMapper, transactionTemplate, paymentQueryPort
         )
     }
@@ -151,21 +151,20 @@ class OrderCancellationFailedPaymentCheckTest {
     }
 
     @Test
-    fun 재고_복구가_실패해_다시_온_취소_실패_이벤트는_결제를_다시_조회하지_않고_재고_복구를_이어서_한다() {
+    fun 재고_복구가_실패해도_취소_실패_이벤트를_끝내고_다시_와도_결제를_다시_조회하지_않는다() {
         val order = cancelRequestedOrder()
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("CANCELLED"))
         Mockito.doThrow(RuntimeException("product 연결 실패")).doNothing()
             .`when`(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
 
-        assertThatThrownBy { consumer.handleCancellationResult(failedMessage(FAILED_EVENT_ID)) }
-            .isInstanceOf(RuntimeException::class.java)
+        consumer.handleCancellationResult(failedMessage(FAILED_EVENT_ID))
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
 
         consumer.handleCancellationResult(failedMessage(FAILED_EVENT_ID))
 
         verify(paymentQueryPort).findByOrderIdOrThrowIfUnavailable(ORDER_ID)
-        verify(inventoryCommandPort, Mockito.times(2)).cancelConfirmedReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort, Mockito.times(1)).cancelConfirmedReservations(listOf(RESERVATION_ID))
         assertThat(logs.getValue(FAILED_EVENT_ID).isFullyCompleted()).isTrue()
     }
 

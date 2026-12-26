@@ -120,7 +120,7 @@ class OrderCancellationSingleNotificationTest {
         val order = orderOf(OrderStatus.PAYING, OrderStatus.PAID)
         stubOrder(order)
         val consumer = OrderSagaConsumer(
-            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher, objectMapper, mock<KafkaEventMapper>(), transactionTemplate, mock<SagaCompensationMetrics>()
         )
 
@@ -143,8 +143,8 @@ class OrderCancellationSingleNotificationTest {
         whenever(orderRepository.findByStatusAndUpdatedAtBefore(eq(OrderStatus.CANCEL_REQUESTED), any(), any())).thenReturn(listOf(order))
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("CANCELLED"))
         val scheduler = OrderTimeoutScheduler(
-            orderRepository, orderItemRepository, mock<OrderCommandService>(), paymentQueryPort,
-            inventoryCommandPort, transactionalEventPublisher, transactionTemplate
+            orderRepository, mock<OrderCommandService>(), paymentQueryPort,
+            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher, transactionTemplate
         )
 
         scheduler.checkTimedOutOrders()
@@ -158,8 +158,8 @@ class OrderCancellationSingleNotificationTest {
     }
 
     private fun cancellationResultConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, paymentQueryPort
     )
 

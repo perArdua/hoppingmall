@@ -78,7 +78,7 @@ class OrderSagaReversalPaymentFieldsTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,

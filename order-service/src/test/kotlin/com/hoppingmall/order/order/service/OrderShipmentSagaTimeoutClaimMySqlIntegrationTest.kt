@@ -56,6 +56,8 @@ import javax.sql.DataSource
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,
     ShippingCommandServiceImpl::class,

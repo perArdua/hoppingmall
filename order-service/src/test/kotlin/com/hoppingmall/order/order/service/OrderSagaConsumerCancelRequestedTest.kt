@@ -28,6 +28,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -93,7 +94,7 @@ class OrderSagaConsumerCancelRequestedTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             KafkaEventMapper(objectMapper),
@@ -102,9 +103,8 @@ class OrderSagaConsumerCancelRequestedTest {
         )
         resultConsumer = OrderCancellationResultConsumer(
             orderRepository,
-            orderItemRepository,
             sagaEventLogRepository,
-            inventoryCommandPort,
+            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             transactionTemplate,
@@ -133,7 +133,7 @@ class OrderSagaConsumerCancelRequestedTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, times(1)).cancelReservations(any())
         verify(transactionalEventPublisher, never()).publishEvent(
             any(), any(), any(), any(), eq(KafkaTopics.NOTIFICATION), anyOrNull()
         )

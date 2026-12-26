@@ -13,7 +13,6 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -26,7 +25,6 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -65,6 +63,9 @@ class OrderSagaCompensationReservationCancelRetryTest {
     @Mock
     private lateinit var sagaCompensationMetrics: SagaCompensationMetrics
 
+    @Mock
+    private lateinit var stockRestorationRecorder: StockRestorationRecorder
+
     private lateinit var consumer: OrderSagaConsumer
 
     private lateinit var order: Order
@@ -99,7 +100,7 @@ class OrderSagaCompensationReservationCancelRetryTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, stockRestorationRecorder, StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -109,28 +110,27 @@ class OrderSagaCompensationReservationCancelRetryTest {
     }
 
     @Test
-    fun 예약_취소가_실패하면_예외를_올리고_보상을_끝난_것으로_표시하지_않는다() {
-        doThrow(ResourceAccessException("Connection refused")).whenever(inventoryCommandPort).cancelReservation(RESERVATION_ID)
+    fun 예약_취소가_실패해도_복원_행을_남기고_보상을_끝낸다() {
+        doThrow(ResourceAccessException("Connection refused")).whenever(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
 
-        assertThatThrownBy { consumer.handlePaymentCompensation(COMPENSATION_MESSAGE) }
-            .isInstanceOf(ResourceAccessException::class.java)
+        consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        assertThat(savedLog!!.isStepCompleted(SagaEventLog.LOCAL_COMPLETED)).isTrue()
-        assertThat(savedLog!!.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isFalse()
-        verify(sagaCompensationMetrics, never()).recordSuccess()
+        assertThat(savedLog!!.isFullyCompleted()).isTrue()
+        verify(stockRestorationRecorder).record(ORDER_ID)
+        verify(sagaCompensationMetrics).recordSuccess()
     }
 
     @Test
-    fun 예약_취소가_실패한_보상은_다시_전달되면_예약_취소를_다시_요청해_끝낸다() {
+    fun 예약_취소가_실패한_보상이_다시_전달돼도_예약_취소를_다시_요청하지_않는다() {
         doThrow(ResourceAccessException("Connection refused"))
             .doNothing()
-            .whenever(inventoryCommandPort).cancelReservation(RESERVATION_ID)
+            .whenever(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
 
-        runCatching { consumer.handlePaymentCompensation(COMPENSATION_MESSAGE) }
+        consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
-        verify(inventoryCommandPort, times(2)).cancelReservation(RESERVATION_ID)
+        verify(inventoryCommandPort, times(1)).cancelReservations(listOf(RESERVATION_ID))
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
     }
