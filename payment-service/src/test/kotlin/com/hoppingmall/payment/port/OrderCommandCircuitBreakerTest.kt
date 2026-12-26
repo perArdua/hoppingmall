@@ -4,6 +4,8 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -25,6 +27,7 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.StandardEnvironment
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -117,14 +120,15 @@ class OrderCommandCircuitBreakerTest {
         }
     }
 
-    @Test
-    fun 오류_코드를_읽을_수_없는_409는_실패로_센다() {
+    @ParameterizedTest
+    @ValueSource(strings = ["", "conflict", "<html>conflict</html>", "{}", """{"code":null,"message":"오류"}"""])
+    fun 오류_코드를_읽을_수_없는_409는_실패로_센다(body: String) {
         contextRunner.run { context ->
             val circuitBreaker = circuitBreaker(context)
             val calls = circuitBreaker.circuitBreakerConfig.minimumNumberOfCalls
             server(context)
                 .expect(ExpectedCount.times(calls), requestTo(CANCEL_URL))
-                .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.TEXT_PLAIN).body("conflict"))
+                .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.TEXT_PLAIN).body(body))
 
             repeat(calls) {
                 assertThatThrownBy { cancelOrder(context) }.isInstanceOf(HttpClientErrorException.Conflict::class.java)
@@ -194,6 +198,26 @@ class OrderCommandCircuitBreakerTest {
     }
 
     @Test
+    fun 주문_명령_서킷은_404와_400을_세지_않는_기본_설정을_이어받고_판정_클래스만_전체_환불_미완료_409를_가리는_것으로_바뀐다() {
+        contextRunner.run { context ->
+            val registry = context.getBean(CircuitBreakerRegistry::class.java)
+            val ignored = registry.circuitBreaker(ORDER_COMMAND).circuitBreakerConfig.ignoreExceptionPredicate
+            val ignoredByDefault = registry.circuitBreaker("name-not-in-application-yml").circuitBreakerConfig.ignoreExceptionPredicate
+            val answer = clientError(HttpStatus.CONFLICT, """{"code":"$REFUND_NOT_COMPLETED"}""")
+            val grpcNotFound = StatusRuntimeException(Status.NOT_FOUND)
+
+            listOf(HttpStatus.NOT_FOUND, HttpStatus.BAD_REQUEST).forEach { status ->
+                assertThat(ignored.test(clientError(status, ""))).describedAs("%s", status).isTrue()
+                assertThat(ignoredByDefault.test(clientError(status, ""))).describedAs("%s", status).isTrue()
+            }
+            assertThat(ignored.test(answer)).isTrue()
+            assertThat(ignoredByDefault.test(answer)).isFalse()
+            assertThat(ignored.test(grpcNotFound)).isFalse()
+            assertThat(ignoredByDefault.test(grpcNotFound)).isTrue()
+        }
+    }
+
+    @Test
     fun 주문_명령_서킷의_창과_임계값과_열림_대기는_기본_설정과_같다() {
         contextRunner.run { context ->
             val registry = context.getBean(CircuitBreakerRegistry::class.java)
@@ -225,6 +249,9 @@ class OrderCommandCircuitBreakerTest {
         circuitBreaker.eventPublisher.onIgnoredError { seen.add(it.throwable) }
         return seen
     }
+
+    private fun clientError(status: HttpStatus, body: String): HttpClientErrorException =
+        HttpClientErrorException.create(status, "", HttpHeaders(), body.toByteArray(), Charsets.UTF_8)
 
     private fun server(context: ApplicationContext) =
         context.getBean(MockServerRestTemplateCustomizer::class.java).server
