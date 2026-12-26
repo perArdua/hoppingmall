@@ -93,16 +93,16 @@ class RefundCompletionRedeliveryTest {
     fun 두_번째_항목의_재고_증가가_한_번_실패한_뒤_같은_이벤트가_다시_오면_재고_증가와_통계는_항목마다_한_번이다() {
         val event = refundEvent(isFullRefund = true)
         storedLog(event)
-        failOnceFor(102L).whenever(inventoryCommandPort).increaseStock(any(), any())
+        failOnceFor(102L).whenever(inventoryCommandPort).increaseStock(any(), any(), any())
 
         assertThatThrownBy { consumer.processRefundCompletion(event) }
             .isInstanceOf(IllegalStateException::class.java)
         consumer.processRefundCompletion(event)
 
-        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1)
-        verify(inventoryCommandPort, times(2)).increaseStock(102L, 2)
-        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"))
-        verify(productStatisticsPort, times(1)).incrementRefundStats(102L, 2L, BigDecimal("32000"))
+        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1, "refund-747-line-0")
+        verify(inventoryCommandPort, times(2)).increaseStock(102L, 2, "refund-747-line-1")
+        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"), "refund-747-line-0-stat")
+        verify(productStatisticsPort, times(1)).incrementRefundStats(102L, 2L, BigDecimal("32000"), "refund-747-line-1-stat")
         verify(orderCommandPort, times(1)).cancelOrder(100L)
     }
 
@@ -110,16 +110,16 @@ class RefundCompletionRedeliveryTest {
     fun 부분_환불에서_두_번째_항목의_통계가_한_번_실패한_뒤_같은_이벤트가_다시_오면_통계와_재고_증가는_항목마다_한_번이다() {
         val event = refundEvent(isFullRefund = false)
         storedLog(event)
-        failOnceFor(102L).whenever(productStatisticsPort).incrementRefundStats(any(), any(), any())
+        failOnceFor(102L).whenever(productStatisticsPort).incrementRefundStats(any(), any(), any(), any<String>())
 
         assertThatThrownBy { consumer.processRefundCompletion(event) }
             .isInstanceOf(IllegalStateException::class.java)
         consumer.processRefundCompletion(event)
 
-        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"))
-        verify(productStatisticsPort, times(2)).incrementRefundStats(102L, 2L, BigDecimal("32000"))
-        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1)
-        verify(inventoryCommandPort, times(1)).increaseStock(102L, 2)
+        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"), "refund-747-line-0-stat")
+        verify(productStatisticsPort, times(2)).incrementRefundStats(102L, 2L, BigDecimal("32000"), "refund-747-line-1-stat")
+        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1, "refund-747-line-0")
+        verify(inventoryCommandPort, times(1)).increaseStock(102L, 2, "refund-747-line-1")
     }
 
     @Test
@@ -130,10 +130,10 @@ class RefundCompletionRedeliveryTest {
         consumer.processRefundCompletion(event)
         consumer.processRefundCompletion(event)
 
-        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1)
-        verify(inventoryCommandPort, times(1)).increaseStock(102L, 2)
-        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"))
-        verify(productStatisticsPort, times(1)).incrementRefundStats(102L, 2L, BigDecimal("32000"))
+        verify(inventoryCommandPort, times(1)).increaseStock(101L, 1, "refund-747-line-0")
+        verify(inventoryCommandPort, times(1)).increaseStock(102L, 2, "refund-747-line-1")
+        verify(productStatisticsPort, times(1)).incrementRefundStats(101L, 1L, BigDecimal("15000"), "refund-747-line-0-stat")
+        verify(productStatisticsPort, times(1)).incrementRefundStats(102L, 2L, BigDecimal("32000"), "refund-747-line-1-stat")
         verify(orderCommandPort, times(1)).cancelOrder(100L)
     }
 }

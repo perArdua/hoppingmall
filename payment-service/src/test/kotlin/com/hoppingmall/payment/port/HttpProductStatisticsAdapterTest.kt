@@ -41,7 +41,7 @@ class HttpProductStatisticsAdapterTest {
             .andExpect(method(HttpMethod.POST))
             .andRespond(withSuccess("", MediaType.APPLICATION_JSON))
 
-        assertDoesNotThrow { adapter.incrementRefundStats(10L, 2L, BigDecimal("5000")) }
+        assertDoesNotThrow { adapter.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat") }
         server.verify()
     }
 
@@ -51,7 +51,7 @@ class HttpProductStatisticsAdapterTest {
             .andExpect(method(HttpMethod.POST))
             .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
 
-        assertThatThrownBy { adapter.incrementRefundStats(10L, 2L, BigDecimal("5000")) }
+        assertThatThrownBy { adapter.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat") }
             .isInstanceOf(HttpServerErrorException::class.java)
         server.verify()
     }

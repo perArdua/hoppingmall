@@ -70,7 +70,7 @@ class HttpProductStatisticsAdapterResilienceTest {
                 throw SocketTimeoutException("Read timed out")
             }
 
-        assertThatThrownBy { productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000")) }
+        assertThatThrownBy { productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat") }
             .isInstanceOf(Exception::class.java)
 
         assertThat(requests.get()).isEqualTo(1)
@@ -82,7 +82,7 @@ class HttpProductStatisticsAdapterResilienceTest {
         server.expect(ExpectedCount.once(), requestTo(statsUrl)).andRespond(withSuccess())
         circuitBreakerRegistry.circuitBreaker("inventory-command").transitionToForcedOpenState()
 
-        productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"))
+        productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat")
 
         server.verify()
     }
@@ -93,7 +93,7 @@ class HttpProductStatisticsAdapterResilienceTest {
         server.expect(ExpectedCount.times(5), requestTo(statsUrl)).andRespond(withServerError())
 
         repeat(5) {
-            assertThatThrownBy { productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000")) }
+            assertThatThrownBy { productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat") }
                 .isInstanceOf(Exception::class.java)
         }
 

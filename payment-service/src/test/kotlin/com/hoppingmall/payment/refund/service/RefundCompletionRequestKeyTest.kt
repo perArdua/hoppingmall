@@ -134,11 +134,21 @@ class RefundCompletionRequestKeyTest {
     }
 
     @Test
-    fun 주문_항목_id가_없는_예전_이벤트는_요청_키_없이_보낸다() {
-        consumer.handleRefundCompletionEvent(message(item(101L, null)))
+    fun 주문_항목_id가_없는_예전_이벤트는_항목의_순서로_만든_요청_키로_항목마다_반영된다() {
+        consumer.handleRefundCompletionEvent(message(item(101L, null), item(101L, null)))
 
-        assertThat(product.keysFor(INVENTORY_101)).containsExactly(null)
-        assertThat(product.keysFor(STATS_101)).containsExactly(null)
+        assertThat(product.keysFor(INVENTORY_101)).containsExactly("refund-747-line-0", "refund-747-line-1")
+        assertThat(product.appliedCount(INVENTORY_101)).isEqualTo(2)
+        assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-line-0-stat", "refund-747-line-1-stat")
+        assertThat(product.appliedCount(STATS_101)).isEqualTo(2)
+    }
+
+    @Test
+    fun 주문_항목_id가_일부_항목에만_없으면_없는_항목만_순서로_만든_요청_키를_쓴다() {
+        consumer.handleRefundCompletionEvent(message(item(101L, 9001L), item(101L, null)))
+
+        assertThat(product.keysFor(INVENTORY_101)).containsExactly("refund-747-item-9001", "refund-747-line-1")
+        assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-item-9001-stat", "refund-747-line-1-stat")
     }
 
     private class FakeProductServer : ResponseCreator {
