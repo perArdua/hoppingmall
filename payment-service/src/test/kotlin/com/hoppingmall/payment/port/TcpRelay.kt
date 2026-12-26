@@ -30,7 +30,6 @@ class TcpRelay(@Volatile var targetPort: Int) : AutoCloseable {
 
     fun dropConnections() {
         sockets.forEach { it.close() }
-        sockets.clear()
     }
 
     fun dropConnectionsAfterNextAnswerBytes() = dropAfterNextAnswerBytes.set(true)
