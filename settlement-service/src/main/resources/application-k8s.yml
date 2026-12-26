@@ -19,6 +19,15 @@ services:
   user-service:
     url: http://user-service.hoppingmall.svc.cluster.local:8082
 
+grpc:
+  client:
+    order-service:
+      address: dns:///order-service.hoppingmall.svc.cluster.local:9094
+      negotiation-type: plaintext
+    user-service:
+      address: dns:///user-service.hoppingmall.svc.cluster.local:9082
+      negotiation-type: plaintext
+
 management:
   endpoint:
     health:

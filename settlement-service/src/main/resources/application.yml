@@ -43,6 +43,8 @@ management:
   health:
     circuitbreakers:
       enabled: true
+    grpcChannel:
+      enabled: false
   metrics:
     tags:
       application: settlement-service
@@ -60,6 +62,16 @@ services:
     url: http://localhost:8084
   user-service:
     url: http://localhost:8082
+
+grpc:
+  client:
+    order-service:
+      address: dns:///localhost:9094
+      negotiation-type: plaintext
+      max-inbound-message-size: 64MB
+    user-service:
+      address: dns:///localhost:9082
+      negotiation-type: plaintext
 
 springdoc:
   api-docs:
