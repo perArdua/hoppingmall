@@ -23,18 +23,8 @@ class HttpProductStatisticsAdapter(
         .build()
 
     @CircuitBreaker(name = "product-statistics-command")
-    override fun incrementRefundStats(productId: Long, quantity: Long, amount: BigDecimal) {
-        post(productId, quantity, amount, null, null)
-    }
-
-    @CircuitBreaker(name = "product-statistics-command")
     override fun incrementRefundStats(productId: Long, quantity: Long, amount: BigDecimal, requestKey: String) {
         post(productId, quantity, amount, null, requestKey)
-    }
-
-    @CircuitBreaker(name = "product-statistics-command")
-    override fun incrementRefundStats(productId: Long, quantity: Long, amount: BigDecimal, productPrice: BigDecimal) {
-        post(productId, quantity, amount, productPrice, null)
     }
 
     @CircuitBreaker(name = "product-statistics-command")
@@ -48,7 +38,7 @@ class HttpProductStatisticsAdapter(
         post(productId, quantity, amount, productPrice, requestKey)
     }
 
-    private fun post(productId: Long, quantity: Long, amount: BigDecimal, productPrice: BigDecimal?, requestKey: String?) {
+    private fun post(productId: Long, quantity: Long, amount: BigDecimal, productPrice: BigDecimal?, requestKey: String) {
         restTemplate.postForEntity(
             "$productServiceUrl/internal/api/v1/product-statistics/$productId/refund?quantity=$quantity&amount=$amount",
             refundStatsEntity(productPrice, requestKey),
@@ -56,10 +46,10 @@ class HttpProductStatisticsAdapter(
         )
     }
 
-    private fun refundStatsEntity(productPrice: BigDecimal?, requestKey: String?): HttpEntity<RefundStatsRequest> {
+    private fun refundStatsEntity(productPrice: BigDecimal?, requestKey: String): HttpEntity<RefundStatsRequest> {
         val headers = HttpHeaders()
         headers.contentType = MediaType.APPLICATION_JSON
-        requestKey?.let { headers.set(REQUEST_KEY_HEADER, it) }
+        headers.set(REQUEST_KEY_HEADER, requestKey)
         return HttpEntity(RefundStatsRequest(productPrice), headers)
     }
 

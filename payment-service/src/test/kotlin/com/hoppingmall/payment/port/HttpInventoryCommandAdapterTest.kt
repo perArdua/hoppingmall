@@ -10,6 +10,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.client.MockRestServiceServer
+import org.springframework.test.web.client.match.MockRestRequestMatchers.header
 import org.springframework.test.web.client.match.MockRestRequestMatchers.method
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
@@ -29,9 +30,10 @@ class HttpInventoryCommandAdapterTest {
     fun 재고_복구_성공_시_정상_완료된다() {
         server.expect(requestTo("http://localhost:8083/internal/api/v1/inventory/10/increase?quantity=5"))
             .andExpect(method(HttpMethod.POST))
+            .andExpect(header("X-Request-Key", "refund-1-item-1"))
             .andRespond(withSuccess("", MediaType.APPLICATION_JSON))
 
-        assertDoesNotThrow { adapter.increaseStock(10L, 5) }
+        assertDoesNotThrow { adapter.increaseStock(10L, 5, "refund-1-item-1") }
         server.verify()
     }
 
@@ -41,7 +43,7 @@ class HttpInventoryCommandAdapterTest {
             .andExpect(method(HttpMethod.POST))
             .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
 
-        assertThatThrownBy { adapter.increaseStock(10L, 5) }
+        assertThatThrownBy { adapter.increaseStock(10L, 5, "refund-1-item-1") }
             .isInstanceOf(HttpServerErrorException::class.java)
 
         server.verify()
