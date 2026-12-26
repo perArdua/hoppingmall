@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.GrpcInterceptorOrder
 import io.grpc.Metadata
 import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
@@ -7,8 +8,10 @@ import io.grpc.ServerInterceptor
 import io.grpc.Status
 import net.devh.boot.grpc.server.interceptor.GrpcGlobalServerInterceptor
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.core.annotation.Order
 
 @GrpcGlobalServerInterceptor
+@Order(GrpcInterceptorOrder.INTERNAL_TOKEN)
 class InternalTokenServerInterceptor(
     @Value("\${internal.service.token}") private val expectedToken: String
 ) : ServerInterceptor {

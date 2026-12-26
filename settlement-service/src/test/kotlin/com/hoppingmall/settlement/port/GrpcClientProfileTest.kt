@@ -14,6 +14,7 @@ import com.hoppingmall.user.grpc.SellerByUserIdRequest
 import com.hoppingmall.user.grpc.SellerQueryServiceGrpc
 import net.devh.boot.grpc.client.config.GrpcChannelsProperties
 import net.devh.boot.grpc.client.inject.GrpcClient
+import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -59,6 +60,30 @@ class GrpcClientProfileTest {
             assertThat(it.header("traceparent")).isNotBlank()
             assertThat(it.millisLeft).isBetween(9_000L, 10_000L)
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [DOCKER, K8S])
+    fun 요청의_traceId와_globalTraceId를_싣고_추적_안쪽에서_한_번만_싣는다(profile: String) {
+        val context = startedWith(profile)
+        context.callee.answers(SettlementQuery.SELLER.bytes)
+        MDC.put("traceId", "caller-trace-1")
+        MDC.put("globalTraceId", "global-trace-1")
+
+        try {
+            SettlementQuery.SELLER.ask(context)
+        } finally {
+            MDC.clear()
+        }
+
+        val call = context.callee.calls.single()
+        assertThat(call.header("x-trace-id")).isEqualTo("caller-trace-1")
+        assertThat(call.header("x-global-trace-id")).isEqualTo("global-trace-1")
+        assertThat(
+            context.beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }
+        )
+            .filteredOn { it in setOf("TracingClientInterceptor", "GrpcRequestContextClientInterceptor") }
+            .containsExactly("TracingClientInterceptor", "GrpcRequestContextClientInterceptor")
     }
 
     @ParameterizedTest

@@ -1,5 +1,6 @@
 package com.hoppingmall.product.inventory.port
 
+import com.hoppingmall.common.grpc.GrpcClientRequestContextConfig
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.grpc.TerminalCheckResponse
@@ -238,6 +239,7 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
 
         private fun registerGrpcBeans(context: GenericApplicationContext) {
             context.registerBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
+            context.registerBean(GrpcClientRequestContextConfig::class.java, Supplier { GrpcClientRequestContextConfig() })
             context.registerBean(ProductRepository::class.java, Supplier { mock<ProductRepository>() })
             context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
