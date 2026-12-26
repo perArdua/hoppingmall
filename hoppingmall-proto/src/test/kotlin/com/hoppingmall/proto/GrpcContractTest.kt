@@ -10,6 +10,7 @@ import com.hoppingmall.payment.grpc.PaymentQuery
 import com.hoppingmall.product.grpc.ProductQuery
 import com.hoppingmall.reservation.grpc.ReservationLink
 import com.hoppingmall.user.grpc.MembershipQuery
+import com.hoppingmall.user.grpc.SellerQuery
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -26,7 +27,8 @@ class GrpcContractTest {
         OrderQuery.getDescriptor(),
         PaymentQuery.getDescriptor(),
         ProductQuery.getDescriptor(),
-        ReservationLink.getDescriptor()
+        ReservationLink.getDescriptor(),
+        SellerQuery.getDescriptor()
     )
 
     @Test
