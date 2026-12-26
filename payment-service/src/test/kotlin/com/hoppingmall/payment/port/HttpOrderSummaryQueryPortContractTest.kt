@@ -55,6 +55,24 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
     }
 
     @Test
+    fun 부른_서비스를_믿지_않는다는_답은_서킷이_실패로_센다() {
+        callee.rejectsCaller()
+
+        assertQueryFails()
+
+        assertAskedOnceAndRecordedAsFailure()
+    }
+
+    @Test
+    fun 받는_쪽_상태와_부딪힌다는_답은_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
+        callee.reportsConflict()
+
+        assertQueryFails()
+
+        assertAskedOnceAndRecordedAsFailure()
+    }
+
+    @Test
     fun 재시도는_세_번으로_설정돼_있지만_서킷의_대체_메서드가_예외를_먼저_바꿔_한_번도_다시_부르지_않는다() {
         val retry = retryRegistry.retry("order-query")
         val failedWithoutRetry = retry.metrics.numberOfFailedCallsWithoutRetryAttempt

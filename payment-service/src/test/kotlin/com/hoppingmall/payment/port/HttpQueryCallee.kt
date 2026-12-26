@@ -69,7 +69,7 @@ class HttpQueryCallee : QueryCallee, AutoCloseable {
 
     override fun rejectsCaller() = respondsWith(401)
 
-    override fun reportsConflict() = respondsWith(409)
+    fun reportsConflict() = respondsWith(409)
 
     override fun fails() = respondsWith(500)
 

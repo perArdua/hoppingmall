@@ -4,7 +4,6 @@ interface QueryCallee {
     fun saysAbsent()
     fun rejectsRequest()
     fun rejectsCaller()
-    fun reportsConflict()
     fun fails()
     fun isTemporarilyUnavailable()
     fun isUnreachable()

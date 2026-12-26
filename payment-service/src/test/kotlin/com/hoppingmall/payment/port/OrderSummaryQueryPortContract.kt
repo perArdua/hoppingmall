@@ -72,21 +72,12 @@ abstract class OrderSummaryQueryPortContract {
     }
 
     @Test
-    fun 부른_서비스를_믿지_않는다는_답은_조회_실패_예외이고_서킷이_실패로_센다() {
+    fun 부른_서비스를_믿지_않는다는_답은_조회_실패_예외이고_다시_묻지_않는다() {
         callee.rejectsCaller()
 
         assertQueryFails()
 
-        assertAskedOnceAndRecordedAsFailure()
-    }
-
-    @Test
-    fun 받는_쪽_상태와_부딪힌다는_답은_조회_실패_예외이고_서킷이_실패로_센다() {
-        callee.reportsConflict()
-
-        assertQueryFails()
-
-        assertAskedOnceAndRecordedAsFailure()
+        assertThat(callee.timesAsked()).isEqualTo(1)
     }
 
     @Test
