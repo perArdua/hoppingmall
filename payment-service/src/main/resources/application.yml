@@ -130,15 +130,6 @@ resilience4j:
   retry:
     retryAspectOrder: 1
     configs:
-      default:
-        maxAttempts: 3
-        waitDuration: 500ms
-        enableExponentialBackoff: true
-        exponentialBackoffMultiplier: 2
-        retryExceptions:
-          - java.io.IOException
-          - java.util.concurrent.TimeoutException
-          - org.springframework.web.client.ResourceAccessException
       grpc:
         maxAttempts: 3
         waitDuration: 500ms
@@ -147,9 +138,6 @@ resilience4j:
         retryExceptions:
           - io.grpc.StatusRuntimeException
           - java.io.IOException
-    instances:
-      order-query:
-        baseConfig: default
 
 springdoc:
   default-flat-param-object: true
