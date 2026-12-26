@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.slf4j.LoggerFactory
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.support.TransactionTemplate
@@ -25,9 +27,10 @@ import java.time.LocalDateTime
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
-    @Test
-    fun product가_닿으면_취소가_끝나기_전에_재고가_돌아오고_행이_끝난다() {
-        val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-1", "CLAIMED"))
+    @ParameterizedTest
+    @EnumSource(OrderStatus::class, names = ["CREATED", "PAYING"])
+    fun product가_닿으면_취소가_끝나기_전에_재고가_돌아오고_행이_끝난다(status: OrderStatus) {
+        val orderId = saveOrder(status, OrderedItem(PRODUCT_A, 3, "rsv-1", "CLAIMED"))
 
         orderCommandService.cancelOrder(BUYER_ID, orderId)
 
@@ -42,6 +45,20 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         productServer.stop()
 
         orderCommandService.cancelOrder(BUYER_ID, orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("PENDING")
+        productServer.start()
+        runStockRestorationWhenDue()
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 결제_대기_주문이_결제_취소_이벤트로_취소될_때_product가_닿지_않아도_재고는_나중에_돌아온다() {
+        val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-1", "CLAIMED"))
+        productServer.stop()
+
+        orderSagaConsumer.handlePaymentCompensation(paymentCancelledMessage(orderId, "payment-cancelled-unpaid-1"))
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertThat(restoration(orderId)!!["status"]).isEqualTo("PENDING")
