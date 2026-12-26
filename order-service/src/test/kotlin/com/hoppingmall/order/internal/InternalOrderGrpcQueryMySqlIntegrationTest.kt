@@ -4,6 +4,8 @@ import com.hoppingmall.order.grpc.GrpcOrderQueryService
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.SellerPeriodRequest
 import com.hoppingmall.order.grpc.TerminalCheckRequest
+import com.hoppingmall.order.grpc.orderItemResponse
+import com.hoppingmall.order.grpc.orderSummaryResponse
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -28,12 +30,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@DisplayName("내부 조회 HTTP API와 gRPC 서비스가 같은 값을 답하는지 MySQL 통합 테스트")
+@DisplayName("주문·정산용 내부 조회 gRPC가 답하는 값 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class InternalOrderGrpcEquivalenceMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
-
-    @Autowired
-    private lateinit var http: InternalOrderController
+class InternalOrderGrpcQueryMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     @Autowired
     private lateinit var grpc: GrpcOrderQueryService
@@ -58,18 +57,23 @@ class InternalOrderGrpcEquivalenceMySqlIntegrationTest : OrderMySqlServiceTestSu
     }
 
     @Test
-    fun 주문_요약이_같다() {
-        val orderId = order("DELIVERED", DAY.atTime(12, 0), totalAmount = BigDecimal("12345.5"))
+    fun 주문_요약은_저장된_주문의_값이다() {
+        val savedId = order("DELIVERED", DAY.atTime(12, 0), totalAmount = BigDecimal("12345.5"))
 
-        val overGrpc = runBlocking { grpc.getOrderSummary(OrderIdRequest.newBuilder().setOrderId(orderId).build()) }
+        val overGrpc = runBlocking { grpc.getOrderSummary(OrderIdRequest.newBuilder().setOrderId(savedId).build()) }
 
-        assertThat(overGrpc.asHttpDto()).isEqualTo(http.getOrder(orderId).body!!.data)
-        assertThat(overGrpc.totalAmount).isEqualTo("12345.50")
-        assertThat(overGrpc.status).isEqualTo("DELIVERED")
+        assertThat(overGrpc).isEqualTo(
+            orderSummaryResponse {
+                orderId = savedId
+                buyerId = BUYER_ID
+                totalAmount = "12345.50"
+                status = "DELIVERED"
+            }
+        )
     }
 
     @Test
-    fun 끝난_예약과_그중_취소된_예약이_같다() {
+    fun 끝난_예약을_주고_그중_취소된_예약을_따로_준다() {
         val now = LocalDateTime.now()
         val cancelled = order("CANCELLED", now.minusDays(40))
         val refunded = order("REFUNDED", now.minusDays(40))
@@ -82,50 +86,56 @@ class InternalOrderGrpcEquivalenceMySqlIntegrationTest : OrderMySqlServiceTestSu
         item(paid, reservationId = "rsv-shared")
         val asked = listOf("rsv-refunded", "rsv-unknown", "rsv-shared", "rsv-recent", "rsv-cancelled", "rsv-refunded")
 
-        val overHttp = http.terminalCheck(InternalOrderController.TerminalCheckRequest(asked)).body!!.data
         val overGrpc = runBlocking {
             grpc.checkOrdersTerminal(TerminalCheckRequest.newBuilder().addAllReservationIds(asked).build())
-        }.asHttpDto()
+        }
 
-        assertThat(overGrpc).isEqualTo(overHttp)
-        assertThat(overGrpc.terminalReservationIds).containsExactly("rsv-cancelled", "rsv-refunded")
-        assertThat(overGrpc.cancelledReservationIds).containsExactly("rsv-cancelled")
+        assertThat(overGrpc.terminalReservationIdsList).containsExactly("rsv-cancelled", "rsv-refunded")
+        assertThat(overGrpc.cancelledReservationIdsList).containsExactly("rsv-cancelled")
     }
 
     @Test
-    fun 배송_완료_항목은_하루_경계마다_같은_항목과_같은_값이다() {
-        val itemIds = BOUNDARY_TIMES.map { item(order("DELIVERED", appTime(it)), price = BigDecimal("1999.99"), quantity = 3) }
+    fun 배송_완료_항목은_하루_경계로_나뉘고_저장된_값_그대로다() {
+        val delivered = BOUNDARY_TIMES.map { deliveredAt ->
+            val savedOrderId = order("DELIVERED", appTime(deliveredAt))
+            val savedItemId = item(savedOrderId, price = BigDecimal("1999.99"), quantity = 3)
+            orderItemResponse {
+                id = savedItemId
+                orderId = savedOrderId
+                sellerId = SELLER_USER_ID
+                productId = 100L
+                productName = "상품"
+                productPrice = "1999.99"
+                quantity = 3
+                totalPrice = "5999.97"
+            }
+        }
         item(order("DELIVERED", appTime(DAY.atTime(12, 0))), sellerUserId = OTHER_SELLER_USER_ID)
 
         val overGrpcByDay = DAYS.associateWith { day ->
-            val overHttp = http.getDeliveredOrderItems(SELLER_USER_ID, day.atStartOfDay(), day.plusDays(1).atStartOfDay()).body!!
-            val overGrpc = runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest(day)) }.asHttpDtos()
-            assertThat(overGrpc).containsExactlyInAnyOrderElementsOf(overHttp)
-            overGrpc
+            runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest(day)) }.itemsList
         }
 
-        assertThat(overGrpcByDay.getValue(DAY).map { it.id }).containsExactlyInAnyOrderElementsOf(itemIds.take(2))
-        assertThat(overGrpcByDay.getValue(NEXT_DAY).map { it.id }).containsExactlyInAnyOrderElementsOf(itemIds.drop(2))
-        assertThat(overGrpcByDay.values.flatten().map { it.totalPrice }).containsOnly(BigDecimal("5999.97"))
+        assertThat(overGrpcByDay.getValue(DAY)).containsExactlyInAnyOrderElementsOf(delivered.take(2))
+        assertThat(overGrpcByDay.getValue(NEXT_DAY)).containsExactlyInAnyOrderElementsOf(delivered.drop(2))
+        assertThat((DAYS - DAY - NEXT_DAY).flatMap { overGrpcByDay.getValue(it) }).isEmpty()
     }
 
     @Test
-    fun 완료_환불은_하루_경계마다_같은_환불을_id_순서와_같은_금액으로_준다() {
+    fun 완료_환불은_하루_경계로_나뉘고_id_순서와_차감할_금액으로_준다() {
         val orderId = order("DELIVERED", appTime(DAY.minusDays(3).atStartOfDay()))
         val itemId = item(orderId, price = BigDecimal("53000"), quantity = 4)
         val refundIds = BOUNDARY_TIMES.reversed().map { completedRefund(orderId, itemId, appTime(it)) }
 
         val overGrpcByDay = DAYS.associateWith { day ->
-            val overHttp = http.getCompletedRefunds(SELLER_USER_ID, day.atStartOfDay(), day.plusDays(1).atStartOfDay()).body!!
-            val overGrpc = runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest(day)) }.asHttpDtos()
-            assertThat(overGrpc).isEqualTo(overHttp)
-            overGrpc
+            runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest(day)) }.refundsList
         }
 
-        assertThat(overGrpcByDay.getValue(DAY).map { it.id }).containsExactlyElementsOf(refundIds.drop(2))
-        assertThat(overGrpcByDay.getValue(NEXT_DAY).map { it.id }).containsExactlyElementsOf(refundIds.take(2))
+        assertThat(overGrpcByDay.getValue(DAY).map { it.refundId }).containsExactlyElementsOf(refundIds.drop(2))
+        assertThat(overGrpcByDay.getValue(NEXT_DAY).map { it.refundId }).containsExactlyElementsOf(refundIds.take(2))
+        assertThat((DAYS - DAY - NEXT_DAY).flatMap { overGrpcByDay.getValue(it) }).isEmpty()
         assertThat(overGrpcByDay.values.flatten()).allSatisfy {
-            assertThat(it.refundAmount).isEqualByComparingTo("50000")
+            assertThat(BigDecimal(it.refundAmount)).isEqualByComparingTo("50000")
         }
     }
 

@@ -4,12 +4,16 @@ import com.hoppingmall.order.grpc.GrpcOrderQueryService
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.SellerPeriodRequest
 import com.hoppingmall.order.grpc.TerminalCheckRequest
+import com.hoppingmall.order.grpc.completedRefundListResponse
+import com.hoppingmall.order.grpc.completedRefundResponse
+import com.hoppingmall.order.grpc.orderItemListResponse
+import com.hoppingmall.order.grpc.orderItemResponse
+import com.hoppingmall.order.grpc.orderSummaryResponse
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.SettlementRefundProjection
 import io.grpc.Status
@@ -24,7 +28,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -34,36 +37,40 @@ import java.time.LocalDateTime
 import java.util.Optional
 import java.util.TimeZone
 
-@DisplayName("내부 조회 HTTP API와 gRPC 서비스가 같은 값을 답하는지")
+@DisplayName("주문·정산용 내부 조회 gRPC가 답하는 값")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-class InternalOrderGrpcEquivalenceTest {
+class InternalOrderGrpcQueryTest {
 
     private val orderRepository: OrderRepository = mock()
     private val orderItemRepository: OrderItemRepository = mock()
     private val refundItemRepository: RefundItemRepository = mock()
     private val queryService = InternalOrderQueryService(orderRepository, orderItemRepository, refundItemRepository)
-    private val http = InternalOrderController(orderRepository, mock(), queryService)
     private val grpc = GrpcOrderQueryService(orderRepository, orderItemRepository, mock(), queryService)
 
     @Test
     fun 주문_요약의_총액은_소수_둘째_자리까지_반올림하고_상태는_enum_이름이다() {
-        mapOf("15000" to "15000.00", "12345.5" to "12345.50", "100.005" to "100.01").forEach { (stored, expected) ->
-            whenever(orderRepository.findById(42L)).thenReturn(Optional.of(order(42L, OrderStatus.PAYING, BigDecimal(stored))))
+        listOf(
+            Triple("15000", OrderStatus.PAYING, "15000.00"),
+            Triple("12345.5", OrderStatus.CREATED, "12345.50"),
+            Triple("100.005", OrderStatus.PAID, "100.01")
+        ).forEach { (stored, orderStatus, expected) ->
+            whenever(orderRepository.findById(42L)).thenReturn(Optional.of(order(42L, orderStatus, BigDecimal(stored))))
 
-            val overGrpc = runBlocking { grpc.getOrderSummary(orderIdRequest(42L)) }
-
-            assertThat(overGrpc.asHttpDto()).isEqualTo(http.getOrder(42L).body!!.data)
-            assertThat(overGrpc.totalAmount).isEqualTo(expected)
-            assertThat(overGrpc.status).isEqualTo("PAYING")
-            assertThat(overGrpc.buyerId).isEqualTo(BUYER_ID)
+            assertThat(runBlocking { grpc.getOrderSummary(orderIdRequest(42L)) }).isEqualTo(
+                orderSummaryResponse {
+                    orderId = 42L
+                    buyerId = BUYER_ID
+                    totalAmount = expected
+                    status = orderStatus.name
+                }
+            )
         }
     }
 
     @Test
-    fun 없는_주문은_HTTP가_주문_없음_예외이고_gRPC가_NOT_FOUND다() {
+    fun 없는_주문은_NOT_FOUND다() {
         whenever(orderRepository.findById(99L)).thenReturn(Optional.empty())
 
-        assertThatThrownBy { http.getOrder(99L) }.isInstanceOf(OrderNotFoundException::class.java)
         assertThatThrownBy { runBlocking { grpc.getOrderSummary(orderIdRequest(99L)) } }
             .isInstanceOfSatisfying(StatusException::class.java) {
                 assertThat(it.status.code).isEqualTo(Status.Code.NOT_FOUND)
@@ -87,30 +94,26 @@ class InternalOrderGrpcEquivalenceTest {
             "rsv-refunded"
         )
 
-        val overHttp = overHttpTerminal(asked)
-        val overGrpc = overGrpcTerminal(asked)
+        val overGrpc = terminalCheck(asked)
 
-        assertThat(overGrpc).isEqualTo(overHttp)
-        assertThat(overGrpc.terminalReservationIds).containsExactly("rsv-cancelled", "rsv-ended", "rsv-refunded")
-        assertThat(overGrpc.cancelledReservationIds).containsExactly("rsv-cancelled", "rsv-ended")
+        assertThat(overGrpc.terminalReservationIdsList).containsExactly("rsv-cancelled", "rsv-ended", "rsv-refunded")
+        assertThat(overGrpc.cancelledReservationIdsList).containsExactly("rsv-cancelled", "rsv-ended")
         val queried = argumentCaptor<Collection<String>>()
-        verify(orderItemRepository, times(2)).findByReservationIdIn(queried.capture())
-        assertThat(queried.secondValue).containsExactlyElementsOf(queried.firstValue)
-        assertThat(queried.secondValue).containsExactlyElementsOf(asked.distinct())
+        verify(orderItemRepository).findByReservationIdIn(queried.capture())
+        assertThat(queried.firstValue).containsExactlyElementsOf(asked.distinct())
     }
 
     @Test
-    fun 빈_예약_목록은_둘_다_조회하지_않고_빈_답을_준다() {
-        val overGrpc = overGrpcTerminal(emptyList())
+    fun 빈_예약_목록은_조회하지_않고_빈_답을_준다() {
+        val overGrpc = terminalCheck(emptyList())
 
-        assertThat(overGrpc).isEqualTo(overHttpTerminal(emptyList()))
-        assertThat(overGrpc.terminalReservationIds).isEmpty()
-        assertThat(overGrpc.cancelledReservationIds).isEmpty()
+        assertThat(overGrpc.terminalReservationIdsList).isEmpty()
+        assertThat(overGrpc.cancelledReservationIdsList).isEmpty()
         verifyNoInteractions(orderItemRepository, orderRepository)
     }
 
     @Test
-    fun 배송_완료_항목은_모든_값이_같고_구매자_id는_비어_있다() {
+    fun 배송_완료_항목은_저장소가_준_순서로_모든_값을_주고_구매자_id는_비워_둔다() {
         whenever(orderItemRepository.findDeliveredItemsBySellerAndPeriod(any(), any(), any())).thenReturn(
             listOf(
                 item(21L, 5L, null, price = BigDecimal("10000.00"), quantity = 3),
@@ -118,13 +121,30 @@ class InternalOrderGrpcEquivalenceTest {
             )
         )
 
-        val overHttp = http.getDeliveredOrderItems(SELLER_USER_ID, START, END).body!!
-        val overGrpc = runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest()) }
-
-        assertThat(overGrpc.asHttpDtos()).isEqualTo(overHttp)
-        assertThat(overGrpc.itemsList.map { it.id }).containsExactly(21L, 20L)
-        assertThat(overGrpc.itemsList.map { it.totalPrice }).containsExactly("30000.00", "0.10")
-        assertThat(overGrpc.itemsList.map { it.buyerId }).containsOnly(0L)
+        assertThat(runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest()) }).isEqualTo(
+            orderItemListResponse {
+                items += orderItemResponse {
+                    id = 21L
+                    orderId = 5L
+                    sellerId = SELLER_USER_ID
+                    productId = 121L
+                    productName = "상품 21"
+                    productPrice = "10000.00"
+                    quantity = 3
+                    totalPrice = "30000.00"
+                }
+                items += orderItemResponse {
+                    id = 20L
+                    orderId = 6L
+                    sellerId = SELLER_USER_ID
+                    productId = 120L
+                    productName = "상품 20"
+                    productPrice = "0.10"
+                    quantity = 1
+                    totalPrice = "0.10"
+                }
+            }
+        )
     }
 
     @Test
@@ -143,21 +163,32 @@ class InternalOrderGrpcEquivalenceTest {
             listOf(refund(1L, BigDecimal("50000.00")), refund(2L, BigDecimal("-3000.00")), refund(3L, BigDecimal("1E+4")))
         )
 
-        val overHttp = http.getCompletedRefunds(SELLER_USER_ID, START, END).body!!
-        val overGrpc = runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest()) }
-
-        assertThat(overGrpc.refundsList.map { it.refundId }).isEqualTo(overHttp.map { it.id })
-        assertThat(overGrpc.refundsList.map { it.refundAmount }).isEqualTo(overHttp.map { it.refundAmount.toPlainString() })
-        assertThat(overGrpc.refundsList.map { it.refundAmount }).containsExactly("50000.00", "-3000.00", "10000")
+        assertThat(runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest()) }).isEqualTo(
+            completedRefundListResponse {
+                refunds += listOf(1L to "50000.00", 2L to "-3000.00", 3L to "10000").map { (id, amount) ->
+                    completedRefundResponse {
+                        refundId = id
+                        refundAmount = amount
+                    }
+                }
+            }
+        )
     }
 
     @Test
-    fun 정산_기간은_앱_시간대가_UTC여도_둘_다_한국_시각으로_읽어_소수_초까지_같은_시각으로_묻는다() {
+    fun 배송_완료_항목이나_완료_환불이_없으면_빈_목록이다() {
+        whenever(orderItemRepository.findDeliveredItemsBySellerAndPeriod(any(), any(), any())).thenReturn(emptyList())
+        whenever(refundItemRepository.findSettlementRefundsBySellerAndPeriod(any(), any(), any())).thenReturn(emptyList())
+
+        assertThat(runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest()) }.itemsList).isEmpty()
+        assertThat(runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest()) }.refundsList).isEmpty()
+    }
+
+    @Test
+    fun 정산_기간은_앱_시간대가_UTC여도_한국_시각으로_읽어_소수_초까지_같은_시각으로_묻는다() {
         val applicationZone = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            http.getDeliveredOrderItems(SELLER_USER_ID, START, END)
-            http.getCompletedRefunds(SELLER_USER_ID, START, END)
             runBlocking {
                 grpc.findDeliveredItemsBySellerAndPeriod(periodRequest())
                 grpc.findCompletedRefundsBySellerAndPeriod(periodRequest())
@@ -168,16 +199,13 @@ class InternalOrderGrpcEquivalenceTest {
 
         val startInUtc = LocalDateTime.of(2026, 11, 13, 15, 0)
         val endInUtc = LocalDateTime.of(2026, 11, 14, 14, 59, 59, 500_000_000)
-        verify(orderItemRepository, times(2)).findDeliveredItemsBySellerAndPeriod(SELLER_USER_ID, startInUtc, endInUtc)
-        verify(refundItemRepository, times(2)).findSettlementRefundsBySellerAndPeriod(SELLER_USER_ID, startInUtc, endInUtc)
+        verify(orderItemRepository).findDeliveredItemsBySellerAndPeriod(SELLER_USER_ID, startInUtc, endInUtc)
+        verify(refundItemRepository).findSettlementRefundsBySellerAndPeriod(SELLER_USER_ID, startInUtc, endInUtc)
     }
 
-    private fun overHttpTerminal(reservationIds: List<String>) =
-        http.terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds)).body!!.data!!
-
-    private fun overGrpcTerminal(reservationIds: List<String>) = runBlocking {
+    private fun terminalCheck(reservationIds: List<String>) = runBlocking {
         grpc.checkOrdersTerminal(TerminalCheckRequest.newBuilder().addAllReservationIds(reservationIds).build())
-    }.asHttpDto()
+    }
 
     private fun orderIdRequest(orderId: Long) = OrderIdRequest.newBuilder().setOrderId(orderId).build()
 
@@ -215,10 +243,9 @@ class InternalOrderGrpcEquivalenceTest {
     companion object {
         private const val SELLER_USER_ID = 7L
         private const val BUYER_ID = 3L
-        private val START = LocalDateTime.of(2026, 11, 14, 0, 0)
-        private val END = LocalDateTime.of(2026, 11, 14, 23, 59, 59, 500_000_000)
 
         private val PATHS = mapOf(
+            OrderStatus.CREATED to emptyList(),
             OrderStatus.PAYING to listOf(OrderStatus.PAYING),
             OrderStatus.CANCELLED to listOf(OrderStatus.CANCELLED),
             OrderStatus.REFUNDED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED),

@@ -1,11 +1,14 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
+import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -94,10 +97,11 @@ class OrderTerminalCheckMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(terminalCheck(asked)).containsExactly("rsv-250")
     }
 
-    private fun terminalCheck(reservationIds: List<String>): List<String> =
-        InternalOrderController(orderRepository, mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock()))
-            .terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
-            .body!!.data!!.terminalReservationIds
+    private fun terminalCheck(reservationIds: List<String>): List<String> = runBlocking {
+        GrpcOrderQueryService(
+            orderRepository, orderItemRepository, mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock())
+        ).checkOrdersTerminal(TerminalCheckRequest.newBuilder().addAllReservationIds(reservationIds).build())
+    }.terminalReservationIdsList
 
     private fun saveOrder(status: OrderStatus, daysAgo: Long, vararg reservationIds: String?): Long {
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("10000"))
