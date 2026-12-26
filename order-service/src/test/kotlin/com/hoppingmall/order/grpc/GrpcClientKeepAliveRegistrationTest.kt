@@ -71,7 +71,7 @@ class GrpcClientKeepAliveRegistrationTest {
 
     private companion object {
         val GRPC_CLIENT_CLASS = Regex(""".+\.grpc\.Grpc(\w+Adapter|Client\w*Config)""")
-        val CLIENT_NAME = Regex("""@GrpcClient\(\s*(?:value\s*=\s*)?"([^"]+)"""")
+        val CLIENT_NAME = Regex("""\bGrpcClient\(\s*(?:value\s*=\s*)?"([^"]+)"""")
         val HAND_BUILT_CHANNEL = Regex("ChannelBuilder|GrpcChannelFactory|GrpcChannelConfigurer|keepAlive|idleTimeout")
     }
 }
