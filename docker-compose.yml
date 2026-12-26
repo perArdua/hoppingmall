@@ -353,7 +353,7 @@ services:
       redis-cluster-init:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: docker,grpc
+      SPRING_PROFILES_ACTIVE: docker
       GATEWAY_IDENTITY_SECRET: ${GATEWAY_IDENTITY_SECRET:?.env에 GATEWAY_IDENTITY_SECRET을 설정하세요}
       GATEWAY_IDENTITY_PREVIOUS_SECRET: ${GATEWAY_IDENTITY_PREVIOUS_SECRET:-}
       JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET을 설정하세요}
@@ -411,7 +411,7 @@ services:
       redis-cluster-init:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: docker,grpc
+      SPRING_PROFILES_ACTIVE: docker
       GATEWAY_IDENTITY_SECRET: ${GATEWAY_IDENTITY_SECRET:?.env에 GATEWAY_IDENTITY_SECRET을 설정하세요}
       GATEWAY_IDENTITY_PREVIOUS_SECRET: ${GATEWAY_IDENTITY_PREVIOUS_SECRET:-}
       JAVA_TOOL_OPTIONS: "-Dnetworkaddress.cache.ttl=5 -Dsun.net.inetaddr.ttl=5"
@@ -447,7 +447,7 @@ services:
       redis-cluster-init:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: docker,grpc
+      SPRING_PROFILES_ACTIVE: docker
       GATEWAY_IDENTITY_SECRET: ${GATEWAY_IDENTITY_SECRET:?.env에 GATEWAY_IDENTITY_SECRET을 설정하세요}
       GATEWAY_IDENTITY_PREVIOUS_SECRET: ${GATEWAY_IDENTITY_PREVIOUS_SECRET:-}
       JAVA_TOOL_OPTIONS: "-Dnetworkaddress.cache.ttl=5 -Dsun.net.inetaddr.ttl=5"
@@ -480,7 +480,7 @@ services:
       redis-cluster-init:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: docker,grpc
+      SPRING_PROFILES_ACTIVE: docker
       GATEWAY_IDENTITY_SECRET: ${GATEWAY_IDENTITY_SECRET:?.env에 GATEWAY_IDENTITY_SECRET을 설정하세요}
       GATEWAY_IDENTITY_PREVIOUS_SECRET: ${GATEWAY_IDENTITY_PREVIOUS_SECRET:-}
       JAVA_TOOL_OPTIONS: "-Dnetworkaddress.cache.ttl=5 -Dsun.net.inetaddr.ttl=5"
