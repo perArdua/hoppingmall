@@ -43,6 +43,8 @@ management:
   health:
     circuitbreakers:
       enabled: true
+    grpcChannel:
+      enabled: false
   metrics:
     tags:
       application: settlement-service
@@ -55,11 +57,15 @@ internal:
   service:
     token: ${INTERNAL_SERVICE_TOKEN}
 
-services:
-  order-service:
-    url: http://localhost:8084
-  user-service:
-    url: http://localhost:8082
+grpc:
+  client:
+    order-service:
+      address: dns:///localhost:9094
+      negotiation-type: plaintext
+      max-inbound-message-size: 64MB
+    user-service:
+      address: dns:///localhost:9082
+      negotiation-type: plaintext
 
 springdoc:
   api-docs:
@@ -82,9 +88,6 @@ resilience4j:
         slowCallRateThreshold: 80
         recordExceptions:
           - java.lang.Exception
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
       settlement:
         slidingWindowType: COUNT_BASED
         slidingWindowSize: 5
@@ -96,28 +99,7 @@ resilience4j:
         slowCallRateThreshold: 80
         recordExceptions:
           - java.lang.Exception
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
-    instances:
-      order-item-query:
-        baseConfig: settlement
-      refund-query:
-        baseConfig: settlement
-      seller-query:
-        baseConfig: settlement
-  retry:
-    retryAspectOrder: 1
-    configs:
-      settlement:
-        maxAttempts: 3
-        waitDuration: 1s
-        enableExponentialBackoff: true
-        exponentialBackoffMultiplier: 2
-        retryExceptions:
-          - java.io.IOException
-          - java.util.concurrent.TimeoutException
-          - org.springframework.web.client.ResourceAccessException
+        ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       order-item-query:
         baseConfig: settlement
