@@ -136,3 +136,15 @@ field hoppingmall.reservation.ReservationLinkRequest.reservation_ids = 1 repeate
 message hoppingmall.reservation.ReservationLinkResponse
 field hoppingmall.reservation.ReservationLinkResponse.linked = 1 repeated string
 field hoppingmall.reservation.ReservationLinkResponse.aborted = 2 repeated string
+
+service hoppingmall.seller.SellerQueryService
+rpc hoppingmall.seller.SellerQueryService/FindSellerByUserId(hoppingmall.seller.SellerByUserIdRequest) returns (hoppingmall.seller.SellerResponse)
+
+message hoppingmall.seller.SellerByUserIdRequest
+field hoppingmall.seller.SellerByUserIdRequest.user_id = 1 singular int64
+
+message hoppingmall.seller.SellerResponse
+field hoppingmall.seller.SellerResponse.id = 1 singular int64
+field hoppingmall.seller.SellerResponse.user_id = 2 singular int64
+field hoppingmall.seller.SellerResponse.business_number = 3 singular string
+field hoppingmall.seller.SellerResponse.approval_status = 4 singular string
