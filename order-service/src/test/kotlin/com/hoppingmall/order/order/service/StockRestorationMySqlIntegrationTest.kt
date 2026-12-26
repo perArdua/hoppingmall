@@ -120,6 +120,8 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
             .isInstanceOf(IllegalTransactionStateException::class.java)
         assertThatThrownBy { stockRestorationRecorder.recordItemsWithoutReservation(1L) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
+        assertThatThrownBy { stockRestorationRecorder.recordUnlessRefundCompleted(1L) }
+            .isInstanceOf(IllegalTransactionStateException::class.java)
     }
 
     @Test
@@ -230,6 +232,20 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
     }
 
     @Test
+    fun 때가_먼저_된_행은_나중에_남겼어도_먼저_보낸다() {
+        val recordedFirst = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3))
+        val recordedLater = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_B, 2))
+        record(recordedFirst)
+        record(recordedLater)
+        setNextAttemptAt(recordedFirst, LocalDateTime.now().minusMinutes(1))
+        setNextAttemptAt(recordedLater, LocalDateTime.now().minusMinutes(2))
+
+        stockRestorationScheduler.run()
+
+        assertThat(productServer.received.map { it.substringBefore("/increase") }).containsExactly("/$PRODUCT_B", "/$PRODUCT_A")
+    }
+
+    @Test
     fun 다섯_번째_실패부터_경고로_남긴다() {
         val orderId = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3))
         record(orderId)
@@ -298,6 +314,10 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         record(orderId)
         stockRestorationRepository.complete(orderId, LocalDateTime.now().minusDays(daysAgo))
         return orderId
+    }
+
+    private fun setNextAttemptAt(orderId: Long, at: LocalDateTime) {
+        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = ? WHERE order_id = ?", at, orderId)
     }
 
     private fun nextAttemptAt(orderId: Long): LocalDateTime =
