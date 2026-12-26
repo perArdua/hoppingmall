@@ -51,6 +51,8 @@ dependencies {
 	testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
 	testImplementation("org.springframework.kafka:spring-kafka")
 	testImplementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
+	testImplementation("io.grpc:grpc-kotlin-stub:1.4.1")
+	testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 	testImplementation("org.springframework.boot:spring-boot-starter-validation")
 	testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
