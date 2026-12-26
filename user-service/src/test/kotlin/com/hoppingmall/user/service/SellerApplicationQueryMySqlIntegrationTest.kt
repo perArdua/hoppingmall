@@ -13,8 +13,6 @@ import com.hoppingmall.user.dto.request.SellerApprovalRequest
 import com.hoppingmall.user.exception.seller.SellerNotFoundException
 import com.hoppingmall.user.grpc.GrpcSellerQueryService
 import com.hoppingmall.user.grpc.SellerByUserIdRequest
-import com.hoppingmall.user.grpc.asHttpDto
-import com.hoppingmall.user.internal.InternalUserController
 import com.hoppingmall.user.service.strategy.ApproveSellerCommand
 import com.hoppingmall.user.service.strategy.RejectSellerCommand
 import com.hoppingmall.user.service.strategy.SellerApprovalCommandMapper
@@ -118,8 +116,7 @@ class SellerApplicationQueryMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 다른_서비스가_사용자_id로_묻는_판매자는_HTTP와_gRPC가_같은_값을_답한다() {
-        val http = InternalUserController(sellerRepository)
+    fun 다른_서비스가_사용자_id로_묻는_판매자는_신청하고_심사한_값_그대로다() {
         val grpc = GrpcSellerQueryService(sellerRepository)
         val pending = saveUser("internal-pending@example.com")
         val approved = saveUser("internal-approved@example.com")
@@ -133,11 +130,11 @@ class SellerApplicationQueryMySqlIntegrationTest : MySqlJpaTestSupport() {
         }
 
         val overGrpc = applications.keys.associateWith { userId ->
-            runBlocking { grpc.findSellerByUserId(SellerByUserIdRequest.newBuilder().setUserId(userId).build()) }.asHttpDto()
+            runBlocking { grpc.findSellerByUserId(SellerByUserIdRequest.newBuilder().setUserId(userId).build()) }
         }
 
-        assertThat(overGrpc).isEqualTo(applications.keys.associateWith { http.getSellerByUserId(it).body })
         assertThat(overGrpc.mapValues { it.value.id }).isEqualTo(applications)
+        assertThat(overGrpc.mapValues { it.value.userId }).isEqualTo(applications.keys.associateWith { it })
         assertThat(overGrpc.mapValues { it.value.businessNumber }).isEqualTo(applications.keys.associateWith { "303-03-$it" })
         assertThat(overGrpc.mapValues { it.value.approvalStatus })
             .isEqualTo(mapOf(pending to "PENDING", approved to "APPROVED", rejected to "REJECTED"))
