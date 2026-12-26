@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.port
 
+import com.hoppingmall.common.config.InternalRestTemplateConfig
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.retry.RetryRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.slf4j.MDC
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
@@ -23,6 +25,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import org.springframework.web.client.ResourceAccessException
 import java.math.BigDecimal
+import java.time.Duration
 
 @DisplayName("HTTP로 묻는 주문 요약 조회가 지키는 약속")
 class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
@@ -38,6 +41,11 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
     private val retryRegistry: RetryRegistry = context.getBean(RetryRegistry::class.java)
 
     override fun calleeAnswers(order: OrderSummary) = callee.answers(json(order))
+
+    override fun calleeAnswersWithTotalAmount(totalAmount: String?) = callee.answers(
+        """{"code":"SUCCESS","message":"성공","data":{"orderId":7,"buyerId":10,""" +
+            totalAmount?.let { """"totalAmount":"$it",""" }.orEmpty() + """"status":"PAYING"}}"""
+    )
 
     override fun orderIdsAsked(): List<Long> = callee.requests.map {
         assertThat(it.method).isEqualTo("GET")
@@ -56,7 +64,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
 
     @Test
     fun 부른_서비스를_믿지_않는다는_답은_서킷이_실패로_센다() {
-        callee.rejectsCaller()
+        callee.answersCallerNotTrusted()
 
         assertQueryFails()
 
@@ -65,7 +73,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
 
     @Test
     fun 받는_쪽_상태와_부딪힌다는_답은_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.reportsConflict()
+        callee.answersConflict()
 
         assertQueryFails()
 
@@ -76,7 +84,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
     fun 재시도는_세_번으로_설정돼_있지만_서킷의_대체_메서드가_예외를_먼저_바꿔_한_번도_다시_부르지_않는다() {
         val retry = retryRegistry.retry("order-query")
         val failedWithoutRetry = retry.metrics.numberOfFailedCallsWithoutRetryAttempt
-        callee.isUnreachable()
+        callee.refusesConnection()
 
         val thrown = assertQueryFails()
 
@@ -91,7 +99,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
 
     @Test
     fun 받는_쪽이_답하지_않고_연결을_끊으면_HTTP_클라이언트가_스스로_한_번_더_보낸다() {
-        callee.hangsUp()
+        callee.closesConnectionWithoutAnswering()
 
         assertQueryFails()
 
@@ -102,7 +110,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
     @Test
     fun 첫_연결만_끊기면_같은_호출_안에서_주문을_돌려주고_서킷은_성공으로_센다() {
         val order = OrderSummary(ORDER_ID, BUYER_ID, BigDecimal("30000.00"), "PAYING")
-        callee.hangsUpOnceThenAnswers(json(order))
+        callee.closesFirstConnectionThenAnswers(json(order))
 
         assertThat(port.findOrder(ORDER_ID)).isEqualTo(order)
 
@@ -119,6 +127,30 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         assertAskedOnceAndRecordedAsFailure()
     }
 
+    @Test
+    fun 연결을_2초까지만_기다린다() {
+        assertThat(connectTimeoutOf(port)).isEqualTo(Duration.ofSeconds(2))
+    }
+
+    @Test
+    fun 추적_id와_사용자_id를_요청_머리말에_싣는다() {
+        calleeAnswers(OrderSummary(ORDER_ID, BUYER_ID, BigDecimal("30000.00"), "PAYING"))
+        MDC.put("traceId", "trace-1")
+        MDC.put("globalTraceId", "global-1")
+        MDC.put("userId", "10")
+
+        try {
+            port.findOrder(ORDER_ID)
+        } finally {
+            MDC.clear()
+        }
+
+        val request = callee.requests.single()
+        assertThat(request.header("X-Trace-Id")).isEqualTo("trace-1")
+        assertThat(request.header("X-Global-Trace-Id")).isEqualTo("global-1")
+        assertThat(request.header("X-User-Id")).isEqualTo("10")
+    }
+
     private fun json(order: OrderSummary): String =
         """{"code":"SUCCESS","message":"성공","data":{"orderId":${order.orderId},"buyerId":${order.buyerId},""" +
             """"totalAmount":${order.totalAmount.toPlainString()},"status":"${order.status}"}}"""
@@ -132,7 +164,7 @@ class HttpOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         HttpMessageConvertersAutoConfiguration::class,
         RestTemplateAutoConfiguration::class
     )
-    @Import(HttpOrderSummaryQueryAdapter::class)
+    @Import(InternalRestTemplateConfig::class, HttpOrderSummaryQueryAdapter::class)
     class TestConfig {
         @Bean(UNREACHABLE)
         fun unreachableOrderSummaryQueryAdapter(restTemplateBuilder: RestTemplateBuilder): HttpOrderSummaryQueryAdapter =

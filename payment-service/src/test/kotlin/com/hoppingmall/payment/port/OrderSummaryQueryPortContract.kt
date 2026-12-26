@@ -13,6 +13,8 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.NullSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.math.BigDecimal
 import java.time.Duration
 
@@ -24,6 +26,8 @@ abstract class OrderSummaryQueryPortContract {
     protected abstract val circuitBreakerRegistry: CircuitBreakerRegistry
 
     protected abstract fun calleeAnswers(order: OrderSummary)
+
+    protected abstract fun calleeAnswersWithTotalAmount(totalAmount: String?)
 
     protected abstract fun orderIdsAsked(): List<Long>
 
@@ -53,7 +57,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 없는_주문이면_null이고_서킷은_성공으로_센다() {
-        callee.saysAbsent()
+        callee.answersAbsent()
 
         repeat(10) { assertThat(port.findOrder(ORDER_ID)).isNull() }
 
@@ -63,7 +67,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 요청이_잘못됐다는_답은_조회_실패_예외이고_서킷은_세지_않는다() {
-        callee.rejectsRequest()
+        callee.answersRequestInvalid()
 
         repeat(10) { assertQueryFails() }
 
@@ -73,7 +77,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 부른_서비스를_믿지_않는다는_답은_조회_실패_예외이고_다시_묻지_않는다() {
-        callee.rejectsCaller()
+        callee.answersCallerNotTrusted()
 
         assertQueryFails()
 
@@ -82,7 +86,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 받는_쪽의_내부_오류는_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.fails()
+        callee.answersInternalError()
 
         assertQueryFails()
 
@@ -91,7 +95,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 받는_쪽이_잠시_답할_수_없다고_하면_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.isTemporarilyUnavailable()
+        callee.answersTemporarilyUnavailable()
 
         assertQueryFails()
 
@@ -100,7 +104,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 받는_쪽에_닿지_못하면_조회_실패_예외이고_서킷이_한_번_실패로_센다() {
-        callee.isUnreachable()
+        callee.refusesConnection()
 
         assertQueryFails()
 
@@ -110,7 +114,7 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 받는_쪽이_답하지_않고_연결을_끊으면_조회_실패_예외이고_서킷이_한_번_실패로_센다() {
-        callee.hangsUp()
+        callee.closesConnectionWithoutAnswering()
 
         assertQueryFails()
 
@@ -119,19 +123,30 @@ abstract class OrderSummaryQueryPortContract {
 
     @Test
     fun 받는_쪽이_5초_안에_답하지_않으면_조회_실패_예외이고_다시_묻지_않으며_서킷이_느린_실패로_센다() {
-        callee.isTooSlow()
+        callee.neverAnswers()
         val startedAt = System.nanoTime()
 
         assertQueryFails()
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_500), Duration.ofSeconds(9))
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_500), Duration.ofSeconds(7))
         assertAskedOnceAndRecordedAsFailure()
         assertThat(orderQuery().metrics.numberOfSlowFailedCalls).isEqualTo(1)
     }
 
     @Test
     fun 읽을_수_없는_답은_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.answersGarbage()
+        callee.sendsUndecodableBytes()
+
+        assertQueryFails()
+
+        assertAskedOnceAndRecordedAsFailure()
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["abc"])
+    fun 총액이_빠졌거나_숫자가_아닌_답은_0원이_아니라_조회_실패_예외이고_서킷이_실패로_센다(totalAmount: String?) {
+        calleeAnswersWithTotalAmount(totalAmount)
 
         assertQueryFails()
 
@@ -139,8 +154,17 @@ abstract class OrderSummaryQueryPortContract {
     }
 
     @Test
+    fun 받는_쪽은_요청과_함께_내부_토큰을_받는다() {
+        calleeAnswers(OrderSummary(ORDER_ID, BUYER_ID, BigDecimal("30000.00"), "PAYING"))
+
+        port.findOrder(ORDER_ID)
+
+        assertThat(callee.internalTokensReceived()).containsExactly(INTERNAL_TOKEN)
+    }
+
+    @Test
     fun 다섯_번_실패하면_서킷이_열리고_그_뒤로는_묻지_않고_같은_조회_실패_예외를_던진다() {
-        callee.fails()
+        callee.answersInternalError()
 
         repeat(4) { assertQueryFails() }
         assertRecordedAsFailure(4)
@@ -209,6 +233,7 @@ abstract class OrderSummaryQueryPortContract {
     companion object {
         const val ORDER_ID = 7L
         const val BUYER_ID = 10L
+        private const val INTERNAL_TOKEN = "test-internal-token"
         private const val CIRCUIT_BREAKER = "order-query"
     }
 }

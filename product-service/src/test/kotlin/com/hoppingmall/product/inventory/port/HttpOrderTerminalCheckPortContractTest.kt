@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.port
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.config.InternalRestTemplateConfig
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort.TerminalCheck
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.MDC
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
@@ -28,6 +30,7 @@ import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.HttpServerErrorException
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClientException
+import java.time.Duration
 
 @DisplayName("HTTP로 묻는 예약의 주문 끝남 확인이 지키는 약속")
 class HttpOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() {
@@ -92,29 +95,29 @@ class HttpOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
 
     @Test
     fun 거절_답은_상태별_클라이언트_오류_예외가_그대로_올라온다() {
-        callee.rejectsRequest()
+        callee.answersRequestInvalid()
         assertThat(assertFails()).isInstanceOf(HttpClientErrorException.BadRequest::class.java)
-        callee.rejectsCaller()
+        callee.answersCallerNotTrusted()
         assertThat(assertFails()).isInstanceOf(HttpClientErrorException.Unauthorized::class.java)
-        callee.saysAbsent()
+        callee.answersAbsent()
         assertThat(assertFails()).isInstanceOf(HttpClientErrorException.NotFound::class.java)
-        callee.reportsConflict()
+        callee.answersConflict()
         assertThat(assertFails()).isInstanceOf(HttpClientErrorException.Conflict::class.java)
     }
 
     @Test
     fun 실패_답은_상태별_서버_오류_예외가_그대로_올라온다() {
-        callee.fails()
+        callee.answersInternalError()
         assertThat(assertFails()).isInstanceOf(HttpServerErrorException.InternalServerError::class.java)
-        callee.isTemporarilyUnavailable()
+        callee.answersTemporarilyUnavailable()
         assertThat(assertFails()).isInstanceOf(HttpServerErrorException.ServiceUnavailable::class.java)
     }
 
     @Test
     fun 연결_실패와_끊김은_ResourceAccessException이_그대로_올라온다() {
-        callee.hangsUp()
+        callee.closesConnectionWithoutAnswering()
         assertThat(assertFails()).isInstanceOf(ResourceAccessException::class.java)
-        callee.isUnreachable()
+        callee.refusesConnection()
         assertThat(assertFails()).isInstanceOf(ResourceAccessException::class.java)
     }
 
@@ -127,9 +130,40 @@ class HttpOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
 
     @Test
     fun 읽을_수_없는_답은_RestClientException이_그대로_올라온다() {
-        callee.answersGarbage()
+        callee.sendsUndecodableBytes()
 
         assertThat(assertFails()).isExactlyInstanceOf(RestClientException::class.java)
+    }
+
+    @Test
+    fun 받는_쪽_상태와_부딪힌다는_답은_예외이고_다시_묻지_않는다() {
+        callee.answersConflict()
+
+        assertThat(assertFailsAskingOnce()).isInstanceOf(HttpClientErrorException.Conflict::class.java)
+    }
+
+    @Test
+    fun 연결을_2초까지만_기다린다() {
+        assertThat(connectTimeoutOf(port)).isEqualTo(Duration.ofSeconds(2))
+    }
+
+    @Test
+    fun 추적_id와_사용자_id를_요청_머리말에_싣는다() {
+        calleeAnswers(emptyList(), emptyList())
+        MDC.put("traceId", "trace-1")
+        MDC.put("globalTraceId", "global-1")
+        MDC.put("userId", "10")
+
+        try {
+            port.check(RESERVATION_IDS)
+        } finally {
+            MDC.clear()
+        }
+
+        val request = callee.requests.single()
+        assertThat(request.header("X-Trace-Id")).isEqualTo("trace-1")
+        assertThat(request.header("X-Global-Trace-Id")).isEqualTo("global-1")
+        assertThat(request.header("X-User-Id")).isEqualTo("10")
     }
 
     private fun json(ids: List<String>): String = ids.joinToString(",", "[", "]") { "\"$it\"" }
@@ -143,7 +177,7 @@ class HttpOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
         HttpMessageConvertersAutoConfiguration::class,
         RestTemplateAutoConfiguration::class
     )
-    @Import(HttpOrderTerminalCheckAdapter::class)
+    @Import(InternalRestTemplateConfig::class, HttpOrderTerminalCheckAdapter::class)
     class TestConfig {
         @Bean(UNREACHABLE)
         fun unreachableOrderTerminalCheckAdapter(restTemplateBuilder: RestTemplateBuilder): HttpOrderTerminalCheckAdapter =

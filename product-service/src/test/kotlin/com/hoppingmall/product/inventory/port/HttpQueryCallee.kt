@@ -35,7 +35,12 @@ class HttpQueryCallee : QueryCallee, AutoCloseable {
         server.executor = executor
         server.createContext("/") { exchange ->
             received.add(
-                ReceivedRequest(exchange.requestMethod, exchange.requestURI, exchange.requestBody.readBytes().decodeToString())
+                ReceivedRequest(
+                    exchange.requestMethod,
+                    exchange.requestURI,
+                    exchange.requestBody.readBytes().decodeToString(),
+                    exchange.requestHeaders.toMap()
+                )
             )
             reply(exchange)
         }
@@ -56,27 +61,27 @@ class HttpQueryCallee : QueryCallee, AutoCloseable {
         }
     }
 
-    override fun saysAbsent() = respondsWith(404)
+    override fun answersAbsent() = respondsWith(404)
 
-    override fun rejectsRequest() = respondsWith(400)
+    override fun answersRequestInvalid() = respondsWith(400)
 
-    override fun rejectsCaller() = respondsWith(401)
+    override fun answersCallerNotTrusted() = respondsWith(401)
 
-    override fun reportsConflict() = respondsWith(409)
+    fun answersConflict() = respondsWith(409)
 
-    override fun fails() = respondsWith(500)
+    override fun answersInternalError() = respondsWith(500)
 
-    override fun isTemporarilyUnavailable() = respondsWith(503)
+    override fun answersTemporarilyUnavailable() = respondsWith(503)
 
-    override fun isUnreachable() {
+    override fun refusesConnection() {
         reachable = false
     }
 
-    override fun hangsUp() {
+    override fun closesConnectionWithoutAnswering() {
         reply = { it.close() }
     }
 
-    override fun isTooSlow() {
+    override fun neverAnswers() {
         val waiting = released
         reply = {
             waiting.await(LONGER_THAN_ANY_CALLER_WAITS_SECONDS, TimeUnit.SECONDS)
@@ -84,9 +89,11 @@ class HttpQueryCallee : QueryCallee, AutoCloseable {
         }
     }
 
-    override fun answersGarbage() = answers("""{"code":"SUCCESS","data":""")
+    override fun sendsUndecodableBytes() = answers("""{"code":"SUCCESS","data":""")
 
     override fun timesAsked(): Int = received.size
+
+    override fun internalTokensReceived(): List<String?> = received.map { it.header("X-Internal-Token") }
 
     override fun forgetEverything() {
         released.countDown()
@@ -114,7 +121,15 @@ class HttpQueryCallee : QueryCallee, AutoCloseable {
         exchange.responseBody.use { it.write(bytes) }
     }
 
-    data class ReceivedRequest(val method: String, val uri: URI, val body: String)
+    data class ReceivedRequest(
+        val method: String,
+        val uri: URI,
+        val body: String,
+        private val headers: Map<String, List<String>>
+    ) {
+        fun header(name: String): String? =
+            headers.entries.singleOrNull { it.key.equals(name, ignoreCase = true) }?.value?.singleOrNull()
+    }
 
     companion object {
         const val UNREACHABLE_URL = "http://127.0.0.1:1"

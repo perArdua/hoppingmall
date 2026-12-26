@@ -2,6 +2,9 @@ package com.hoppingmall.settlement.port
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -11,9 +14,13 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
 
     protected abstract fun calleeAnswers(refunds: List<RefundInfo>)
 
+    protected abstract fun calleeAnswersWithAmountInSecondRefund(refundAmount: String?)
+
     protected abstract fun questionsAsked(): List<PeriodQuestion>
 
     override fun ask(): List<RefundInfo> = port.findCompletedBySellerAndPeriod(SELLER_ID, START, END)
+
+    override fun calleeAnswersAnything() = calleeAnswers(REFUNDS)
 
     @Test
     fun 완료된_환불이_있으면_환불_id와_금액을_순서대로_그대로_돌려준다() {
@@ -37,7 +44,7 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
 
     @Test
     fun 찾는_것이_없다는_답은_빈_목록이_아니라_요청_거절_예외이고_서킷은_세지_않는다() {
-        callee.saysAbsent()
+        callee.answersAbsent()
 
         repeat(5) { assertRejected() }
 
@@ -45,7 +52,33 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
         assertNotRecorded()
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["abc"])
+    fun 금액이_빠졌거나_숫자가_아닌_환불이_하나라도_있으면_0원이나_남은_목록이_아니라_통신_오류_예외이고_서킷이_실패로_센다(refundAmount: String?) {
+        calleeAnswersWithAmountInSecondRefund(refundAmount)
+
+        assertCommunicationFails()
+
+        assertAskedOnceAndRecordedAsFailure()
+    }
+
+    @Test
+    fun 아주_큰_목록도_잘리지_않고_모든_환불이_온다() {
+        val refunds = (1L..LARGE_LIST_SIZE).map { RefundInfo(LARGE_ID + it, BigDecimal("1234567890.12")) }
+        calleeAnswers(refunds)
+
+        val answer = ask()
+
+        assertThat(answer.size).isEqualTo(LARGE_LIST_SIZE)
+        assertThat(answer.sumOf { it.refundAmount }).isEqualByComparingTo(BigDecimal("1234567890.12") * BigDecimal(LARGE_LIST_SIZE))
+        assertThat(answer.sumOf { it.id }).isEqualTo(refunds.sumOf { it.id })
+        assertRecordedAsSuccess(1)
+    }
+
     companion object {
+        private const val LARGE_LIST_SIZE = 240_000
+        private const val LARGE_ID = 1_000_000_000_000L
         const val SELLER_ID = 3L
         val START = LocalDateTime.of(2026, 1, 1, 0, 0)
         val END = LocalDateTime.of(2026, 2, 1, 9, 30, 15, 123_456_000)

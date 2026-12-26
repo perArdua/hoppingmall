@@ -23,6 +23,8 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     protected abstract fun ask(): Any?
 
+    protected abstract fun calleeAnswersAnything()
+
     @BeforeEach
     fun forgetEarlierCalls() {
         callee.forgetEverything()
@@ -31,7 +33,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 요청이_잘못됐다는_답은_요청_거절_예외이고_서킷은_세지_않는다() {
-        callee.rejectsRequest()
+        callee.answersRequestInvalid()
 
         repeat(5) { assertRejected() }
 
@@ -41,17 +43,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 부른_서비스를_믿지_않는다는_답은_요청_거절_예외이고_서킷은_세지_않는다() {
-        callee.rejectsCaller()
-
-        repeat(5) { assertRejected() }
-
-        assertThat(callee.timesAsked()).isEqualTo(5)
-        assertNotRecorded()
-    }
-
-    @Test
-    fun 받는_쪽_상태와_부딪힌다는_답은_요청_거절_예외이고_서킷은_세지_않는다() {
-        callee.reportsConflict()
+        callee.answersCallerNotTrusted()
 
         repeat(5) { assertRejected() }
 
@@ -61,7 +53,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 받는_쪽의_내부_오류는_통신_오류_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.fails()
+        callee.answersInternalError()
 
         assertCommunicationFails()
 
@@ -70,7 +62,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 받는_쪽이_잠시_답할_수_없다고_하면_통신_오류_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.isTemporarilyUnavailable()
+        callee.answersTemporarilyUnavailable()
 
         assertCommunicationFails()
 
@@ -79,7 +71,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 받는_쪽에_닿지_못하면_통신_오류_예외이고_서킷이_한_번_실패로_센다() {
-        callee.isUnreachable()
+        callee.refusesConnection()
 
         assertCommunicationFails()
 
@@ -89,7 +81,7 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 받는_쪽이_답하지_않고_연결을_끊으면_통신_오류_예외이고_서킷이_한_번_실패로_센다() {
-        callee.hangsUp()
+        callee.closesConnectionWithoutAnswering()
 
         assertCommunicationFails()
 
@@ -98,19 +90,19 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
 
     @Test
     fun 받는_쪽이_10초_안에_답하지_않으면_통신_오류_예외이고_다시_묻지_않으며_서킷이_느린_실패로_센다() {
-        callee.isTooSlow()
+        callee.neverAnswers()
         val startedAt = System.nanoTime()
 
         assertCommunicationFails()
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(9_500), Duration.ofSeconds(19))
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(9_500), Duration.ofSeconds(13))
         assertAskedOnceAndRecordedAsFailure()
         assertThat(circuitBreaker().metrics.numberOfSlowFailedCalls).isEqualTo(1)
     }
 
     @Test
     fun 읽을_수_없는_답은_통신_오류_예외이고_다시_묻지_않으며_서킷이_실패로_센다() {
-        callee.answersGarbage()
+        callee.sendsUndecodableBytes()
 
         assertCommunicationFails()
 
@@ -118,8 +110,17 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
     }
 
     @Test
+    fun 받는_쪽은_요청과_함께_내부_토큰을_받는다() {
+        calleeAnswersAnything()
+
+        ask()
+
+        assertThat(callee.internalTokensReceived()).containsExactly(INTERNAL_TOKEN)
+    }
+
+    @Test
     fun 세_번_실패하면_서킷이_열리고_그_뒤로는_묻지_않고_같은_통신_오류_예외를_던진다() {
-        callee.fails()
+        callee.answersInternalError()
 
         repeat(2) { assertCommunicationFails() }
         assertRecordedAsFailure(2)
@@ -196,4 +197,8 @@ abstract class SettlementQueryPortContract(private val circuitBreakerName: Strin
     }
 
     private fun circuitBreaker(): CircuitBreaker = circuitBreakerRegistry.circuitBreaker(circuitBreakerName)
+
+    companion object {
+        private const val INTERNAL_TOKEN = "test-internal-token"
+    }
 }

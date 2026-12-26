@@ -15,6 +15,8 @@ abstract class SellerQueryPortContract : SettlementQueryPortContract("seller-que
 
     override fun ask(): SellerInfo? = port.findByUserId(USER_ID)
 
+    override fun calleeAnswersAnything() = calleeAnswers(SELLER_ID, USER_ID, "APPROVED")
+
     @ParameterizedTest
     @CsvSource("APPROVED, true", "PENDING, false", "REJECTED, false", "approved, false")
     fun 판매자가_있으면_판매자_id와_사용자_id를_돌려주고_APPROVED일_때만_승인으로_본다(approvalStatus: String, approved: Boolean) {
@@ -28,7 +30,7 @@ abstract class SellerQueryPortContract : SettlementQueryPortContract("seller-que
 
     @Test
     fun 없는_판매자면_null이고_서킷은_성공으로_센다() {
-        callee.saysAbsent()
+        callee.answersAbsent()
 
         repeat(5) { assertThat(ask()).isNull() }
 

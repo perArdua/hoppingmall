@@ -1,15 +1,16 @@
 package com.hoppingmall.payment.port
 
 interface QueryCallee {
-    fun saysAbsent()
-    fun rejectsRequest()
-    fun rejectsCaller()
-    fun fails()
-    fun isTemporarilyUnavailable()
-    fun isUnreachable()
-    fun hangsUp()
-    fun isTooSlow()
-    fun answersGarbage()
+    fun answersAbsent()
+    fun answersRequestInvalid()
+    fun answersCallerNotTrusted()
+    fun answersInternalError()
+    fun answersTemporarilyUnavailable()
+    fun refusesConnection()
+    fun closesConnectionWithoutAnswering()
+    fun neverAnswers()
+    fun sendsUndecodableBytes()
     fun timesAsked(): Int
+    fun internalTokensReceived(): List<String?>
     fun forgetEverything()
 }
