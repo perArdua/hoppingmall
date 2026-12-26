@@ -2,7 +2,6 @@ package com.hoppingmall.user.grpc
 
 import com.hoppingmall.user.domain.Seller
 import com.hoppingmall.user.domain.repository.SellerRepository
-import com.hoppingmall.user.internal.InternalUserController
 import com.hoppingmall.user.support.fixture.fixture
 import com.hoppingmall.user.support.withId
 import io.grpc.ManagedChannel
@@ -26,7 +25,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.dao.DataAccessResourceFailureException
-import org.springframework.http.HttpStatus
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -36,7 +34,6 @@ import java.util.concurrent.TimeUnit
 class GrpcSellerQueryServiceTest {
 
     private val sellerRepository: SellerRepository = mock()
-    private val http = InternalUserController(sellerRepository)
     private lateinit var server: Server
     private lateinit var channel: ManagedChannel
 
@@ -59,7 +56,7 @@ class GrpcSellerQueryServiceTest {
     }
 
     @Test
-    fun 승인_상태마다_HTTP와_같은_값을_답한다() {
+    fun 승인_상태마다_판매자의_값을_답한다() {
         val sellers = mapOf(
             "PENDING" to seller(),
             "APPROVED" to seller().apply { approve() },
@@ -69,20 +66,21 @@ class GrpcSellerQueryServiceTest {
         sellers.forEach { (status, seller) ->
             whenever(sellerRepository.findNullableByUserId(USER_ID)).thenReturn(seller)
 
-            val overHttp = http.getSellerByUserId(USER_ID).body!!
-            val overGrpc = stub().findSellerByUserId(request(USER_ID))
-
-            assertThat(overGrpc.asHttpDto()).isEqualTo(overHttp)
-            assertThat(overGrpc.asHttpDto())
-                .isEqualTo(InternalUserController.SellerResponse(SELLER_ID, USER_ID, "123-45-67890", status))
+            assertThat(stub().findSellerByUserId(request(USER_ID))).isEqualTo(
+                sellerResponse {
+                    id = SELLER_ID
+                    userId = USER_ID
+                    businessNumber = "123-45-67890"
+                    approvalStatus = status
+                }
+            )
         }
     }
 
     @Test
-    fun 판매자가_없으면_HTTP는_404이고_gRPC는_NOT_FOUND다() {
+    fun 판매자가_없으면_NOT_FOUND다() {
         whenever(sellerRepository.findNullableByUserId(USER_ID)).thenReturn(null)
 
-        assertThat(http.getSellerByUserId(USER_ID).statusCode).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(statusOf { stub().findSellerByUserId(request(USER_ID)) }).isEqualTo(Status.Code.NOT_FOUND)
     }
 
@@ -155,10 +153,3 @@ class GrpcSellerQueryServiceTest {
         private const val USER_ID = 7L
     }
 }
-
-fun SellerResponse.asHttpDto() = InternalUserController.SellerResponse(
-    id = id,
-    userId = userId,
-    businessNumber = businessNumber,
-    approvalStatus = approvalStatus
-)
