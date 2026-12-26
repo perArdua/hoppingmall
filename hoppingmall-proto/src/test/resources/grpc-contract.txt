@@ -11,6 +11,10 @@ service hoppingmall.order.OrderQueryService
 rpc hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId(hoppingmall.order.OrderIdRequest) returns (hoppingmall.order.OrderItemListResponse)
 rpc hoppingmall.order.OrderQueryService/IsDelivered(hoppingmall.order.DeliveredCheckRequest) returns (hoppingmall.order.DeliveredResponse)
 rpc hoppingmall.order.OrderQueryService/FindOrderItemById(hoppingmall.order.OrderItemIdRequest) returns (hoppingmall.order.OrderItemResponse)
+rpc hoppingmall.order.OrderQueryService/GetOrderSummary(hoppingmall.order.OrderIdRequest) returns (hoppingmall.order.OrderSummaryResponse)
+rpc hoppingmall.order.OrderQueryService/CheckOrdersTerminal(hoppingmall.order.TerminalCheckRequest) returns (hoppingmall.order.TerminalCheckResponse)
+rpc hoppingmall.order.OrderQueryService/FindDeliveredItemsBySellerAndPeriod(hoppingmall.order.SellerPeriodRequest) returns (hoppingmall.order.OrderItemListResponse)
+rpc hoppingmall.order.OrderQueryService/FindCompletedRefundsBySellerAndPeriod(hoppingmall.order.SellerPeriodRequest) returns (hoppingmall.order.CompletedRefundListResponse)
 
 service hoppingmall.order.CartItemQueryService
 rpc hoppingmall.order.CartItemQueryService/AggregateCartByProduct(hoppingmall.order.Empty) returns (hoppingmall.order.CartAggregateResponse)
@@ -43,6 +47,31 @@ field hoppingmall.order.OrderItemResponse.buyer_id = 9 singular int64
 
 message hoppingmall.order.OrderItemListResponse
 field hoppingmall.order.OrderItemListResponse.items = 1 repeated hoppingmall.order.OrderItemResponse
+
+message hoppingmall.order.OrderSummaryResponse
+field hoppingmall.order.OrderSummaryResponse.order_id = 1 singular int64
+field hoppingmall.order.OrderSummaryResponse.buyer_id = 2 singular int64
+field hoppingmall.order.OrderSummaryResponse.total_amount = 3 singular string
+field hoppingmall.order.OrderSummaryResponse.status = 4 singular string
+
+message hoppingmall.order.TerminalCheckRequest
+field hoppingmall.order.TerminalCheckRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.order.TerminalCheckResponse
+field hoppingmall.order.TerminalCheckResponse.terminal_reservation_ids = 1 repeated string
+field hoppingmall.order.TerminalCheckResponse.cancelled_reservation_ids = 2 repeated string
+
+message hoppingmall.order.SellerPeriodRequest
+field hoppingmall.order.SellerPeriodRequest.seller_user_id = 1 singular int64
+field hoppingmall.order.SellerPeriodRequest.period_start = 2 singular string
+field hoppingmall.order.SellerPeriodRequest.period_end = 3 singular string
+
+message hoppingmall.order.CompletedRefundResponse
+field hoppingmall.order.CompletedRefundResponse.refund_id = 1 singular int64
+field hoppingmall.order.CompletedRefundResponse.refund_amount = 2 singular string
+
+message hoppingmall.order.CompletedRefundListResponse
+field hoppingmall.order.CompletedRefundListResponse.refunds = 1 repeated hoppingmall.order.CompletedRefundResponse
 
 message hoppingmall.order.CartAggregation
 field hoppingmall.order.CartAggregation.product_id = 1 singular int64

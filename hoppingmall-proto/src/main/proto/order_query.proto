@@ -7,6 +7,10 @@ service OrderQueryService {
   rpc FindOrderItemsByOrderId (OrderIdRequest) returns (OrderItemListResponse);
   rpc IsDelivered (DeliveredCheckRequest) returns (DeliveredResponse);
   rpc FindOrderItemById (OrderItemIdRequest) returns (OrderItemResponse);
+  rpc GetOrderSummary (OrderIdRequest) returns (OrderSummaryResponse);
+  rpc CheckOrdersTerminal (TerminalCheckRequest) returns (TerminalCheckResponse);
+  rpc FindDeliveredItemsBySellerAndPeriod (SellerPeriodRequest) returns (OrderItemListResponse);
+  rpc FindCompletedRefundsBySellerAndPeriod (SellerPeriodRequest) returns (CompletedRefundListResponse);
 }
 
 service CartItemQueryService {
@@ -34,6 +38,30 @@ message OrderItemResponse {
   int64 buyer_id = 9;
 }
 message OrderItemListResponse { repeated OrderItemResponse items = 1; }
+
+message OrderSummaryResponse {
+  int64 order_id = 1;
+  int64 buyer_id = 2;
+  string total_amount = 3;
+  string status = 4;
+}
+
+message TerminalCheckRequest { repeated string reservation_ids = 1; }
+message TerminalCheckResponse {
+  repeated string terminal_reservation_ids = 1;
+  repeated string cancelled_reservation_ids = 2;
+}
+
+message SellerPeriodRequest {
+  int64 seller_user_id = 1;
+  string period_start = 2;
+  string period_end = 3;
+}
+message CompletedRefundResponse {
+  int64 refund_id = 1;
+  string refund_amount = 2;
+}
+message CompletedRefundListResponse { repeated CompletedRefundResponse refunds = 1; }
 
 message CartAggregation {
   int64 product_id = 1;

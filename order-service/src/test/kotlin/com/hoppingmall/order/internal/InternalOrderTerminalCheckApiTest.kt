@@ -33,7 +33,7 @@ import java.time.LocalDateTime
 @DisplayName("주문 끝남 확인 내부 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [InternalOrderController::class], properties = ["internal.service.token=$TERMINAL_TOKEN"])
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, InternalOrderQueryService::class)
 class InternalOrderTerminalCheckApiTest {
 
     @Autowired

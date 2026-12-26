@@ -1,5 +1,6 @@
 package com.hoppingmall.order.grpc
 
+import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -39,6 +40,9 @@ class GrpcOrderQueryServiceTest {
 
     @Mock
     private lateinit var shippingRepository: ShippingRepository
+
+    @Mock
+    private lateinit var internalOrderQueryService: InternalOrderQueryService
 
     @InjectMocks
     private lateinit var service: GrpcOrderQueryService

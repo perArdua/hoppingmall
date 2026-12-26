@@ -3,12 +3,8 @@ package com.hoppingmall.order.internal
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.databind.annotation.JsonNaming
 import com.hoppingmall.common.ApiResponse
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.exception.OrderNotFoundException
-import com.hoppingmall.order.refund.config.RefundPolicyProperties
-import com.hoppingmall.order.refund.domain.RefundDeadline
-import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.order.refund.exception.RefundException
@@ -16,40 +12,30 @@ import com.hoppingmall.order.refund.exception.code.RefundErrorCode
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.*
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDateTime
 
 @RestController
 @RequestMapping("/internal/api/v1")
 class InternalOrderController(
     private val orderRepository: OrderRepository,
-    private val orderItemRepository: OrderItemRepository,
-    private val refundItemRepository: RefundItemRepository,
-    private val refundRepository: RefundRepository
+    private val refundRepository: RefundRepository,
+    private val internalOrderQueryService: InternalOrderQueryService
 ) {
-
-    @Value("\${order.terminal.retention-days:30}")
-    private var terminalRetentionDays: Long = 30
-
-    @Autowired(required = false)
-    private var refundPolicy: RefundPolicyProperties = RefundPolicyProperties()
 
     @GetMapping("/orders/{orderId}")
     fun getOrder(@PathVariable orderId: Long): ResponseEntity<ApiResponse<OrderSummaryResponse>> {
-        val order = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
+        val order = internalOrderQueryService.findOrderSummary(orderId) ?: throw OrderNotFoundException()
         return ResponseEntity.ok(ApiResponse.success(OrderSummaryResponse(
-            orderId = order.id!!,
+            orderId = order.orderId,
             buyerId = order.buyerId,
-            totalAmount = order.totalAmount.setScale(2, RoundingMode.HALF_UP),
-            status = order.status.name
+            totalAmount = order.totalAmount,
+            status = order.status
         )))
     }
 
@@ -84,11 +70,7 @@ class InternalOrderController(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) startDate: LocalDateTime,
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) endDate: LocalDateTime
     ): ResponseEntity<List<OrderItemResponse>> {
-        val items = orderItemRepository.findDeliveredItemsBySellerAndPeriod(
-            sellerId,
-            SettlementPeriod.toApplicationTime(startDate),
-            SettlementPeriod.toApplicationTime(endDate)
-        )
+        val items = internalOrderQueryService.findDeliveredItems(sellerId, startDate, endDate)
         return ResponseEntity.ok(items.map { item ->
             OrderItemResponse(
                 id = item.id!!,
@@ -113,11 +95,7 @@ class InternalOrderController(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) startDate: LocalDateTime,
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) endDate: LocalDateTime
     ): ResponseEntity<List<RefundResponse>> {
-        val refunds = refundItemRepository.findSettlementRefundsBySellerAndPeriod(
-            sellerId,
-            SettlementPeriod.toApplicationTime(startDate),
-            SettlementPeriod.toApplicationTime(endDate)
-        )
+        val refunds = internalOrderQueryService.findCompletedRefunds(sellerId, startDate, endDate)
         return ResponseEntity.ok(refunds.map { refund ->
             RefundResponse(
                 id = refund.refundId,
@@ -128,31 +106,13 @@ class InternalOrderController(
 
     @PostMapping("/orders/terminal-check")
     fun terminalCheck(@Valid @RequestBody request: TerminalCheckRequest): ResponseEntity<ApiResponse<TerminalCheckResponse>> {
-        val reservationIds = request.reservationIds.orEmpty().distinct()
-        if (reservationIds.isEmpty()) {
-            return ResponseEntity.ok(ApiResponse.success(TerminalCheckResponse(emptyList(), emptyList())))
-        }
-        val items = orderItemRepository.findByReservationIdIn(reservationIds)
-        val orders = orderRepository.findAllById(items.map { it.orderId }.distinct()).associateBy { it.id!! }
-        val now = LocalDateTime.now()
-        val updatedBefore = now.minusDays(terminalRetentionDays)
-        val deliveredBefore = RefundDeadline(refundPolicy).allWindowsClosedBefore(now.toLocalDate(), terminalRetentionDays)
-        val terminal = items
-            .groupBy { it.reservationId!! }
-            .filterValues { held ->
-                held.all { orders[it.orderId]?.isTerminalBefore(updatedBefore, deliveredBefore) == true }
-            }
-            .toSortedMap()
-        val cancelledReservationIds = terminal
-            .filterValues { held -> held.any { orders[it.orderId]?.isCancelled() == true } }
-            .keys
-            .toList()
-        return ResponseEntity.ok(ApiResponse.success(TerminalCheckResponse(terminal.keys.toList(), cancelledReservationIds)))
+        val reservations = internalOrderQueryService.checkTerminal(request.reservationIds.orEmpty())
+        return ResponseEntity.ok(ApiResponse.success(TerminalCheckResponse(reservations.terminal, reservations.cancelled)))
     }
 
     data class TerminalCheckRequest(
         @field:NotNull(message = "reservation_ids는 필수입니다")
-        @field:Size(max = MAX_TERMINAL_CHECK_RESERVATION_IDS, message = "reservation_ids는 최대 500개입니다")
+        @field:Size(max = InternalOrderQueryService.MAX_TERMINAL_CHECK_RESERVATION_IDS, message = "reservation_ids는 최대 500개입니다")
         val reservationIds: List<String>?
     )
 
@@ -185,8 +145,4 @@ class InternalOrderController(
         val id: Long,
         val refundAmount: BigDecimal
     )
-
-    companion object {
-        const val MAX_TERMINAL_CHECK_RESERVATION_IDS = 500
-    }
 }

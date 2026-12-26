@@ -8,12 +8,12 @@ import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.domain.repository.SettlementRefundProjection
 import com.hoppingmall.order.refund.enum.RefundStatus
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.verify
@@ -40,8 +40,16 @@ class InternalOrderControllerTest {
     @Mock
     private lateinit var refundRepository: RefundRepository
 
-    @InjectMocks
     private lateinit var controller: InternalOrderController
+
+    @BeforeEach
+    fun setUp() {
+        controller = InternalOrderController(
+            orderRepository,
+            refundRepository,
+            InternalOrderQueryService(orderRepository, orderItemRepository, refundItemRepository)
+        )
+    }
 
     @Test
     fun 내부_API로_주문을_취소한다() {
