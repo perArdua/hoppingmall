@@ -48,7 +48,7 @@ class GrpcQueryCallee(methods: List<MethodDescriptor<*, *>>) : QueryCallee, Auto
     }
 
     fun answersStatus(code: Status.Code) {
-        reply = { it.close(code.toStatus(), Metadata()) }
+        reply = { it.close(code.toStatus().withDescription("받는 쪽의 설명"), Metadata()) }
     }
 
     fun breaksOffWhileAnswering(message: ByteArray) {

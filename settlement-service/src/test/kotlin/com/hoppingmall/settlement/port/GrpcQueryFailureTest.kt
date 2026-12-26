@@ -108,6 +108,17 @@ class GrpcQueryFailureTest {
         assertRecorded(query, successes = 2, failures = 0)
     }
 
+    @ParameterizedTest
+    @EnumSource
+    fun 연결을_거절당하면_기한까지_기다리지_않고_바로_실패한다(query: SettlementQuery) {
+        callee.refusesConnection()
+
+        assertCommunicationFails(query, Status.Code.UNAVAILABLE)
+
+        assertThat(callee.timesAsked()).isZero()
+        assertRecorded(query, successes = 0, failures = 1)
+    }
+
     @Test
     fun 연결을_기다리는_시간도_10초_안에_들고_지나면_통신_오류_예외이다() {
         val startedAt = System.nanoTime()

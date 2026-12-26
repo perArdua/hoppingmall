@@ -1,5 +1,6 @@
 package com.hoppingmall.settlement.port
 
+import com.google.protobuf.ByteString
 import com.hoppingmall.common.grpc.GrpcServerErrorLogConfig
 import com.hoppingmall.common.grpc.GrpcServerHealthConfig
 import com.hoppingmall.order.grpc.CompletedRefundListResponse
@@ -50,7 +51,9 @@ class GrpcClientProfileTest {
             MDC.clear()
         }
 
-        assertThat(context.callee.calls).hasSize(SettlementQuery.entries.size).allSatisfy {
+        assertThat(context.callee.calls.map { ByteString.copyFrom(it.message) })
+            .isEqualTo(SettlementQuery.entries.map { it.question.toByteString() })
+        assertThat(context.callee.calls).allSatisfy {
             assertThat(it.header("x-internal-token")).isEqualTo("test-internal-token")
             assertThat(it.header("x-user-id")).isEqualTo("10")
             assertThat(it.header("traceparent")).isNotBlank()
