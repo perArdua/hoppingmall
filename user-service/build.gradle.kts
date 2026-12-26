@@ -4,7 +4,6 @@ plugins {
 	kotlin("plugin.jpa") version "1.9.25"
 	id("org.springframework.boot") version "3.5.0"
 	id("io.spring.dependency-management") version "1.1.7"
-	id("com.google.protobuf") version "0.9.4"
 	jacoco
 }
 
@@ -37,6 +36,7 @@ val protobufVersion = "3.25.3"
 dependencies {
 	implementation("com.hoppingmall:hoppingmall-common:0.0.1-SNAPSHOT")
 	implementation("com.hoppingmall:hoppingmall-dlq:0.0.1-SNAPSHOT")
+	implementation("com.hoppingmall:hoppingmall-proto:0.0.1-SNAPSHOT")
 	implementation("org.jetbrains.kotlin:kotlin-stdlib")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
@@ -124,14 +124,7 @@ val jacocoExcludedDirs = listOf(
 	"**/enums/**",
 	"**/vo/**",
 	"**/exception/**",
-	"**/*Application*",
-	"**/grpc/MembershipQueryServiceGrpc*",
-	"**/grpc/MembershipQueryServiceGrpcKt*",
-	"**/grpc/MembershipQuery*",
-	"**/grpc/UserIdRequest*",
-	"**/grpc/EarningRateResponse*",
-	"**/grpc/UserIdRequestKt*",
-	"**/grpc/EarningRateResponseKt*"
+	"**/*Application*"
 )
 
 tasks.jacocoTestReport {
@@ -168,29 +161,4 @@ tasks.jacocoTestCoverageVerification {
 
 tasks.register("jacocoTestVerification") {
 	dependsOn(tasks.jacocoTestCoverageVerification)
-}
-
-protobuf {
-	protoc {
-		artifact = "com.google.protobuf:protoc:$protobufVersion"
-	}
-	plugins {
-		create("grpc") {
-			artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
-		}
-		create("grpckt") {
-			artifact = "io.grpc:protoc-gen-grpc-kotlin:$grpcKotlinVersion:jdk8@jar"
-		}
-	}
-	generateProtoTasks {
-		all().forEach {
-			it.plugins {
-				create("grpc")
-				create("grpckt")
-			}
-			it.builtins {
-				create("kotlin")
-			}
-		}
-	}
 }
