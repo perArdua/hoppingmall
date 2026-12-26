@@ -11,12 +11,6 @@ spring:
   flyway:
     enabled: true
 
-services:
-  order-service:
-    url: http://order-service:8084
-  user-service:
-    url: http://user-service:8082
-
 grpc:
   client:
     order-service:

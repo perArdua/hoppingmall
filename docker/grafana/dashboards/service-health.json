@@ -126,7 +126,7 @@
     },
     {
       "title": "Retry Calls (per min)",
-      "description": "Shows data only for services with resilience4j: payment, order, product, settlement. Other services show 'No Data' (expected).",
+      "description": "Shows data only for services with resilience4j retries: payment, order, product. Other services show 'No Data' (expected).",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },

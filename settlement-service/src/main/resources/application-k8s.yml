@@ -13,12 +13,6 @@ spring:
   flyway:
     enabled: true
 
-services:
-  order-service:
-    url: http://order-service.hoppingmall.svc.cluster.local:8084
-  user-service:
-    url: http://user-service.hoppingmall.svc.cluster.local:8082
-
 grpc:
   client:
     order-service:
