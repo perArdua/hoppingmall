@@ -25,6 +25,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.client.ClientHttpRequest
 import org.springframework.http.client.ClientHttpResponse
+import org.springframework.mock.http.client.MockClientHttpRequest
 import org.springframework.mock.http.client.MockClientHttpResponse
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.client.ExpectedCount
@@ -90,9 +91,10 @@ class RefundCompletionRequestKeyTest {
         "items":[${items.joinToString(",")}]}}
     """.trimIndent()
 
-    private fun item(productId: Long, orderItemId: Long?): String {
+    private fun item(productId: Long, orderItemId: Long?, productPrice: String? = null): String {
         val orderItem = orderItemId?.let { ""","orderItemId":$it""" } ?: ""
-        return """{"productId":$productId,"quantity":1,"refundPrice":"15000"$orderItem}"""
+        val price = productPrice?.let { ""","productPrice":"$it"""" } ?: ""
+        return """{"productId":$productId,"quantity":1,"refundPrice":"15000"$orderItem$price}"""
     }
 
     @Test
@@ -151,8 +153,27 @@ class RefundCompletionRequestKeyTest {
         assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-item-9001-stat", "refund-747-line-1-stat")
     }
 
+    @Test
+    fun 정가와_주문_항목_id가_있는_이벤트의_통계는_항목_id로_만든_요청_키로_항목마다_반영된다() {
+        consumer.handleRefundCompletionEvent(message(item(101L, 9001L, "20000"), item(101L, 9002L, "20000")))
+
+        assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-item-9001-stat", "refund-747-item-9002-stat")
+        assertThat(product.appliedCount(STATS_101)).isEqualTo(2)
+        assertThat(product.bodiesFor(STATS_101)).allMatch { it.contains("20000") }
+    }
+
+    @Test
+    fun 정가만_있고_주문_항목_id가_없는_이벤트의_통계는_순서로_만든_요청_키로_항목마다_반영된다() {
+        consumer.handleRefundCompletionEvent(message(item(101L, null, "20000"), item(101L, null, "20000")))
+
+        assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-line-0-stat", "refund-747-line-1-stat")
+        assertThat(product.appliedCount(STATS_101)).isEqualTo(2)
+        assertThat(product.bodiesFor(STATS_101)).allMatch { it.contains("20000") }
+    }
+
     private class FakeProductServer : ResponseCreator {
         private val requests = mutableListOf<Pair<String, String?>>()
+        private val bodies = mutableListOf<Pair<String, String>>()
         private val appliedKeys = mutableSetOf<Pair<String, String>>()
         private val applied = mutableMapOf<String, Int>()
 
@@ -160,6 +181,7 @@ class RefundCompletionRequestKeyTest {
             val path = request!!.uri.path
             val key = request.headers.getFirst("X-Request-Key")
             requests += path to key
+            bodies += path to (request as MockClientHttpRequest).bodyAsString
             if (key == null || appliedKeys.add(path to key)) {
                 applied.merge(path, 1, Int::plus)
             }
@@ -167,6 +189,8 @@ class RefundCompletionRequestKeyTest {
         }
 
         fun keysFor(path: String): List<String?> = requests.filter { it.first == path }.map { it.second }
+
+        fun bodiesFor(path: String): List<String> = bodies.filter { it.first == path }.map { it.second }
 
         fun appliedCount(path: String): Int = applied[path] ?: 0
     }

@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.port
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
@@ -45,6 +46,9 @@ class HttpProductStatisticsAdapterResilienceTest {
     private lateinit var productStatisticsPort: ProductStatisticsPort
 
     @Autowired
+    private lateinit var inventoryCommandPort: InventoryCommandPort
+
+    @Autowired
     private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
 
     private val statsUrl = "http://product.test/internal/api/v1/product-statistics/10/refund?quantity=2&amount=5000"
@@ -85,6 +89,25 @@ class HttpProductStatisticsAdapterResilienceTest {
         productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat")
 
         server.verify()
+    }
+
+    @Test
+    fun 통계_서킷이_열려_있으면_정가가_있든_없든_통계_증가를_보내지_않는다() {
+        circuitBreakerRegistry.circuitBreaker("product-statistics-command").transitionToForcedOpenState()
+
+        assertThatThrownBy { productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), "refund-1-item-1-stat") }
+            .isInstanceOf(CallNotPermittedException::class.java)
+        assertThatThrownBy {
+            productStatisticsPort.incrementRefundStats(10L, 2L, BigDecimal("5000"), BigDecimal("3000"), "refund-1-item-1-stat")
+        }.isInstanceOf(CallNotPermittedException::class.java)
+    }
+
+    @Test
+    fun 재고_명령_서킷이_열려_있으면_재고_증가를_보내지_않는다() {
+        circuitBreakerRegistry.circuitBreaker("inventory-command").transitionToForcedOpenState()
+
+        assertThatThrownBy { inventoryCommandPort.increaseStock(10L, 5, "refund-1-item-1") }
+            .isInstanceOf(CallNotPermittedException::class.java)
     }
 
     @Test
