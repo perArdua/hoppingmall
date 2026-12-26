@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.kotlin.mock
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
@@ -51,8 +52,8 @@ class OrderCancellationResultConsumerTest {
     private val objectMapper = ObjectMapper()
 
     private fun createConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, mock()
     )
 

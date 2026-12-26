@@ -56,7 +56,7 @@ class OrderCreateShippingAddressTest {
         mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
         OrderStockReservation(inventoryCommandPort),
         OrderCancellation(
-            orderRepository, orderItemRepository, inventoryCommandPort, mock<PaymentCommandPort>(),
+            orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), mock<PaymentCommandPort>(),
             mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
         ),
         OrderCreationCheck(cartItemRepository, productQueryPort)

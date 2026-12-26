@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.kotlin.mock
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
@@ -93,7 +94,7 @@ class OrderReserveStockErrorCodeTest {
             reservationFence, idempotencyTxRecorder,
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), paymentCommandPort,
                 transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
             ),
             OrderCreationCheck(cartItemRepository, productQueryPort)

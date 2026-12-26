@@ -114,7 +114,7 @@ class OrderCommandServiceImplTest {
             fence, idempotencyTxRecorder,
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), paymentCommandPort,
                 transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
             ),
             OrderCreationCheck(cartItemRepository, productQueryPort)
@@ -434,7 +434,7 @@ class OrderCommandServiceImplTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
-        verify(inventoryCommandPort, never()).increaseStock(any(), any())
+        verify(inventoryCommandPort, never()).increaseStock(any(), any(), any())
     }
 
     @Test
@@ -478,7 +478,7 @@ class OrderCommandServiceImplTest {
         service.cancelOrder(10L, 1L)
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verify(inventoryCommandPort).increaseStock(100L, 1)
+        verify(inventoryCommandPort).increaseStock(100L, 1, "order-1-item-10-restore")
         verify(inventoryCommandPort, never()).cancelReservations(any())
     }
 

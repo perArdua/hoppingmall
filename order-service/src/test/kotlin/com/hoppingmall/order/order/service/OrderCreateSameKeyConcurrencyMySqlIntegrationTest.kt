@@ -63,6 +63,8 @@ import java.util.concurrent.atomic.AtomicInteger
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,
     IdempotencyService::class,

@@ -111,8 +111,8 @@ class OrderCancellationNotificationMetadataTest {
     }
 
     private fun cancellationResultConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, paymentQueryPort
     )
 

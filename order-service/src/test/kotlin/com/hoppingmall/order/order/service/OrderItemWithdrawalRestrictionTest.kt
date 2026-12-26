@@ -111,7 +111,7 @@ class OrderItemWithdrawalRestrictionTest {
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
                 mock<PaymentCommandPort>(), mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate,
                 mock<RefundRepository>()
             ),

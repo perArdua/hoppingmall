@@ -73,7 +73,7 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventory,
+            inventory, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventory),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -280,10 +280,6 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             release(reservationIds, ReservationState.RESERVED)
         }
 
-        override fun cancelReservation(reservationId: String) {
-            release(listOf(reservationId), ReservationState.RESERVED)
-        }
-
         override fun cancelConfirmedReservations(reservationIds: List<String>) {
             release(reservationIds, ReservationState.CONFIRMED)
         }
@@ -298,7 +294,7 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
 
         override fun decreaseStock(productId: Long, quantity: Int) = throw UnsupportedOperationException()
 
-        override fun increaseStock(productId: Long, quantity: Int) = throw UnsupportedOperationException()
+        override fun increaseStock(productId: Long, quantity: Int, requestKey: String) = throw UnsupportedOperationException()
 
         override fun reserveStock(productId: Long, quantity: Int): String = throw UnsupportedOperationException()
 

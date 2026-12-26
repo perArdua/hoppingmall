@@ -11,6 +11,8 @@ import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.order.service.StockRestorationDelivery
+import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
@@ -34,6 +36,8 @@ import org.springframework.transaction.support.TransactionTemplate
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,
     OrderMetrics::class,

@@ -71,8 +71,8 @@ class OrderCancellationFailedLogTest {
             invocation.getArgument<TransactionCallback<Any>>(0).doInTransaction(mock())
         }
         consumer = OrderCancellationResultConsumer(
-            orderRepository, orderItemRepository, sagaEventLogRepository,
-            inventoryCommandPort, transactionalEventPublisher,
+            orderRepository, sagaEventLogRepository,
+            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
             ObjectMapper(), transactionTemplate, mock()
         )
     }

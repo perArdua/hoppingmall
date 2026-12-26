@@ -133,7 +133,7 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
                 HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
                 transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
             ),
@@ -141,10 +141,9 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
         )
         return OrderTimeoutScheduler(
             orderRepository,
-            orderItemRepository,
             orderCommandService,
             GrpcPaymentQueryAdapter(paymentQueryStub),
-            inventoryCommandPort,
+            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             transactionTemplate
         )

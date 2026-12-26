@@ -13,6 +13,8 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.order.service.StockRestorationDelivery
+import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
@@ -22,6 +24,8 @@ import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import io.micrometer.tracing.Tracer
+import java.math.BigDecimal
+import java.time.LocalDateTime
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -43,8 +47,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.transaction.support.TransactionTemplate
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 @DisplayName("판매자 주문 목록·상세 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -75,6 +77,12 @@ class SellerOrderApiTest {
 
     @MockitoBean
     private lateinit var inventoryCommandPort: InventoryCommandPort
+
+    @MockitoBean
+    private lateinit var stockRestorationRecorder: StockRestorationRecorder
+
+    @MockitoBean
+    private lateinit var stockRestorationDelivery: StockRestorationDelivery
 
     @MockitoBean
     private lateinit var paymentCommandPort: PaymentCommandPort

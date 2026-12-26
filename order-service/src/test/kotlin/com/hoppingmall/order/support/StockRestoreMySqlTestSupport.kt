@@ -6,11 +6,13 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
+import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCancellationResultConsumer
@@ -18,6 +20,9 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.OrderSagaConsumer
 import com.hoppingmall.order.order.service.OrderTimeoutScheduler
+import com.hoppingmall.order.order.service.StockRestorationDelivery
+import com.hoppingmall.order.order.service.StockRestorationRecorder
+import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
@@ -31,6 +36,7 @@ import com.sun.net.httpserver.HttpServer
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -60,6 +66,8 @@ import java.time.LocalDateTime
     ReservationFence::class,
     OrderSagaConsumer::class,
     OrderCancellationResultConsumer::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     HttpInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
     StockRestoreMySqlTestSupport.TestConfig::class
@@ -89,6 +97,15 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     protected lateinit var inventoryCommandPort: InventoryCommandPort
 
     @Autowired
+    protected lateinit var stockRestorationRepository: StockRestorationRepository
+
+    @Autowired
+    protected lateinit var stockRestorationRecorder: StockRestorationRecorder
+
+    @Autowired
+    protected lateinit var stockRestorationDelivery: StockRestorationDelivery
+
+    @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager
 
     @Autowired
@@ -116,22 +133,46 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected val orderTimeoutScheduler: OrderTimeoutScheduler by lazy {
         OrderTimeoutScheduler(
-            orderRepository, orderItemRepository, orderCommandService, paymentQueryPort,
-            inventoryCommandPort, transactionalEventPublisher, TransactionTemplate(transactionManager)
+            orderRepository, orderCommandService, paymentQueryPort, stockRestorationRecorder,
+            stockRestorationDelivery, transactionalEventPublisher, TransactionTemplate(transactionManager)
         )
     }
+
+    protected val meterRegistry = SimpleMeterRegistry()
+
+    protected val stockRestorationScheduler: StockRestorationScheduler by lazy { newStockRestorationScheduler() }
 
     @BeforeEach
     fun setUpStockRestore() {
         STOCK_RESTORE_TABLES.forEach { jdbcTemplate.update("DELETE FROM $it") }
+        productServer.start()
         productServer.reset()
-        circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
+        resetCircuitBreakers()
     }
 
     @AfterEach
     fun releaseProductServer() {
         productServer.reset()
     }
+
+    protected fun resetCircuitBreakers() {
+        circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
+    }
+
+    protected fun newStockRestorationScheduler() = StockRestorationScheduler(
+        stockRestorationRepository, stockRestorationDelivery, StockRestorationMetrics(meterRegistry),
+        batchSize = 100, retryBaseMs = 10_000, retryMaxMs = 60_000, warnAfterAttempts = 5,
+        retentionDays = 30, cleanupBatchSize = 2
+    )
+
+    protected fun runStockRestorationWhenDue() {
+        resetCircuitBreakers()
+        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE status = 'PENDING'")
+        stockRestorationScheduler.run()
+    }
+
+    protected fun restoration(orderId: Long): Map<String, Any?>? =
+        jdbcTemplate.queryForList("SELECT * FROM stock_restorations WHERE order_id = ?", orderId).singleOrNull()
 
     protected fun saveOrder(status: OrderStatus, vararg items: OrderedItem): Long {
         val order = Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("50000"))
@@ -169,16 +210,23 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     protected fun orderStatus(orderId: Long): String =
         jdbcTemplate.queryForObject("SELECT status FROM orders WHERE id = ?", String::class.java, orderId)!!
 
+    protected fun sagaSteps(eventId: String): List<String> = jdbcTemplate.queryForList(
+        "SELECT s.step FROM saga_event_log_steps s JOIN saga_event_logs l ON l.id = s.saga_event_log_id WHERE l.event_id = ?",
+        String::class.java, eventId
+    )
+
     protected fun cancellationCompletedMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancellationCompleted","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
 
     protected fun paymentCancelledMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancelled","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
 
-    protected fun assertStockRestoredOnce(productId: Long) {
-        assertThat(productServer.stock(productId))
-            .`as`("상품 %d의 재고 (주문 전 %d), product가 받은 요청 %s", productId, STOCK_BEFORE_ORDER, productServer.received)
-            .isEqualTo(STOCK_BEFORE_ORDER)
+    protected fun assertStockRestoredOnce(vararg productIds: Long) {
+        productIds.forEach { productId ->
+            assertThat(productServer.stock(productId))
+                .`as`("상품 %d의 재고 (주문 전 %d), product가 받은 요청 %s", productId, STOCK_BEFORE_ORDER, productServer.received)
+                .isEqualTo(STOCK_BEFORE_ORDER)
+        }
     }
 
     data class OrderedItem(
@@ -208,6 +256,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         const val BUYER_ID = 10L
         const val PAYMENT_ID = 900L
         const val PRODUCT_A = 100L
+        const val PRODUCT_B = 200L
         const val STOCK_BEFORE_ORDER = 10
 
         private val PRODUCT_SERVER = ProductStockServer()
@@ -224,7 +273,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         }
 
         private val STOCK_RESTORE_TABLES =
-            listOf("saga_event_log_steps", "saga_event_logs", "shippings")
+            listOf("stock_restorations", "saga_event_log_steps", "saga_event_logs", "refund_items", "refunds", "shippings")
 
         private val STATUS_PATHS = mapOf(
             OrderStatus.PAYING to listOf(OrderStatus.PAYING),

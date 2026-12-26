@@ -100,7 +100,7 @@ class OrderCreateReservationCleanupTest {
             fence, recorder,
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort, paymentCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), paymentCommandPort,
                 transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
             ),
             OrderCreationCheck(cartItemRepository, productQueryPort)
