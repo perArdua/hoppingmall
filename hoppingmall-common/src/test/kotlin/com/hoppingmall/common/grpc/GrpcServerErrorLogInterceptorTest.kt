@@ -3,7 +3,9 @@ package com.hoppingmall.common.grpc
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.turbo.TurboFilter
 import ch.qos.logback.core.read.ListAppender
+import ch.qos.logback.core.spi.FilterReply
 import io.grpc.CallOptions
 import io.grpc.ClientInterceptors
 import io.grpc.ForwardingServerCall
@@ -37,7 +39,14 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.EnumSource.Mode
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.same
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.slf4j.LoggerFactory
+import org.slf4j.Marker
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
@@ -187,7 +196,55 @@ class GrpcServerErrorLogInterceptorTest {
         val (status, sentTrailers) = nextClosed()
         assertThat(status.cause).isSameAs(cause)
         assertThat(sentTrailers.keys()).containsExactly(TRAILER_KEY.name())
-        assertThat(errors().single().throwableProxy.message).isEqualTo("원인")
+        val event = errors().single()
+        assertThat(event.formattedMessage)
+            .isEqualTo("UnhandledException: method=test.EchoService/Echo, status=INTERNAL, message=설명")
+        assertThat(event.throwableProxy.message).isEqualTo("원인")
+    }
+
+    @Test
+    fun 메시지를_읽을_수_없는_예외도_부른_쪽은_바로_UNKNOWN을_받고_예외_이름을_남긴다() {
+        handler = { throw UnreadableMessageException() }
+
+        val received = failedCall(CallOptions.DEFAULT.withDeadlineAfter(10, TimeUnit.SECONDS))
+
+        assertThat(received.status.code).isEqualTo(Status.Code.UNKNOWN)
+        val event = errors().single()
+        assertThat(event.formattedMessage).isEqualTo(
+            "UnhandledException: method=test.EchoService/Echo, status=UNKNOWN, " +
+                "exception=${UnreadableMessageException::class.java.name}"
+        )
+        assertThat(event.throwableProxy).isNull()
+    }
+
+    @Test
+    fun 설명이_있어도_원인의_메시지를_읽을_수_없으면_예외_이름을_남기고_한_번만_닫는다() {
+        val status = Status.INTERNAL.withDescription("설명").withCause(UnreadableMessageException())
+
+        assertClosedOnceUnchanged(status)
+
+        assertThat(errors().single().formattedMessage).isEqualTo(
+            "UnhandledException: method=test.EchoService/Echo, status=INTERNAL, " +
+                "exception=${UnreadableMessageException::class.java.name}"
+        )
+    }
+
+    @Test
+    fun 로그를_전혀_남길_수_없어도_예외를_내지_않고_한_번만_닫는다() {
+        val brokenLogging = object : TurboFilter() {
+            override fun decide(
+                marker: Marker?, logger: Logger, level: Level, format: String?, params: Array<out Any?>?, t: Throwable?
+            ): FilterReply {
+                if (logger.name == GrpcServerErrorLogInterceptor::class.java.name) throw StackOverflowError()
+                return FilterReply.NEUTRAL
+            }
+        }
+        rootLogger.loggerContext.addTurboFilter(brokenLogging)
+        try {
+            assertClosedOnceUnchanged(Status.UNKNOWN.withCause(IllegalStateException("연결 실패")))
+        } finally {
+            rootLogger.loggerContext.turboFilterList.remove(brokenLogging)
+        }
     }
 
     @Test
@@ -199,6 +256,19 @@ class GrpcServerErrorLogInterceptorTest {
         val event = errors().single()
         val logged = listOf(event.formattedMessage, event.throwableProxy.message)
         assertThat(logged).noneMatch { it.contains(TOKEN) || it.contains(REQUEST_BODY) }
+    }
+
+    private fun assertClosedOnceUnchanged(status: Status) {
+        val trailers = Metadata()
+        val call = mock<ServerCall<String, String>> { on { methodDescriptor } doReturn METHOD }
+
+        GrpcServerErrorLogInterceptor().interceptCall(call, Metadata()) { intercepted, _ ->
+            intercepted.close(status, trailers)
+            object : ServerCall.Listener<String>() {}
+        }
+
+        verify(call, times(1)).close(any(), any())
+        verify(call).close(same(status), same(trailers))
     }
 
     private fun failedCall(options: CallOptions = CallOptions.DEFAULT): StatusRuntimeException =
@@ -230,6 +300,11 @@ class GrpcServerErrorLogInterceptorTest {
             },
             headers
         )
+    }
+
+    private class UnreadableMessageException : RuntimeException() {
+        override val message: String
+            get() = throw IllegalStateException("메시지를 읽을 수 없음")
     }
 
     private object TextMarshaller : MethodDescriptor.Marshaller<String> {

@@ -24,15 +24,28 @@ class GrpcServerErrorLogInterceptor : ServerInterceptor {
 
         override fun close(status: Status, trailers: Metadata) {
             if (status.code !in NOT_SERVER_FAULT_CODES) {
-                log.error(
-                    "UnhandledException: method={}, status={}, message={}",
-                    methodDescriptor.fullMethodName,
-                    status.code,
-                    status.description ?: status.cause?.message,
-                    status.cause
-                )
+                runCatching { logFault(status) }.recoverCatching { logFaultWithoutDetail(status) }
             }
             super.close(status, trailers)
+        }
+
+        private fun logFault(status: Status) {
+            log.error(
+                "UnhandledException: method={}, status={}, message={}",
+                methodDescriptor.fullMethodName,
+                status.code,
+                status.description ?: status.cause?.message,
+                status.cause
+            )
+        }
+
+        private fun logFaultWithoutDetail(status: Status) {
+            log.error(
+                "UnhandledException: method={}, status={}, exception={}",
+                methodDescriptor.fullMethodName,
+                status.code,
+                status.cause?.javaClass?.name
+            )
         }
     }
 

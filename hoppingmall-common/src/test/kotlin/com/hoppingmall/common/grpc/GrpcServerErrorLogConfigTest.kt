@@ -35,6 +35,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
+import org.springframework.util.ClassUtils
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -55,6 +56,21 @@ class GrpcServerErrorLogConfigTest {
     fun gRPC_라이브러리가_없는_서비스는_그대로_뜨고_인터셉터가_없다() {
         scanRunner
             .withClassLoader(FilteredClassLoader("net.devh", "io.grpc"))
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context).doesNotHaveBean(GrpcServerErrorLogConfig::class.java)
+                assertThat(context).doesNotHaveBean("grpcServerErrorLogInterceptor")
+            }
+    }
+
+    @Test
+    fun gRPC_클라이언트만_있는_서비스는_그대로_뜨고_인터셉터가_없다() {
+        val clientOnly = FilteredClassLoader("net.devh.boot.grpc.server")
+        assertThat(ClassUtils.isPresent("io.grpc.ManagedChannel", clientOnly)).isTrue()
+        assertThat(ClassUtils.isPresent("io.grpc.ServerInterceptor", clientOnly)).isTrue()
+
+        scanRunner
+            .withClassLoader(clientOnly)
             .run { context ->
                 assertThat(context).hasNotFailed()
                 assertThat(context).doesNotHaveBean(GrpcServerErrorLogConfig::class.java)
