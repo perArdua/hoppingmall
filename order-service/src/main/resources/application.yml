@@ -131,6 +131,9 @@ resilience4j:
           - org.springframework.web.client.HttpClientErrorException$BadRequest
           - org.springframework.web.client.HttpClientErrorException$TooManyRequests
         ignoreExceptionPredicate: com.hoppingmall.order.port.ReservationKeyConflictPredicate
+      payment-command:
+        baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.order.port.PaymentCancelInProgressPredicate
   retry:
     retryAspectOrder: 1
     configs:
