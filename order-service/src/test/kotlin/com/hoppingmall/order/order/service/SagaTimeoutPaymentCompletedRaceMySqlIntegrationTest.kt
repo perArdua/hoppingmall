@@ -88,7 +88,9 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            mock(),
+            mock()
         )
     }
 

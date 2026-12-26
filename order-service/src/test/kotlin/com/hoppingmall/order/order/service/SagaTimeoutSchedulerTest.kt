@@ -80,7 +80,9 @@ class SagaTimeoutSchedulerTest {
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            mock(),
+            mock()
         )
     }
 

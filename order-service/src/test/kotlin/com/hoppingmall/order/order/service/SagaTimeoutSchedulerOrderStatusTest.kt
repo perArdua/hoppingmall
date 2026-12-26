@@ -80,7 +80,9 @@ class SagaTimeoutSchedulerOrderStatusTest {
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            mock(),
+            mock()
         )
         saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply {

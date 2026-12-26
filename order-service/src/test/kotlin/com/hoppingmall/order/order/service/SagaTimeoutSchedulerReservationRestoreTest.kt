@@ -84,7 +84,9 @@ class SagaTimeoutSchedulerReservationRestoreTest {
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            mock(),
+            mock()
         )
         saga = SagaEventLog(
             eventId = "payment-completed-txn-746",

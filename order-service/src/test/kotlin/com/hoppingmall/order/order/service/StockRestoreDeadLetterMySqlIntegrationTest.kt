@@ -12,6 +12,7 @@ import com.hoppingmall.order.config.JpaConfig
 import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.order.config.OrderDLQReprocessorConfig
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -51,7 +52,10 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     @Test
     fun DLQ_재처리는_주문_취소와_복원_행을_함께_커밋하고_재고는_그_뒤에_스케줄러가_돌린다() {
         val orderId = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3, "rsv-paid"))
-        saveDeadLetter(orderId)
+        saveDeadLetter(
+            KafkaTopics.PAYMENT_COMPENSATION, OrderConsumerGroups.ORDER_CANCELLATION_RESULT,
+            cancellationCompletedMessage(orderId, "cancel-completed-dlq-1")
+        )
 
         runDeadLetterRound()
 
@@ -67,17 +71,53 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertStockRestoredOnce(PRODUCT_A)
     }
 
-    private fun saveDeadLetter(orderId: Long) {
+    @Test
+    fun DLQ_재처리에서_결제_취소_보상으로_취소된_주문도_커밋된_뒤에_스케줄러가_재고를_돌린다() {
+        val orderId = saveOrder(OrderStatus.PAID, OrderedItem(PRODUCT_A, 3))
+        saveDeadLetter(
+            KafkaTopics.PAYMENT_COMPENSATION, OrderConsumerGroups.ORDER_SAGA,
+            paymentCancelledMessage(orderId, "payment-cancelled-dlq-1")
+        )
+
+        runDeadLetterRound()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("PENDING")
+        assertThat(productServer.received).isEmpty()
+        runStockRestorationWhenDue()
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun DLQ_재처리에서_재고_확정에_실패해_취소된_주문의_예약_id_없는_항목도_커밋된_뒤에_스케줄러가_돌린다() {
+        val orderId = saveOrder(
+            OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"), OrderedItem(PRODUCT_B, 2)
+        )
+        saveDeadLetter(
+            KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, paymentCompletedMessage(orderId, "txn-dlq-1")
+        )
+        productServer.answerNext(Answer.REFUSE)
+
+        runDeadLetterRound()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("PENDING")
+        assertThat(productServer.received).noneMatch { it.contains("/increase") }
+        runStockRestorationWhenDue()
+        assertStockRestoredOnce(PRODUCT_A, PRODUCT_B)
+    }
+
+    private fun saveDeadLetter(topic: String, group: String, message: String) {
         dlqCommandService.saveDLQMessage(
             DeadLetterMessage(
-                originalTopic = KafkaTopics.PAYMENT_COMPENSATION,
+                originalTopic = topic,
                 originalPartition = 0,
                 originalOffset = 1L,
-                originalKey = orderId.toString(),
-                originalValue = cancellationCompletedMessage(orderId, EVENT_ID),
+                originalKey = "1",
+                originalValue = message,
                 exception = "Listener failed",
                 timestamp = System.currentTimeMillis(),
-                consumerGroup = OrderConsumerGroups.ORDER_CANCELLATION_RESULT
+                consumerGroup = group
             )
         )
     }
@@ -90,8 +130,4 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
     private fun deadLetters(): List<Map<String, Any?>> =
         jdbcTemplate.queryForList("SELECT status, retry_count, notes FROM dlq_messages")
-
-    companion object {
-        private const val EVENT_ID = "cancel-completed-dlq-1"
-    }
 }

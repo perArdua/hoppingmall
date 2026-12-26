@@ -1,15 +1,21 @@
 package com.hoppingmall.order.order.service
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
@@ -28,6 +34,20 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         assertStockRestoredOnce(PRODUCT_A)
         assertThat(restoration(orderId)!!["status"]).isEqualTo("DONE")
         assertThat(restoration(orderId)!!["completed_at"]).isNotNull()
+    }
+
+    @Test
+    fun 결제_전_주문을_취소할_때_product가_닿지_않아도_취소되고_재고는_나중에_돌아온다() {
+        val orderId = saveOrder(OrderStatus.CREATED, OrderedItem(PRODUCT_A, 3, "rsv-1", "CLAIMED"))
+        productServer.stop()
+
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(restoration(orderId)!!["status"]).isEqualTo("PENDING")
+        productServer.start()
+        runStockRestorationWhenDue()
+        assertStockRestoredOnce(PRODUCT_A)
     }
 
     @Test
@@ -81,6 +101,8 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
     fun 트랜잭션_밖에서는_행을_남길_수_없다() {
         assertThatThrownBy { stockRestorationRecorder.record(1L) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
+        assertThatThrownBy { stockRestorationRecorder.recordItemsWithoutReservation(1L) }
+            .isInstanceOf(IllegalTransactionStateException::class.java)
     }
 
     @Test
@@ -116,7 +138,7 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
             runStockRestorationWhenDue()
             Duration.between(LocalDateTime.now(), nextAttemptAt(orderId)).toMillis()
         }
-        jdbcTemplate.update("UPDATE stock_restorations SET attempts = 5000")
+        jdbcTemplate.update("UPDATE stock_restorations SET attempts = 6400")
         runStockRestorationWhenDue()
         val delayAfterManyAttempts = Duration.between(LocalDateTime.now(), nextAttemptAt(orderId)).toMillis()
         productServer.defaultAnswer = Answer.APPLY
@@ -161,6 +183,51 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
         assertThat(restoration(first)!!["status"]).isEqualTo("PENDING")
         assertThat(restoration(second)!!["status"]).isEqualTo("DONE")
+    }
+
+    @Test
+    fun 재고_명령_서킷이_열려_있으면_요청을_보내지_않고_첫_행에서_주기를_멈춘다() {
+        val first = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3))
+        val second = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_B, 2, "rsv-2"))
+        record(first)
+        record(second)
+        makeRestorationsDue()
+        circuitBreakerRegistry.circuitBreaker("inventory-command").transitionToForcedOpenState()
+
+        stockRestorationScheduler.run()
+
+        assertThat(productServer.received).isEmpty()
+        assertThat(restoration(first)!!["attempts"]).isEqualTo(1)
+        assertThat(restoration(second)!!["attempts"]).isEqualTo(0)
+    }
+
+    @Test
+    fun 재고를_돌리는_세_요청은_모두_재고_명령_서킷을_따른다() {
+        circuitBreakerRegistry.circuitBreaker("inventory-command").transitionToForcedOpenState()
+
+        listOf<() -> Unit>(
+            { inventoryCommandPort.cancelReservations(listOf("rsv-1")) },
+            { inventoryCommandPort.cancelConfirmedReservations(listOf("rsv-1")) },
+            { inventoryCommandPort.increaseStock(PRODUCT_A, 1, "order-1-item-1-restore") }
+        ).forEach { assertThatThrownBy { it() }.isInstanceOf(CallNotPermittedException::class.java) }
+    }
+
+    @Test
+    fun 다섯_번째_실패부터_경고로_남긴다() {
+        val orderId = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3))
+        record(orderId)
+        productServer.defaultAnswer = Answer.REFUSE
+        val logger = LoggerFactory.getLogger(StockRestorationScheduler::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+
+        try {
+            repeat(5) { runStockRestorationWhenDue() }
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        assertThat(appender.list.map { it.level }).containsExactly(Level.INFO, Level.INFO, Level.INFO, Level.INFO, Level.WARN)
     }
 
     @Test

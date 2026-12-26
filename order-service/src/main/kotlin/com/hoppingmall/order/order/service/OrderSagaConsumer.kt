@@ -205,6 +205,7 @@ class OrderSagaConsumer(
         sagaCompensationMetrics.recordTriggered()
         val startTime = System.currentTimeMillis()
         restoreReservationsBeforeCancel(event.orderId)
+        var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(event.orderId)
             val log = sagaEventLogRepository.findByEventId(eventId)
@@ -224,6 +225,7 @@ class OrderSagaConsumer(
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(event.orderId)
+            restorationRecorded = stockRestorationRecorder.recordItemsWithoutReservation(event.orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -248,6 +250,7 @@ class OrderSagaConsumer(
         } ?: false
 
         if (compensated) {
+            if (restorationRecorded) stockRestorationDelivery.deliverNow(event.orderId)
             sagaCompensationMetrics.recordSuccess()
             sagaCompensationMetrics.recordRecoveryTime(System.currentTimeMillis() - startTime)
             logger.warn("재고 확정 실패로 주문 취소 + 결제 역보상 요청: orderId=${event.orderId}")

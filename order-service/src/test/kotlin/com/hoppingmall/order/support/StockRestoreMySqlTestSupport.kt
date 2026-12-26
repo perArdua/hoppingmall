@@ -109,7 +109,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     protected lateinit var transactionManager: PlatformTransactionManager
 
     @Autowired
-    private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+    protected lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
 
     @MockitoBean
     protected lateinit var productQueryPort: ProductQueryPort
@@ -167,9 +167,16 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected fun runStockRestorationWhenDue() {
         resetCircuitBreakers()
-        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE status = 'PENDING'")
+        makeRestorationsDue()
         stockRestorationScheduler.run()
     }
+
+    protected fun makeRestorationsDue() {
+        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE status = 'PENDING'")
+    }
+
+    protected fun paymentCompletedMessage(orderId: Long, transactionId: String): String =
+        """{"paymentId":$PAYMENT_ID,"orderId":$orderId,"userId":$BUYER_ID,"amount":50000,"pointAmount":0,"transactionId":"$transactionId"}"""
 
     protected fun restoration(orderId: Long): Map<String, Any?>? =
         jdbcTemplate.queryForList("SELECT * FROM stock_restorations WHERE order_id = ?", orderId).singleOrNull()
@@ -276,6 +283,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
             listOf("stock_restorations", "saga_event_log_steps", "saga_event_logs", "refund_items", "refunds", "shippings")
 
         private val STATUS_PATHS = mapOf(
+            OrderStatus.CREATED to emptyList(),
             OrderStatus.PAYING to listOf(OrderStatus.PAYING),
             OrderStatus.PAID to listOf(OrderStatus.PAYING, OrderStatus.PAID),
             OrderStatus.CANCEL_REQUESTED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED),
