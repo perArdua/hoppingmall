@@ -64,4 +64,7 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
+		.withPropertyName("mainSourcesOfEveryModule")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }
