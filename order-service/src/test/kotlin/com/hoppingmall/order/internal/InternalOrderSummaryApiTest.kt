@@ -29,7 +29,7 @@ import java.util.Optional
 @DisplayName("결제 확인용 주문 내부 조회 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [InternalOrderController::class], properties = ["internal.service.token=$TOKEN"])
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, InternalOrderQueryService::class)
 class InternalOrderSummaryApiTest {
 
     @Autowired

@@ -47,11 +47,12 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Test
     fun 환불_기한과_보관_일수는_프로퍼티를_따른다() {
-        val controller = controller()
+        val queryService = queryService()
         ReflectionTestUtils.setField(
-            controller, "refundPolicy", RefundPolicyProperties(changeOfMindWindowDays = 7, sellerFaultWindowMonths = 1)
+            queryService, "refundPolicy", RefundPolicyProperties(changeOfMindWindowDays = 7, sellerFaultWindowMonths = 1)
         )
-        ReflectionTestUtils.setField(controller, "terminalRetentionDays", 3L)
+        ReflectionTestUtils.setField(queryService, "terminalRetentionDays", 3L)
+        val controller = controller(queryService)
         saveDeliveredOrder(deliveredDaysAgo = 40, "rsv-delivered-40")
         saveDeliveredOrder(deliveredDaysAgo = 30, "rsv-delivered-30")
 
@@ -74,7 +75,10 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
             .containsExactly("rsv-cancelled", "rsv-delivered")
     }
 
-    private fun controller() = InternalOrderController(orderRepository, orderItemRepository, mock(), mock())
+    private fun queryService() = InternalOrderQueryService(orderRepository, orderItemRepository, mock())
+
+    private fun controller(queryService: InternalOrderQueryService = queryService()) =
+        InternalOrderController(orderRepository, mock(), queryService)
 
     private fun terminalCheck(controller: InternalOrderController, reservationIds: List<String>): List<String> =
         controller.terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
