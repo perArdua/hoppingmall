@@ -10,6 +10,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.support.BeanDefinitionRegistry
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -29,9 +31,10 @@ class GrpcServerKeepAliveRegistrationTest {
         .withPropertyValues("grpc.server.address=127.0.0.1", "grpc.server.port=0")
         .withInitializer { context -> scanGrpcServerConfigs(context as BeanDefinitionRegistry) }
 
-    @Test
-    fun 서버가_공통으로_정한_간격과_호출이_없을_때의_신호를_허용한다() {
-        contextRunner.run { context ->
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 서버가_공통으로_정한_간격과_호출이_없을_때의_신호를_허용한다(profile: String) {
+        contextRunner.withPropertyValues("spring.profiles.active=$profile").run { context ->
             assertThat(context).hasNotFailed()
             val server = context.getBean(GrpcServerFactory::class.java).createServer()
             val transport = checkNotNull(ReflectionTestUtils.getField(server, "transportServer"))
