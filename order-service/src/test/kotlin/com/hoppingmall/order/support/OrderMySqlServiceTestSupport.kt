@@ -4,6 +4,7 @@ import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.service.CartItemCommandServiceImpl
 import com.hoppingmall.order.cartItem.service.CartItemQueryServiceImpl
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
 import com.hoppingmall.order.internal.InternalOrderController
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.service.OrderCancellation
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate
     OrderMetrics::class,
     InternalOrderController::class,
     InternalOrderQueryService::class,
+    GrpcOrderQueryService::class,
     RefundCommandServiceImpl::class,
     OrderMySqlServiceTestSupport.ServiceBeans::class
 )
