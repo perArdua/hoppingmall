@@ -1,0 +1,16 @@
+syntax = "proto3";
+package hoppingmall.seller;
+option java_package = "com.hoppingmall.user.grpc";
+option java_multiple_files = true;
+
+service SellerQueryService {
+  rpc FindSellerByUserId (SellerByUserIdRequest) returns (SellerResponse);
+}
+
+message SellerByUserIdRequest { int64 user_id = 1; }
+message SellerResponse {
+  int64 id = 1;
+  int64 user_id = 2;
+  string business_number = 3;
+  string approval_status = 4;
+}
