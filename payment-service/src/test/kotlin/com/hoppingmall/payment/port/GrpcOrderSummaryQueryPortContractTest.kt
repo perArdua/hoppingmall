@@ -71,7 +71,7 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         names = ["INVALID_ARGUMENT", "ALREADY_EXISTS", "PERMISSION_DENIED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNAUTHENTICATED"]
     )
     fun 요청에_대한_거절은_조회_실패_예외이고_다시_묻지_않으며_서킷은_세지_않는다(code: Status.Code) {
-        callee.answersStatus(code)
+        callee.answersStatus(code.toStatus().withDescription("stub"))
 
         assertThat(statusCodeOf(assertQueryFails())).isEqualTo(code)
 
@@ -85,11 +85,22 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         names = ["CANCELLED", "UNKNOWN", "DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"]
     )
     fun 받는_쪽의_고장을_뜻하는_상태는_조회_실패_예외이고_다시_묻지_않으며_서킷이_실패로_센다(code: Status.Code) {
-        callee.answersStatus(code)
+        callee.answersStatus(code.toStatus().withDescription("stub"))
 
         assertThat(statusCodeOf(assertQueryFails())).isEqualTo(code)
 
         assertAskedOnceAndRecordedAsFailure()
+    }
+
+    @Test
+    fun 연결이_거부되면_기한을_기다리지_않고_바로_실패한다() {
+        callee.refusesConnection()
+        val startedAt = System.nanoTime()
+
+        assertThat(statusCodeOf(assertQueryFails())).isEqualTo(Status.Code.UNAVAILABLE)
+
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(3))
+        assertThat(callee.timesAsked()).isZero()
     }
 
     @Test
@@ -160,6 +171,17 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         }
 
         assertThat(callee.calls.single().header("x-user-id")).isEqualTo("10")
+    }
+
+    @Test
+    fun 기한을_직접_걸지_않은_호출에도_기본_기한_5초가_붙는다() {
+        calleeAnswers(ORDER)
+        val channel = context.getBean(GrpcChannelFactory::class.java).createChannel("order-service")
+
+        OrderQueryServiceGrpc.newBlockingStub(channel)
+            .getOrderSummary(OrderIdRequest.newBuilder().setOrderId(ORDER_ID).build())
+
+        assertThat(callee.calls.single().timeLeft).isBetween(Duration.ofMillis(4_001), Duration.ofSeconds(5))
     }
 
     private fun message(order: OrderSummary): ByteArray =

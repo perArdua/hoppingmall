@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.port
 
+import io.grpc.Context
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
 import io.grpc.Server
@@ -14,6 +15,7 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 class GrpcQueryCallee(method: MethodDescriptor<*, *>) : QueryCallee, AutoCloseable {
 
@@ -45,8 +47,8 @@ class GrpcQueryCallee(method: MethodDescriptor<*, *>) : QueryCallee, AutoCloseab
         }
     }
 
-    fun answersStatus(code: Status.Code) {
-        reply = { it.close(code.toStatus(), Metadata()) }
+    fun answersStatus(status: Status) {
+        reply = { it.close(status, Metadata()) }
     }
 
     fun breaksOffWhileAnswering(message: ByteArray) {
@@ -66,15 +68,16 @@ class GrpcQueryCallee(method: MethodDescriptor<*, *>) : QueryCallee, AutoCloseab
         old.shutdown()
     }
 
-    override fun answersAbsent() = answersStatus(Status.Code.NOT_FOUND)
+    override fun answersAbsent() = answersStatus(Status.NOT_FOUND.withDescription("Order not found: 7"))
 
-    override fun answersRequestInvalid() = answersStatus(Status.Code.INVALID_ARGUMENT)
+    override fun answersRequestInvalid() = answersStatus(Status.INVALID_ARGUMENT.withDescription("order_id must be positive: 7"))
 
-    override fun answersCallerNotTrusted() = answersStatus(Status.Code.UNAUTHENTICATED)
+    override fun answersCallerNotTrusted() =
+        answersStatus(Status.UNAUTHENTICATED.withDescription("Invalid internal token"))
 
-    override fun answersInternalError() = answersStatus(Status.Code.UNKNOWN)
+    override fun answersInternalError() = answersStatus(Status.UNKNOWN)
 
-    override fun answersTemporarilyUnavailable() = answersStatus(Status.Code.UNAVAILABLE)
+    override fun answersTemporarilyUnavailable() = answersStatus(Status.UNAVAILABLE.withDescription("temporarily unavailable"))
 
     override fun refusesConnection() {
         reachable = false
@@ -116,10 +119,11 @@ class GrpcQueryCallee(method: MethodDescriptor<*, *>) : QueryCallee, AutoCloseab
 
     private fun rawDefinition(method: MethodDescriptor<*, *>): ServerServiceDefinition {
         val handler = ServerCallHandler<ByteArray, ByteArray> { call, headers ->
+            val timeLeft = Context.current().deadline?.let { Duration.ofMillis(it.timeRemaining(TimeUnit.MILLISECONDS)) }
             call.request(1)
             object : ServerCall.Listener<ByteArray>() {
                 override fun onMessage(message: ByteArray) {
-                    received.add(ReceivedCall(message, headers))
+                    received.add(ReceivedCall(message, headers, timeLeft))
                 }
 
                 override fun onHalfClose() = reply(call)
@@ -130,7 +134,7 @@ class GrpcQueryCallee(method: MethodDescriptor<*, *>) : QueryCallee, AutoCloseab
             .build()
     }
 
-    class ReceivedCall(val message: ByteArray, private val headers: Metadata) {
+    class ReceivedCall(val message: ByteArray, private val headers: Metadata, val timeLeft: Duration?) {
         fun header(name: String): String? = headers.get(Metadata.Key.of(name, Metadata.ASCII_STRING_MARSHALLER))
     }
 
