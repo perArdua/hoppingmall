@@ -11,6 +11,7 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
@@ -48,6 +49,7 @@ import java.util.function.Supplier
 class GrpcRequestContextRegistrationTest {
 
     private val seenInRepository = ConcurrentLinkedQueue<Map<String, String>>()
+    private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
@@ -75,7 +77,7 @@ class GrpcRequestContextRegistrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
-    fun 추적을_끄면_추적_인터셉터만_빠지고_저장소가_머리말의_값을_본다(profile: String) {
+    fun 추적을_끄면_추적_인터셉터만_빠지고_저장소가_DB_드라이버의_추적이_닫힌_뒤에도_머리말의_값을_본다(profile: String) {
         startedWith(profile, tracing = false).use { context ->
             assertThat(serverInterceptors(context)).containsExactly(
                 "GrpcServerErrorLogInterceptor",
@@ -90,8 +92,9 @@ class GrpcRequestContextRegistrationTest {
             assertThat(statusOf(context)).isEqualTo(Status.Code.NOT_FOUND)
 
             assertThat(seenInRepository.toList()).isNotEmpty().allSatisfy {
-                assertThat(it).isEqualTo(SENT + ("service" to "payment-service"))
+                assertThat(it - "spanId").isEqualTo(SENT + ("service" to "payment-service"))
             }
+            assertThat(traceIdsInDriverScope.toSet()).isEqualTo(setOf("0".repeat(32)))
         }
     }
 
@@ -133,6 +136,7 @@ class GrpcRequestContextRegistrationTest {
     private fun registerGrpcBeans(context: GenericApplicationContext) {
         val repository = mock<PaymentRepository> {
             on { findByActiveOrderId(any()) } doAnswer {
+                Span.getInvalid().makeCurrent().use { traceIdsInDriverScope.add(MDC.get("traceId")) }
                 seenInRepository.add(MDC.getCopyOfContextMap().orEmpty())
                 null
             }
@@ -194,7 +198,7 @@ class GrpcRequestContextRegistrationTest {
         const val TOKEN = "test-internal-token"
         const val CALLER_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val CALLER_SPAN_ID = "b7ad6b7169203331"
-        val SENT = mapOf("traceId" to "caller-trace-1", "globalTraceId" to "global-trace-1", "userId" to "42")
+        val SENT = mapOf("traceId" to "4bf92f3577b34da6a3ce929d0e0e4736", "globalTraceId" to "global-trace-1", "userId" to "42")
         val GRPC_SERVER_CLASS = Regex(""".+\.grpc\.(?!\w*(Adapter|RetryConfig)$)\w+""")
     }
 }

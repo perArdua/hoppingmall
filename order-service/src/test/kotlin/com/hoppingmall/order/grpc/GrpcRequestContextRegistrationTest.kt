@@ -20,6 +20,7 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import net.devh.boot.grpc.common.util.InterceptorOrder
@@ -61,6 +62,7 @@ import java.util.function.Supplier
 class GrpcRequestContextRegistrationTest {
 
     private val seenInRepository = ConcurrentLinkedQueue<Map<String, String>>()
+    private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
     private val seenInNextCall = ConcurrentLinkedQueue<Map<String, String>>()
     private val seenWhileClosing = ConcurrentLinkedQueue<Map<String, String>>()
     private var whileHandling: () -> Unit = {}
@@ -92,7 +94,7 @@ class GrpcRequestContextRegistrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
-    fun 추적을_끄면_추적_인터셉터만_빠지고_저장소가_머리말의_값을_본다(profile: String) {
+    fun 추적을_끄면_추적_인터셉터만_빠지고_저장소가_DB_드라이버의_추적이_닫힌_뒤에도_머리말의_값을_본다(profile: String) {
         startedWith(profile, tracing = false).use { context ->
             assertThat(serverInterceptors(context)).containsExactly(
                 "GrpcServerErrorLogInterceptor",
@@ -108,8 +110,9 @@ class GrpcRequestContextRegistrationTest {
             assertThat(statusOf(context)).isEqualTo(Status.Code.OK)
 
             assertThat(seenInRepository.toList()).isNotEmpty().allSatisfy {
-                assertThat(it).isEqualTo(SENT + ("service" to "order-service"))
+                assertThat(it - "spanId").isEqualTo(SENT + ("service" to "order-service"))
             }
+            assertThat(traceIdsInDriverScope.toSet()).isEqualTo(setOf("0".repeat(32)))
         }
     }
 
@@ -147,7 +150,7 @@ class GrpcRequestContextRegistrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource("true, '[0-9a-f]{32}'", "false, '[0-9a-f]{16}'")
+    @CsvSource("true, '[0-9a-f]{32}'", "false, '[0-9a-f]{32}'")
     fun MDC가_빈_스레드에서_부르면_추적의_traceId를_쓰고_추적도_없으면_새로_만든다(tracing: Boolean, traceId: String) {
         startedWith("docker", tracing).use { context ->
             val channel = channelTo(context)
@@ -204,6 +207,7 @@ class GrpcRequestContextRegistrationTest {
     private fun registerGrpcBeans(context: GenericApplicationContext) {
         val repository = mock<OrderItemRepository> {
             on { findByOrderId(any()) } doAnswer {
+                Span.getInvalid().makeCurrent().use { traceIdsInDriverScope.add(MDC.get("traceId")) }
                 seenInRepository.add(MDC.getCopyOfContextMap().orEmpty())
                 whileHandling()
                 emptyList()
@@ -300,7 +304,7 @@ class GrpcRequestContextRegistrationTest {
         const val TOKEN = "test-internal-token"
         const val CALLER_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val CALLER_SPAN_ID = "b7ad6b7169203331"
-        val SENT = mapOf("traceId" to "caller-trace-1", "globalTraceId" to "global-trace-1", "userId" to "42")
+        val SENT = mapOf("traceId" to "4bf92f3577b34da6a3ce929d0e0e4736", "globalTraceId" to "global-trace-1", "userId" to "42")
         val REQUEST: OrderIdRequest = OrderIdRequest.newBuilder().setOrderId(7L).build()
         val GRPC_SERVER_CLASS = Regex(""".+\.grpc\.(?!\w*(Adapter|RetryConfig)$)\w+""")
     }

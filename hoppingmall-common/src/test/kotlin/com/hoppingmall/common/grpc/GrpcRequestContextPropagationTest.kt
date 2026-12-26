@@ -9,6 +9,7 @@ import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.BLOCKING
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.COROUTINE
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.SERVICE_NAME
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.currentMdc
+import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.requestMdc
 import io.grpc.CallOptions
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
@@ -75,17 +76,17 @@ class GrpcRequestContextPropagationTest {
     @Test
     fun 코루틴_처리_코드는_디스패처를_옮기고_멈췄다_이어져도_부른_쪽의_값을_본다() {
         server.coroutineHandler = {
-            seen.add(currentMdc())
-            withContext(Dispatchers.IO) { seen.add(currentMdc()) }
-            seen.add(currentMdc())
+            seen.add(requestMdc())
+            withContext(Dispatchers.IO) { seen.add(requestMdc()) }
+            seen.add(requestMdc())
             delay(20)
-            seen.add(currentMdc())
+            seen.add(requestMdc())
             withContext(ownDispatcher) {
-                seen.add(currentMdc())
+                seen.add(requestMdc())
                 delay(20)
-                seen.add(currentMdc())
+                seen.add(requestMdc())
             }
-            seen.add(currentMdc())
+            seen.add(requestMdc())
             it
         }
 
@@ -96,7 +97,7 @@ class GrpcRequestContextPropagationTest {
 
     @Test
     fun 코루틴이_아닌_처리_코드도_부른_쪽의_값을_본다() {
-        server.blockingHandler = { seen.add(currentMdc()); it }
+        server.blockingHandler = { seen.add(requestMdc()); it }
 
         server.callWithMdc(CALLER, BLOCKING)
 
@@ -110,14 +111,14 @@ class GrpcRequestContextPropagationTest {
         val headers = server.receivedHeaders.single()
         assertThat(headers.keys().filter { it.startsWith("x-") })
             .containsExactlyInAnyOrder("x-trace-id", "x-global-trace-id", "x-user-id")
-        assertThat(headers.text("x-trace-id")).isEqualTo("caller-trace-1")
+        assertThat(headers.text("x-trace-id")).isEqualTo(CALLER_TRACE_ID)
         assertThat(headers.text("x-global-trace-id")).isEqualTo("global-trace-1")
         assertThat(headers.text("x-user-id")).isEqualTo("42")
     }
 
     @Test
     fun MDC가_비어_있으면_아무것도_싣지_않고_받는_쪽이_traceId를_새로_만든다() {
-        server.coroutineHandler = { seen.add(currentMdc()); it }
+        server.coroutineHandler = { seen.add(requestMdc()); it }
 
         repeat(2) { server.callWithMdc(emptyMap()) }
 
@@ -142,7 +143,7 @@ class GrpcRequestContextPropagationTest {
     @Test
     fun 추적_스팬이_있으면_머리말_대신_스팬의_값을_쓴다() {
         RequestContextTestServer(currentSpan(TRACE_ID, SPAN_ID)).use { traced ->
-            traced.coroutineHandler = { withContext(Dispatchers.IO) { seen.add(currentMdc()) }; it }
+            traced.coroutineHandler = { withContext(Dispatchers.IO) { requestMdc(); seen.add(currentMdc()) }; it }
 
             traced.callWithMdc(CALLER)
 
@@ -153,11 +154,24 @@ class GrpcRequestContextPropagationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["1 */ DROP TABLE orders /*", "*/", "a b", "a_b", "a;b", ""])
-    fun 형식이_다른_traceId와_globalTraceId는_MDC에_넣지_않는다(value: String) {
-        val mdc = mdcSeenWith(GrpcRequestContextKeys.TRACE_ID to value, GrpcRequestContextKeys.GLOBAL_TRACE_ID to value)
+    @ValueSource(
+        strings = [
+            "1 */ DROP TABLE orders /*", "*/", "", "caller-trace-1",
+            "4bf92f3577b34da6a3ce929d0e0e473", "4bf92f3577b34da6a3ce929d0e0e47360",
+            "4BF92F3577B34DA6A3CE929D0E0E4736", "00000000000000000000000000000000"
+        ]
+    )
+    fun 추적의_형식이_아닌_traceId는_버리고_새로_만든다(value: String) {
+        val mdc = mdcSeenWith(GrpcRequestContextKeys.TRACE_ID to value)
 
-        assertThat(mdc["traceId"]).matches(GENERATED_TRACE_ID)
+        assertThat(mdc["traceId"]).matches(GENERATED_TRACE_ID).isNotEqualTo(value)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["1 */ DROP TABLE orders /*", "*/", "a b", "a_b", "a;b", ""])
+    fun 형식이_다른_globalTraceId는_MDC에_넣지_않는다(value: String) {
+        val mdc = mdcSeenWith(GrpcRequestContextKeys.GLOBAL_TRACE_ID to value)
+
         assertThat(mdc).doesNotContainKey("globalTraceId")
     }
 
@@ -170,24 +184,15 @@ class GrpcRequestContextPropagationTest {
     }
 
     @Test
-    fun traceId는_64자까지_userId는_19자리까지_받는다() {
+    fun globalTraceId는_64자까지_userId는_19자리까지_받는다() {
         val longest = "a".repeat(64)
 
         val accepted = mdcSeenWith(
-            GrpcRequestContextKeys.TRACE_ID to longest,
-            GrpcRequestContextKeys.GLOBAL_TRACE_ID to longest,
-            GrpcRequestContextKeys.USER_ID to "${Long.MAX_VALUE}"
+            GrpcRequestContextKeys.GLOBAL_TRACE_ID to longest, GrpcRequestContextKeys.USER_ID to "${Long.MAX_VALUE}"
         )
-        val refused = mdcSeenWith(
-            GrpcRequestContextKeys.TRACE_ID to longest + "a",
-            GrpcRequestContextKeys.GLOBAL_TRACE_ID to longest + "a"
-        )
+        val refused = mdcSeenWith(GrpcRequestContextKeys.GLOBAL_TRACE_ID to longest + "a")
 
-        assertThat(accepted)
-            .containsEntry("traceId", longest)
-            .containsEntry("globalTraceId", longest)
-            .containsEntry("userId", "${Long.MAX_VALUE}")
-        assertThat(refused["traceId"]).matches(GENERATED_TRACE_ID)
+        assertThat(accepted).containsEntry("globalTraceId", longest).containsEntry("userId", "${Long.MAX_VALUE}")
         assertThat(refused).doesNotContainKey("globalTraceId")
     }
 
@@ -200,7 +205,7 @@ class GrpcRequestContextPropagationTest {
             GrpcRequestContextKeys.TRACE_ID to closing, GrpcRequestContextKeys.USER_ID to closing
         )
 
-        assertThat(sql).matches("""/\* traceId=[0-9a-f]{16} \*/ select 1""")
+        assertThat(sql).matches("""/\* traceId=[0-9a-f]{32} \*/ select 1""")
     }
 
     @Test
@@ -214,7 +219,7 @@ class GrpcRequestContextPropagationTest {
             }
 
             assertThat(events).hasSize(2).allSatisfy {
-                assertThat(it.mdcPropertyMap).isEqualTo(CALLER + ("service" to SERVICE_NAME))
+                assertThat(it.mdcPropertyMap - "spanId").isEqualTo(CALLER + ("service" to SERVICE_NAME))
             }
         }
     }
@@ -222,7 +227,7 @@ class GrpcRequestContextPropagationTest {
     @Test
     fun 처리_코드가_다시_부르는_gRPC에_같은_값이_실린다() {
         server.coroutineHandler = { withContext(Dispatchers.IO) { server.call(server.channel, BLOCKING) } }
-        server.blockingHandler = { seen.add(currentMdc()); it }
+        server.blockingHandler = { seen.add(requestMdc()); it }
 
         server.callWithMdc(CALLER)
 
@@ -235,7 +240,7 @@ class GrpcRequestContextPropagationTest {
         InternalRestTemplateConfig("token").internalTokenRestTemplateCustomizer().customize(restTemplate)
         val http = MockRestServiceServer.bindTo(restTemplate).build()
         http.expect(requestTo("http://other/api")).andExpect(method(HttpMethod.GET))
-            .andExpect(header("X-Trace-Id", "caller-trace-1"))
+            .andExpect(header("X-Trace-Id", CALLER_TRACE_ID))
             .andExpect(header("X-Global-Trace-Id", "global-trace-1"))
             .andExpect(header("X-User-Id", "42"))
             .andRespond(withSuccess())
@@ -274,14 +279,14 @@ class GrpcRequestContextPropagationTest {
         val answers = try {
             callers.invokeAll(
                 (1..200).map { user ->
-                    Callable { user to server.callWithMdc(mapOf("userId" to "$user", "traceId" to "trace-$user")) }
+                    Callable { user to server.callWithMdc(mapOf("userId" to "$user", "traceId" to traceIdOf(user))) }
                 }
             ).map { it.get(20, TimeUnit.SECONDS) }
         } finally {
             callers.shutdownNow()
         }
 
-        assertThat(answers).hasSize(200).allSatisfy { (user, answer) -> assertThat(answer).isEqualTo("$user trace-$user") }
+        assertThat(answers).hasSize(200).allSatisfy { (user, answer) -> assertThat(answer).isEqualTo("$user ${traceIdOf(user)}") }
         assertThat(mixed).isEmpty()
         assertThat(threadsOfRequest).anyMatch { it > 1 }
     }
@@ -304,7 +309,7 @@ class GrpcRequestContextPropagationTest {
         } finally {
             callers.shutdownNow()
         }
-        repeat(20) { user -> server.callWithMdc(mapOf("userId" to "$user", "traceId" to "trace-$user"), BLOCKING) }
+        repeat(20) { user -> server.callWithMdc(mapOf("userId" to "$user", "traceId" to traceIdOf(user)), BLOCKING) }
         server.finishCalls()
 
         assertThat(mdcLeftOnCallbackThreads()).hasSize(RequestContextTestServer.CALLBACK_THREADS).containsOnly(emptyMap())
@@ -317,7 +322,7 @@ class GrpcRequestContextPropagationTest {
     }
 
     private fun shortCall(user: Int): String {
-        MDC.setContextMap(mapOf("userId" to "$user", "traceId" to "trace-$user"))
+        MDC.setContextMap(mapOf("userId" to "$user", "traceId" to traceIdOf(user)))
         try {
             return ClientCalls.blockingUnaryCall(
                 server.channel, COROUTINE, CallOptions.DEFAULT.withDeadlineAfter(1, TimeUnit.SECONDS), "request"
@@ -349,7 +354,7 @@ class GrpcRequestContextPropagationTest {
 
     private fun mdcSeenWith(vararg headers: Pair<Metadata.Key<String>, String>): Map<String, String> {
         seen.clear()
-        server.coroutineHandler = { seen.add(currentMdc()); it }
+        server.coroutineHandler = { seen.add(requestMdc()); it }
         server.callWithHeaders(*headers)
         return seen.single()
     }
@@ -382,9 +387,12 @@ class GrpcRequestContextPropagationTest {
 
     private fun Metadata.text(name: String): String? = get(Metadata.Key.of(name, Metadata.ASCII_STRING_MARSHALLER))
 
+    private fun traceIdOf(user: Int): String = "%032x".format(user)
+
     private companion object {
-        val CALLER = mapOf("traceId" to "caller-trace-1", "globalTraceId" to "global-trace-1", "userId" to "42")
-        const val GENERATED_TRACE_ID = "[0-9a-f]{16}"
+        const val CALLER_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+        val CALLER = mapOf("traceId" to CALLER_TRACE_ID, "globalTraceId" to "global-trace-1", "userId" to "42")
+        const val GENERATED_TRACE_ID = "[0-9a-f]{32}"
         const val TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val SPAN_ID = "b7ad6b7169203331"
     }

@@ -13,6 +13,7 @@ import com.hoppingmall.settlement.grpc.GrpcSellerQueryAdapter
 import com.hoppingmall.user.grpc.SellerByUserIdRequest
 import com.hoppingmall.user.grpc.SellerQueryServiceGrpc
 import net.devh.boot.grpc.client.config.GrpcChannelsProperties
+import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.client.inject.GrpcClient
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
@@ -67,17 +68,22 @@ class GrpcClientProfileTest {
     fun 요청의_traceId와_globalTraceId를_싣고_추적_안쪽에서_한_번만_싣는다(profile: String) {
         val context = startedWith(profile)
         context.callee.answers(SettlementQuery.SELLER.bytes)
-        MDC.put("traceId", "caller-trace-1")
-        MDC.put("globalTraceId", "global-trace-1")
+        val span = context.beans.getBean(OpenTelemetry::class.java).getTracer("test").spanBuilder("request").startSpan()
+        val traceId = span.spanContext.traceId
 
         try {
-            SettlementQuery.SELLER.ask(context)
+            span.makeCurrent().use {
+                MDC.put("traceId", traceId)
+                MDC.put("globalTraceId", "global-trace-1")
+                SettlementQuery.SELLER.ask(context)
+            }
         } finally {
+            span.end()
             MDC.clear()
         }
 
         val call = context.callee.calls.single()
-        assertThat(call.header("x-trace-id")).isEqualTo("caller-trace-1")
+        assertThat(call.header("x-trace-id")).isEqualTo(traceId)
         assertThat(call.header("x-global-trace-id")).isEqualTo("global-trace-1")
         assertThat(
             context.beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }

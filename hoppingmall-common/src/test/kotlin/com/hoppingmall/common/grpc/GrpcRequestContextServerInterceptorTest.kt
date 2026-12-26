@@ -1,8 +1,10 @@
 package com.hoppingmall.common.grpc
 
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.currentMdc
+import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.requestMdc
 import io.grpc.Metadata
 import io.grpc.ServerCall
+import io.opentelemetry.api.trace.Span
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -40,6 +42,7 @@ class GrpcRequestContextServerInterceptorTest {
 
         assertThat(seen).containsExactly(REQUEST)
         assertThat(currentMdc()).isEqualTo(LEFT_BY_OTHERS)
+        assertThat(Span.current().spanContext.isValid).isFalse()
     }
 
     @Test
@@ -49,6 +52,7 @@ class GrpcRequestContextServerInterceptorTest {
         assertThrows<IllegalStateException> { startCall() }
 
         assertThat(currentMdc()).isEqualTo(LEFT_BY_OTHERS)
+        assertThat(Span.current().spanContext.isValid).isFalse()
     }
 
     @ParameterizedTest
@@ -61,6 +65,7 @@ class GrpcRequestContextServerInterceptorTest {
 
         assertThat(seen).containsExactly(REQUEST)
         assertThat(currentMdc()).isEqualTo(LEFT_BY_OTHERS)
+        assertThat(Span.current().spanContext.isValid).isFalse()
     }
 
     @ParameterizedTest
@@ -72,6 +77,7 @@ class GrpcRequestContextServerInterceptorTest {
         assertThrows<IllegalStateException> { callback.fire(listener) }
 
         assertThat(currentMdc()).isEqualTo(LEFT_BY_OTHERS)
+        assertThat(Span.current().spanContext.isValid).isFalse()
     }
 
     @Test
@@ -84,7 +90,7 @@ class GrpcRequestContextServerInterceptorTest {
     }
 
     private fun startCall(): ServerCall.Listener<String> {
-        val headers = Metadata().apply { put(GrpcRequestContextKeys.TRACE_ID, "caller-trace-1") }
+        val headers = Metadata().apply { put(GrpcRequestContextKeys.TRACE_ID, TRACE_ID) }
         return interceptor.interceptCall(mock<ServerCall<String, String>>(), headers) { _, _ ->
             record()
             RecordingListener()
@@ -92,7 +98,7 @@ class GrpcRequestContextServerInterceptorTest {
     }
 
     private fun record() {
-        seen.add(currentMdc())
+        seen.add(requestMdc())
         failure?.let { throw it }
     }
 
@@ -113,7 +119,8 @@ class GrpcRequestContextServerInterceptorTest {
     }
 
     private companion object {
+        const val TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
         val LEFT_BY_OTHERS = mapOf("userId" to "999", "traceId" to "other-trace", "jobName" to "other")
-        val REQUEST = mapOf("traceId" to "caller-trace-1", "service" to "callee-service")
+        val REQUEST = mapOf("traceId" to TRACE_ID, "service" to "callee-service")
     }
 }

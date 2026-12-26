@@ -8,6 +8,12 @@ import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.grpc.kotlin.CoroutineContextServerInterceptor
 import io.opentelemetry.api.trace.Span
+import io.opentelemetry.api.trace.SpanContext
+import io.opentelemetry.api.trace.SpanId
+import io.opentelemetry.api.trace.TraceFlags
+import io.opentelemetry.api.trace.TraceId
+import io.opentelemetry.api.trace.TraceState
+import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
 class GrpcRequestContextServerInterceptor(
@@ -19,20 +25,25 @@ class GrpcRequestContextServerInterceptor(
         headers: Metadata,
         next: ServerCallHandler<ReqT, RespT>
     ): ServerCall.Listener<ReqT> {
-        val context = MdcContextElement(requestValues(headers))
+        val span = Span.current().takeIf { it.spanContext.isValid } ?: callerSpan(headers)
+        val context = GrpcRequestContextElement(span, requestValues(span.spanContext, headers))
         val listener = context.onCurrentThread { CoroutineHandlerContext(context).interceptCall(call, headers, next) }
         return RequestContextListener(listener, context)
     }
 
-    private fun requestValues(headers: Metadata): Map<String, String> = buildMap {
-        val span = Span.current().spanContext
-        if (span.isValid) {
-            put(MdcFilter.TRACE_ID_KEY, span.traceId)
-            put(SPAN_ID_KEY, span.spanId)
-        } else {
-            val sent = headers.get(GrpcRequestContextKeys.TRACE_ID)?.takeIf { MdcFilter.isValidTraceId(it) }
-            put(MdcFilter.TRACE_ID_KEY, sent ?: MdcFilter.generateTraceId())
-        }
+    private fun callerSpan(headers: Metadata): Span {
+        val traceId = headers.get(GrpcRequestContextKeys.TRACE_ID)?.takeIf { TraceId.isValid(it) } ?: randomHex()
+        val spanId = randomHex().take(SpanId.getLength())
+        return Span.wrap(
+            SpanContext.createFromRemoteParent(traceId, spanId, TraceFlags.getDefault(), TraceState.getDefault())
+        )
+    }
+
+    private fun randomHex(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private fun requestValues(span: SpanContext, headers: Metadata): Map<String, String> = buildMap {
+        put(MdcFilter.TRACE_ID_KEY, span.traceId)
+        put(SPAN_ID_KEY, span.spanId)
         put(MdcFilter.SERVICE_KEY, serviceName)
         headers.get(GrpcRequestContextKeys.USER_ID)
             ?.takeIf { it.matches(USER_ID_PATTERN) }
@@ -48,7 +59,7 @@ class GrpcRequestContextServerInterceptor(
 
     private class RequestContextListener<ReqT>(
         delegate: ServerCall.Listener<ReqT>,
-        private val context: MdcContextElement
+        private val context: GrpcRequestContextElement
     ) : ForwardingServerCallListener.SimpleForwardingServerCallListener<ReqT>(delegate) {
 
         override fun onMessage(message: ReqT) = context.onCurrentThread { super.onMessage(message) }

@@ -17,6 +17,7 @@ import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.opentelemetry.api.trace.Span
 import org.assertj.core.api.Assertions.assertThat
 import org.slf4j.MDC
 import java.io.ByteArrayInputStream
@@ -121,6 +122,13 @@ class RequestContextTestServer(vararg outerInterceptors: ServerInterceptor) : Au
         val BLOCKING: MethodDescriptor<String, String> = method("Blocking")
 
         fun currentMdc(): Map<String, String> = MDC.getCopyOfContextMap().orEmpty()
+
+        fun requestMdc(): Map<String, String> {
+            val mdc = currentMdc()
+            assertThat(listOf(mdc["traceId"], mdc["spanId"]))
+                .isEqualTo(Span.current().spanContext.let { listOf(it.traceId, it.spanId) })
+            return mdc - "spanId"
+        }
 
         private fun method(name: String): MethodDescriptor<String, String> =
             MethodDescriptor.newBuilder(TextMarshaller, TextMarshaller)
