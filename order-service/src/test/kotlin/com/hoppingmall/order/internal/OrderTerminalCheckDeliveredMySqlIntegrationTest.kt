@@ -1,5 +1,7 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
+import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -7,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.config.RefundPolicyProperties
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -33,7 +36,7 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
         saveDeliveredOrder(deliveredDaysAgo = 130, "rsv-delivered-130")
         saveDeliveredOrder(deliveredDaysAgo = 110, "rsv-delivered-110")
 
-        assertThat(terminalCheck(controller(), listOf("rsv-delivered-130", "rsv-delivered-110")))
+        assertThat(terminalCheck(grpc(), listOf("rsv-delivered-130", "rsv-delivered-110")))
             .containsExactly("rsv-delivered-130")
     }
 
@@ -42,7 +45,7 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
         val orderId = saveDeliveredOrder(deliveredDaysAgo = 365, "rsv-no-delivered-at")
         jdbcTemplate.update("UPDATE orders SET delivered_at = NULL WHERE id = ?", orderId)
 
-        assertThat(terminalCheck(controller(), listOf("rsv-no-delivered-at"))).isEmpty()
+        assertThat(terminalCheck(grpc(), listOf("rsv-no-delivered-at"))).isEmpty()
     }
 
     @Test
@@ -52,11 +55,11 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
             queryService, "refundPolicy", RefundPolicyProperties(changeOfMindWindowDays = 7, sellerFaultWindowMonths = 1)
         )
         ReflectionTestUtils.setField(queryService, "terminalRetentionDays", 3L)
-        val controller = controller(queryService)
+        val grpc = grpc(queryService)
         saveDeliveredOrder(deliveredDaysAgo = 40, "rsv-delivered-40")
         saveDeliveredOrder(deliveredDaysAgo = 30, "rsv-delivered-30")
 
-        assertThat(terminalCheck(controller, listOf("rsv-delivered-40", "rsv-delivered-30")))
+        assertThat(terminalCheck(grpc, listOf("rsv-delivered-40", "rsv-delivered-30")))
             .containsExactly("rsv-delivered-40")
     }
 
@@ -71,18 +74,18 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
             "UPDATE orders SET updated_at = ? WHERE id = ?", LocalDateTime.now().minusDays(31), cancelledId
         )
 
-        assertThat(terminalCheck(controller(), listOf("rsv-delivered", "rsv-cancelled")))
+        assertThat(terminalCheck(grpc(), listOf("rsv-delivered", "rsv-cancelled")))
             .containsExactly("rsv-cancelled", "rsv-delivered")
     }
 
     private fun queryService() = InternalOrderQueryService(orderRepository, orderItemRepository, mock())
 
-    private fun controller(queryService: InternalOrderQueryService = queryService()) =
-        InternalOrderController(orderRepository, mock(), queryService)
+    private fun grpc(queryService: InternalOrderQueryService = queryService()) =
+        GrpcOrderQueryService(orderRepository, orderItemRepository, mock(), queryService)
 
-    private fun terminalCheck(controller: InternalOrderController, reservationIds: List<String>): List<String> =
-        controller.terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
-            .body!!.data!!.terminalReservationIds
+    private fun terminalCheck(grpc: GrpcOrderQueryService, reservationIds: List<String>): List<String> = runBlocking {
+        grpc.checkOrdersTerminal(TerminalCheckRequest.newBuilder().addAllReservationIds(reservationIds).build())
+    }.terminalReservationIdsList
 
     private fun saveDeliveredOrder(deliveredDaysAgo: Long, reservationId: String): Long {
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("10000"))

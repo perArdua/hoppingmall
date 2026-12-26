@@ -1,14 +1,15 @@
 package com.hoppingmall.order.internal
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.PropertyNamingStrategies
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
+import com.hoppingmall.order.grpc.TerminalCheckRequest
+import com.hoppingmall.order.grpc.TerminalCheckResponse
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -38,8 +39,8 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         val data = terminalCheck(listOf("rsv-delivered", "rsv-refunded", "rsv-cancelled"))
 
-        assertThat(texts(data.path("terminal_reservation_ids"))).containsExactly("rsv-cancelled", "rsv-delivered", "rsv-refunded")
-        assertThat(texts(data.path("cancelled_reservation_ids"))).containsExactly("rsv-cancelled")
+        assertThat(data.terminalReservationIdsList).containsExactly("rsv-cancelled", "rsv-delivered", "rsv-refunded")
+        assertThat(data.cancelledReservationIdsList).containsExactly("rsv-cancelled")
     }
 
     @Test
@@ -49,8 +50,8 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         val data = terminalCheck(listOf("rsv-cancelled-recent", "rsv-cancelled-old"))
 
-        assertThat(texts(data.path("terminal_reservation_ids"))).containsExactly("rsv-cancelled-old")
-        assertThat(texts(data.path("cancelled_reservation_ids"))).containsExactly("rsv-cancelled-old")
+        assertThat(data.terminalReservationIdsList).containsExactly("rsv-cancelled-old")
+        assertThat(data.cancelledReservationIdsList).containsExactly("rsv-cancelled-old")
     }
 
     @Test
@@ -60,31 +61,26 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         val data = terminalCheck(listOf("rsv-shared"))
 
-        assertThat(texts(data.path("terminal_reservation_ids"))).containsExactly("rsv-shared")
-        assertThat(texts(data.path("cancelled_reservation_ids"))).containsExactly("rsv-shared")
+        assertThat(data.terminalReservationIdsList).containsExactly("rsv-shared")
+        assertThat(data.cancelledReservationIdsList).containsExactly("rsv-shared")
     }
 
     @Test
-    fun 끝난_예약이_없어도_cancelled_reservation_ids는_빈_배열로_준다() {
+    fun 끝난_예약이_없으면_cancelled_reservation_ids는_비어_있다() {
         saveOrder(OrderStatus.PAID, daysAgo = 40, "rsv-paid")
 
-        val asked = terminalCheck(listOf("rsv-paid")).path("cancelled_reservation_ids")
-        val empty = terminalCheck(emptyList()).path("cancelled_reservation_ids")
+        val asked = terminalCheck(listOf("rsv-paid")).cancelledReservationIdsList
+        val empty = terminalCheck(emptyList()).cancelledReservationIdsList
 
-        assertThat(asked.isArray).isTrue()
         assertThat(asked).isEmpty()
-        assertThat(empty.isArray).isTrue()
         assertThat(empty).isEmpty()
     }
 
-    private fun terminalCheck(reservationIds: List<String>): JsonNode {
-        val data = InternalOrderController(orderRepository, mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock()))
-            .terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
-            .body!!.data!!
-        return snakeCase.valueToTree(data)
+    private fun terminalCheck(reservationIds: List<String>): TerminalCheckResponse = runBlocking {
+        GrpcOrderQueryService(
+            orderRepository, orderItemRepository, mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock())
+        ).checkOrdersTerminal(TerminalCheckRequest.newBuilder().addAllReservationIds(reservationIds).build())
     }
-
-    private fun texts(node: JsonNode): List<String> = node.map { it.asText() }
 
     private fun saveOrder(status: OrderStatus, daysAgo: Long, vararg reservationIds: String): Long {
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("10000"))
@@ -109,8 +105,6 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     companion object {
-        private val snakeCase = ObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-
         private val PATHS = mapOf(
             OrderStatus.CANCELLED to listOf(OrderStatus.CANCELLED),
             OrderStatus.REFUNDED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED),
