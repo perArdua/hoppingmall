@@ -17,7 +17,6 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import org.springframework.test.util.AopTestUtils
 import org.springframework.web.client.ResourceAccessException
@@ -71,7 +70,6 @@ class HttpSettlementQueryContext : AutoCloseable {
         callee.close()
     }
 
-    @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration(
         AopAutoConfiguration::class,
         CircuitBreakerAutoConfiguration::class,
