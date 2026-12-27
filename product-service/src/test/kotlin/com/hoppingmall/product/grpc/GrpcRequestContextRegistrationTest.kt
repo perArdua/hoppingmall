@@ -68,6 +68,8 @@ class GrpcRequestContextRegistrationTest {
                 "GrpcServerExceptionMappingInterceptor",
                 "GrpcHandlerPoolServerInterceptor"
             )
+            assertThat(context.containsBean("grpcHandlerPoolMetricsInitializer")).isTrue()
+            assertThat(context.containsBean("grpcHandlerDrain")).isTrue()
         }
     }
 

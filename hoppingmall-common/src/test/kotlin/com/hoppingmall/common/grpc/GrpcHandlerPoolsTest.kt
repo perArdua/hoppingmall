@@ -51,6 +51,13 @@ class GrpcHandlerPoolsTest {
     }
 
     @Test
+    fun 대기열에는_한도가_없어_스레드를_기다리는_호출을_거절하지_않는다() {
+        val pools = GrpcHandlerPools(listOf(GrpcHandlerPool("cancel", 1, FIRST)))
+
+        assertThat(pools.executors.values.map { it.queue.remainingCapacity() }).containsExactly(Int.MAX_VALUE, Int.MAX_VALUE)
+    }
+
+    @Test
     fun 같은_이름이나_같은_메서드를_두_번_선언하면_뜨지_않는다() {
         assertThatIllegalArgumentException()
             .isThrownBy { GrpcHandlerPools(listOf(GrpcHandlerPool("cancel", 1, FIRST), GrpcHandlerPool("cancel", 1, SECOND))) }

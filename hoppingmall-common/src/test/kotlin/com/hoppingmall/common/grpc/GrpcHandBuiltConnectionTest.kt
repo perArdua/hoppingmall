@@ -35,6 +35,7 @@ class GrpcHandBuiltConnectionTest {
         val services = mainFiles().filter { it.readText().contains("@GrpcService") }
 
         assertThat(services).isNotEmpty().allSatisfy { assertThat(it.readText()).contains("CoroutineImplBase()") }
+        assertThat(mainFilesWith(NOT_COROUTINE_SERVICE)).isEmpty()
         assertThat(mainFilesWith(OTHER_DISPATCHER)).isEmpty()
     }
 
@@ -46,6 +47,7 @@ class GrpcHandBuiltConnectionTest {
         .flatMap { module -> module.resolve("src/main").walk().filter { it.extension in setOf("kt", "java") } }
 
     private companion object {
+        val NOT_COROUTINE_SERVICE = Regex("""(?<!Coroutine)ImplBase\b|\bBindableService\b|\bbindService\b""")
         val OTHER_DISPATCHER = Regex("""Dispatchers\.(Default|Unconfined)|limitedParallelism""")
         val HAND_BUILT_SERVER = Regex("ServerBuilder|GrpcServerFactory|GrpcServerConfigurer|permitKeepAlive")
         val HAND_BUILT_CHANNEL = Regex("ChannelBuilder|GrpcChannelFactory|GrpcChannelConfigurer|keepAlive|idleTimeout")
