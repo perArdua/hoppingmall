@@ -121,7 +121,9 @@ abstract class InventoryReservationRequestKeyScenarios {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            requestKeyReservation
+            requestKeyReservation,
+            InventoryCancelGate(meterRegistry, 4, 2000, 100),
+            transactionManager
         )
         logs.start()
         serviceLogger.addAppender(logs)

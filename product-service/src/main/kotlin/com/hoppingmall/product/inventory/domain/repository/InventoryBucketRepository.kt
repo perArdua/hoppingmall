@@ -15,6 +15,12 @@ interface InventoryBucketRepository : JpaRepository<InventoryBucket, InventoryBu
     fun sumStock(@Param("productId") productId: Long, @Param("bucketNos") bucketNos: List<Int>): Long
 
     @Query(
+        "SELECT b.bucketNo, b.stockQuantity FROM InventoryBucket b " +
+            "WHERE b.bucketNo IN :bucketNos AND b.productId = :productId"
+    )
+    fun findStocks(@Param("productId") productId: Long, @Param("bucketNos") bucketNos: List<Int>): List<Array<Any>>
+
+    @Query(
         "SELECT b.productId, SUM(b.stockQuantity) FROM InventoryBucket b " +
             "WHERE b.bucketNo IN :bucketNos AND b.productId IN :productIds GROUP BY b.productId"
     )

@@ -1,6 +1,7 @@
 package com.hoppingmall.product.support
 
 import com.hoppingmall.product.inventory.service.InventoryCacheAsyncEvictor
+import com.zaxxer.hikari.HikariDataSource
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -12,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.sql.Connection
+import java.sql.DriverManager
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -63,6 +65,18 @@ abstract class MySqlIntegrationTestSupport {
                 throw AssertionError("재고 캐시 비동기 삭제가 ${ASYNC_EVICTION_LIMIT_MS}ms 안에 끝나지 않았다")
             }
             Thread.onSpinWait()
+        }
+    }
+
+    protected fun <T> withConnectionOutsidePool(block: (Connection) -> T): T {
+        val pool = dataSource.unwrap(HikariDataSource::class.java)
+        return DriverManager.getConnection(pool.jdbcUrl, pool.username, pool.password).use { connection ->
+            connection.autoCommit = false
+            try {
+                block(connection)
+            } finally {
+                connection.rollback()
+            }
         }
     }
 
