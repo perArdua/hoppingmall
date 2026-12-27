@@ -6,6 +6,8 @@ import org.springframework.scheduling.concurrent.CustomizableThreadFactory
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class GrpcHandlerPools(
     declared: List<GrpcHandlerPool>,
@@ -16,6 +18,8 @@ class GrpcHandlerPools(
     private val dispatchers: Map<String, CoroutineDispatcher>
 
     private val poolByMethod: Map<String, String>
+
+    private val openCalls: Map<String, AtomicInteger>
 
     init {
         val duplicateNames = declared.groupBy { it.name }.filterValues { it.size > 1 }.keys
@@ -29,18 +33,37 @@ class GrpcHandlerPools(
         require(invalidSizes.isEmpty()) { "gRPC handler pool sizes must be positive: $invalidSizes" }
         poolByMethod = methods.toMap()
         executors = sizes.mapValues { (name, size) -> executor(name, size) }
+        openCalls = sizes.mapValues { AtomicInteger() }
         dispatchers = executors.mapValues { (_, executor) -> executor.asCoroutineDispatcher() }
     }
 
     fun dispatcherOf(fullMethodName: String): CoroutineDispatcher =
-        dispatchers.getValue(poolByMethod[fullMethodName] ?: DEFAULT_POOL)
+        dispatchers.getValue(poolOf(fullMethodName))
+
+    fun open(fullMethodName: String): OpenCall = OpenCall(openCalls.getValue(poolOf(fullMethodName)))
+
+    fun openCalls(): Map<String, Int> = openCalls.mapValues { it.value.get() }.filterValues { it > 0 }
 
     fun shutdown() = executors.values.forEach { it.shutdown() }
+
+    private fun poolOf(fullMethodName: String): String = poolByMethod[fullMethodName] ?: DEFAULT_POOL
 
     private fun executor(name: String, size: Int): ThreadPoolExecutor {
         val threadFactory = CustomizableThreadFactory("$THREAD_NAME_PREFIX$name-").apply { isDaemon = true }
         return ThreadPoolExecutor(size, size, IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue(), threadFactory)
             .apply { allowCoreThreadTimeOut(true) }
+    }
+
+    class OpenCall(private val openCalls: AtomicInteger) {
+        private val open = AtomicBoolean(true)
+
+        init {
+            openCalls.incrementAndGet()
+        }
+
+        fun finish() {
+            if (open.compareAndSet(true, false)) openCalls.decrementAndGet()
+        }
     }
 
     companion object {

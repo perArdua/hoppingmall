@@ -25,8 +25,10 @@ import io.grpc.stub.ClientCalls
 import io.grpc.stub.StreamObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.assertj.core.api.Assertions.catchThrowableOfType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -38,13 +40,16 @@ import org.slf4j.MDC
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.Semaphore
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
 @DisplayName("gRPC 처리 코드가 도는 풀")
@@ -58,6 +63,7 @@ class GrpcHandlerPoolServerInterceptorTest {
     private val finished = ConcurrentLinkedQueue<String>()
     private val entered = Semaphore(0)
     private val cancelledOnServer = Semaphore(0)
+    private val halfClosedOnServer = Semaphore(0)
     private val release = CountDownLatch(1)
     private var query: suspend (String) -> String = { Thread.currentThread().name }
     private lateinit var server: Server
@@ -161,12 +167,12 @@ class GrpcHandlerPoolServerInterceptorTest {
 
     @Test
     fun 호출_하나는_대기열에_한_번만_선다() {
-        release.countDown()
-        repeat(CALLS) { call(COMMAND, "명령-$it") }
+        query = { "요청을 모두 받음: ${halfClosedOnServer.tryAcquire(10, TimeUnit.SECONDS)}" }
 
-        assertThat(finished).hasSize(CALLS)
-        awaitIdle(commandPool)
-        assertThat(commandPool.completedTaskCount).isEqualTo(CALLS.toLong())
+        repeat(CALLS) { assertThat(call(QUERY)).isEqualTo("요청을 모두 받음: true") }
+
+        awaitIdle(defaultPool)
+        assertThat(defaultPool.completedTaskCount).isEqualTo(CALLS.toLong())
     }
 
     @Test
@@ -290,6 +296,84 @@ class GrpcHandlerPoolServerInterceptorTest {
     }
 
     @Test
+    fun 끝나거나_실패하거나_그만둔_호출은_모두_닫히고_도는_호출로_남지_않는다() {
+        val starts = ConcurrentHashMap<String, AtomicInteger>()
+        val threads = ConcurrentHashMap.newKeySet<String>()
+        query = { request ->
+            starts.computeIfAbsent(request) { AtomicInteger() }.incrementAndGet()
+            threads.add(Thread.currentThread().name)
+            when (request.substringBefore("-")) {
+                "막힘" -> Thread.sleep(5)
+                "IO" -> withContext(Dispatchers.IO) { Thread.sleep(2) }
+                "쉼" -> delay(5)
+                "실패" -> throw IllegalArgumentException("실패")
+            }
+            threads.add(Thread.currentThread().name)
+            request
+        }
+        val calls = (1..MIXED_CALLS).map { number ->
+            val request = "${KINDS[number % KINDS.size]}-$number"
+            val options = if (number % 3 == 0) CallOptions.DEFAULT.withDeadlineAfter(number % 20L, TimeUnit.MILLISECONDS) else CallOptions.DEFAULT
+            ClientCalls.futureUnaryCall(channel.newCall(QUERY, options), request).also { if (number % 3 == 1) it.cancel(true) }
+        }
+
+        val answers = calls.map { call -> statusOf { call.get(10, TimeUnit.SECONDS) } }
+
+        assertThat(answers).contains(Status.Code.OK, Status.Code.INVALID_ARGUMENT, Status.Code.CANCELLED)
+        await { pools.openCalls().isEmpty() }
+        assertThat(starts.values.map { it.get() }).containsOnly(1)
+        assertThat(threads).allMatch { it.startsWith("grpc-handler-default-") }
+    }
+
+    @Test
+    fun 도는_호출과_기다리는_호출을_풀마다_센다() {
+        val calls = fillCommandPool() + send("하나 더")
+        awaitQueued(commandPool, 1)
+
+        assertThat(pools.openCalls()).isEqualTo(mapOf("command" to COMMAND_THREADS + 1))
+
+        release.countDown()
+        calls.forEach { it.get(10, TimeUnit.SECONDS) }
+        await { pools.openCalls().isEmpty() }
+    }
+
+    @Test
+    fun 시작하지_못한_호출은_도는_호출로_남지_않는다() {
+        val serverCall = object : NoopServerCall<String, String>() {
+            override fun getMethodDescriptor() = COMMAND
+        }
+
+        listOf(true, false).forEach { closedBeforeFailing ->
+            assertThatIllegalStateException().isThrownBy {
+                GrpcHandlerPoolServerInterceptor(pools).interceptCall(serverCall, Metadata()) { call, _ ->
+                    if (closedBeforeFailing) call.close(Status.INTERNAL, Metadata())
+                    throw IllegalStateException("시작 실패")
+                }
+            }
+        }
+
+        assertThat(pools.openCalls()).isEmpty()
+        pools.open(COMMAND.fullMethodName)
+        assertThat(pools.openCalls()).isEqualTo(mapOf("command" to 1))
+    }
+
+    @Test
+    fun 닫다가_실패한_호출도_도는_호출로_남지_않는다() {
+        val serverCall = object : NoopServerCall<String, String>() {
+            override fun getMethodDescriptor() = COMMAND
+            override fun close(status: Status, trailers: Metadata) = throw IllegalStateException("닫기 실패")
+        }
+
+        GrpcHandlerPoolServerInterceptor(pools).interceptCall(serverCall, Metadata()) { call, _ ->
+            assertThat(pools.openCalls()).isEqualTo(mapOf("command" to 1))
+            assertThatIllegalStateException().isThrownBy { call.close(Status.OK, Metadata()) }
+            object : ServerCall.Listener<String>() {}
+        }
+
+        assertThat(pools.openCalls()).isEmpty()
+    }
+
+    @Test
     fun 내려간_풀이_거절한_호출은_일하지_않고_C002로_답한다() {
         pools.shutdown()
 
@@ -327,7 +411,7 @@ class GrpcHandlerPoolServerInterceptorTest {
         block()
         Status.Code.OK
     } catch (e: Exception) {
-        Status.fromThrowable(e).code
+        if (e is CancellationException) Status.Code.CANCELLED else Status.fromThrowable(e).code
     }
 
     private fun health(): ServingStatus = HealthGrpc.newBlockingStub(channel)
@@ -349,6 +433,11 @@ class GrpcHandlerPoolServerInterceptorTest {
                     super.onCancel()
                     cancelledOnServer.release()
                 }
+
+                override fun onHalfClose() {
+                    super.onHalfClose()
+                    halfClosedOnServer.release()
+                }
             }
     }
 
@@ -362,6 +451,14 @@ class GrpcHandlerPoolServerInterceptorTest {
         assertThat(condition()).isTrue()
     }
 
+    private abstract class NoopServerCall<ReqT, RespT> : ServerCall<ReqT, RespT>() {
+        override fun request(numMessages: Int) = Unit
+        override fun sendHeaders(headers: Metadata) = Unit
+        override fun sendMessage(message: RespT) = Unit
+        override fun close(status: Status, trailers: Metadata) = Unit
+        override fun isCancelled() = false
+    }
+
     private object TextMarshaller : MethodDescriptor.Marshaller<String> {
         override fun stream(value: String): InputStream = ByteArrayInputStream(value.toByteArray())
         override fun parse(stream: InputStream): String = stream.readBytes().decodeToString()
@@ -371,6 +468,8 @@ class GrpcHandlerPoolServerInterceptorTest {
         const val SERVICE = "test.PoolService"
         const val COMMAND_THREADS = 3
         const val CALLS = 5
+        const val MIXED_CALLS = 300
+        val KINDS = listOf("바로", "막힘", "IO", "쉼", "실패")
         val COMMAND = method("Command", MethodDescriptor.MethodType.UNARY)
         val QUERY = method("Query", MethodDescriptor.MethodType.UNARY)
         val UPLOAD = method("Upload", MethodDescriptor.MethodType.CLIENT_STREAMING)

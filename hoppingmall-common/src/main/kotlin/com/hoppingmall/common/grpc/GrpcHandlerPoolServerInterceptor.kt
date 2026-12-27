@@ -1,10 +1,12 @@
 package com.hoppingmall.common.grpc
 
+import io.grpc.ForwardingServerCall
 import io.grpc.ForwardingServerCallListener
 import io.grpc.Metadata
 import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
+import io.grpc.Status
 import io.grpc.kotlin.CoroutineContextServerInterceptor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -23,11 +25,30 @@ class GrpcHandlerPoolServerInterceptor(
             pools.dispatcherOf(call.methodDescriptor.fullMethodName),
             handlerMayRun = !call.methodDescriptor.type.clientSendsOneMessage()
         )
-        val listener = DispatcherContext(dispatcher).interceptCall(call, headers, next)
+        val openCall = pools.open(call.methodDescriptor.fullMethodName)
+        val listener = try {
+            DispatcherContext(dispatcher).interceptCall(FinishingCall(call, openCall), headers, next)
+        } catch (e: Throwable) {
+            openCall.finish()
+            throw e
+        }
         return object : ForwardingServerCallListener.SimpleForwardingServerCallListener<ReqT>(listener) {
             override fun onMessage(message: ReqT) {
                 dispatcher.handlerMayRun = true
                 super.onMessage(message)
+            }
+        }
+    }
+
+    private class FinishingCall<ReqT, RespT>(
+        call: ServerCall<ReqT, RespT>,
+        private val openCall: GrpcHandlerPools.OpenCall
+    ) : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
+        override fun close(status: Status, trailers: Metadata) {
+            try {
+                super.close(status, trailers)
+            } finally {
+                openCall.finish()
             }
         }
     }

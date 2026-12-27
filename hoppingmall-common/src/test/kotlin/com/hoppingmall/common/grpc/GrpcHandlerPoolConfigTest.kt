@@ -9,12 +9,15 @@ import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.kotlin.ServerCalls
 import io.grpc.stub.ClientCalls
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration
 import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorRegistry
 import net.devh.boot.grpc.server.serverfactory.GrpcServerLifecycle
 import net.devh.boot.grpc.server.service.GrpcService
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
@@ -24,11 +27,13 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.boot.web.context.WebServerGracefulShutdownLifecycle
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.EmptyCoroutineContext
@@ -53,6 +58,7 @@ class GrpcHandlerPoolConfigTest {
             assertThat(context).hasNotFailed()
             assertThat(context).doesNotHaveBean("grpcHandlerPools")
             assertThat(context).doesNotHaveBean("grpcHandlerPoolServerInterceptor")
+            assertThat(context).doesNotHaveBean("grpcHandlerDrain")
             assertThat(context).doesNotHaveBean("grpcHandlerPoolMetricsInitializer")
         }
     }
@@ -75,6 +81,15 @@ class GrpcHandlerPoolConfigTest {
 
             assertThat(call(COMMAND)).startsWith("grpc-handler-command-")
             assertThat(call(QUERY)).startsWith("grpc-handler-default-")
+        }
+    }
+
+    @Test
+    fun 도는_처리_코드는_gRPC_서버가_멈춘_다음에_웹_서버보다_먼저_기다린다() {
+        serverRunner.run { context ->
+            assertThat(context.getBean(GrpcHandlerDrain::class.java).phase)
+                .isLessThan(context.getBean(GrpcServerLifecycle::class.java).phase)
+                .isGreaterThan(WebServerGracefulShutdownLifecycle.SMART_LIFECYCLE_PHASE)
         }
     }
 
@@ -145,6 +160,41 @@ class GrpcHandlerPoolConfigTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["막힘", "IO에서 막힘"])
+    fun 부른_쪽이_떠난_뒤에도_도는_처리_코드가_끝나야_데이터_소스가_닫힌다(request: String) {
+        serverRunner.withPropertyValues("grpc.handler-pool.command.size=1").run { context ->
+            val service = context.getBean(PooledService::class.java)
+            val dataSource = context.getBean(StandInDataSource::class.java)
+            val pool = context.getBean(GrpcHandlerPools::class.java).executors.getValue("command")
+            val channel = channel()
+            try {
+                val expired = CallOptions.DEFAULT.withDeadlineAfter(300, TimeUnit.MILLISECONDS)
+                val calls = (1..3).map { ClientCalls.futureUnaryCall(channel.newCall(COMMAND, expired), request) }
+                assertThat(service.entered.await(10, TimeUnit.SECONDS)).isTrue()
+                calls.forEach { call ->
+                    assertThatThrownBy { call.get(10, TimeUnit.SECONDS) }.hasMessageContaining("DEADLINE_EXCEEDED")
+                }
+
+                val closed = CompletableFuture.runAsync { (context.sourceApplicationContext as ConfigurableApplicationContext).close() }
+                val server = context.getBean(GrpcServerLifecycle::class.java)
+                await { !server.isRunning }
+                Thread.sleep(300)
+                assertThat(closed.isDone).isFalse()
+                assertThat(dataSource.closed).isFalse()
+                service.release.countDown()
+
+                closed.get(10, TimeUnit.SECONDS)
+                assertThat(service.dataSourceClosedAtFinish).containsOnly(false)
+                assertThat(dataSource.closed).isTrue()
+                assertThat(pool.isShutdown).isTrue()
+            } finally {
+                service.release.countDown()
+                channel.shutdownNow()
+            }
+        }
+    }
+
     @Test
     fun 종료_대기_시간이_지나도_도는_명령을_인터럽트하지_않는다() {
         serverRunner.withPropertyValues("grpc.server.shutdown-grace-period=100ms").run { context ->
@@ -155,7 +205,8 @@ class GrpcHandlerPoolConfigTest {
                 ClientCalls.futureUnaryCall(channel.newCall(COMMAND, CallOptions.DEFAULT), "막힘")
                 assertThat(service.entered.await(10, TimeUnit.SECONDS)).isTrue()
 
-                (context.sourceApplicationContext as ConfigurableApplicationContext).close()
+                CompletableFuture.runAsync { (context.sourceApplicationContext as ConfigurableApplicationContext).close() }
+                    .get(10, TimeUnit.SECONDS)
 
                 assertThat(pool.isShutdown).isTrue()
                 assertThat(service.finished.count).isEqualTo(1)
@@ -191,14 +242,27 @@ class GrpcHandlerPoolConfigTest {
     class PooledServiceConfig {
 
         @Bean
+        fun standInDataSource(): StandInDataSource = StandInDataSource()
+
+        @Bean
         @GrpcService
-        fun pooledService(): PooledService = PooledService()
+        fun pooledService(dataSource: StandInDataSource): PooledService = PooledService(dataSource)
 
         @Bean
         fun commandPool(): GrpcHandlerPool = GrpcHandlerPool("command", 2, COMMAND)
     }
 
-    class PooledService : BindableService {
+    class StandInDataSource : AutoCloseable {
+        @Volatile
+        var closed = false
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    class PooledService(private val dataSource: StandInDataSource) : BindableService {
+        val dataSourceClosedAtFinish = ConcurrentLinkedQueue<Boolean>()
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val finished = CountDownLatch(1)
@@ -208,13 +272,17 @@ class GrpcHandlerPoolConfigTest {
             .addMethod(ServerCalls.unaryServerMethodDefinition(EmptyCoroutineContext, QUERY) { handle(it) })
             .build()
 
-        private fun handle(request: String): String {
-            if (request == "막힘") {
-                entered.countDown()
-                release.await(60, TimeUnit.SECONDS)
-                finished.countDown()
-            }
+        private suspend fun handle(request: String): String {
+            if (request == "막힘") block()
+            if (request == "IO에서 막힘") withContext(Dispatchers.IO) { block() }
             return Thread.currentThread().name
+        }
+
+        private fun block() {
+            entered.countDown()
+            release.await(60, TimeUnit.SECONDS)
+            dataSourceClosedAtFinish.add(dataSource.closed)
+            finished.countDown()
         }
     }
 
