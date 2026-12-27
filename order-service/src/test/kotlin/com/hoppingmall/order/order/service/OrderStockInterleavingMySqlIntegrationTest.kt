@@ -141,6 +141,18 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     @Test
+    fun 사가_시간_초과가_주문을_맡은_뒤_결제_취소에_실패한_주문은_다음_주기에도_취소하지_않는다() {
+        val orderId = savePaidOrder()
+
+        timeOutSagaWhile(orderId) { orderCommandService.cancelOrder(BUYER_ID, orderId) }
+        failPaymentCancellation(orderId)
+        sagaTimeoutScheduler().checkTimedOutSagas()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
+    }
+
+    @Test
     fun 사가_시간_초과가_주문을_맡은_뒤_전체_환불이_끝나면_환불_수량만_돌아온다() {
         val orderId = savePaidOrder()
         saveCompletedFullRefund(orderId)
