@@ -51,6 +51,29 @@ class ConnectionPoolMetricsConfigTest {
     }
 
     @Test
+    fun 연결_풀이_여럿이면_모두_잇는다() {
+        val pools = listOf(HikariDataSource(), HikariDataSource())
+        runner.withRegistry()
+            .withBean("firstDataSource", DataSource::class.java, Supplier { pools[0] })
+            .withBean("secondDataSource", DataSource::class.java, Supplier { pools[1] })
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(pools).allSatisfy { pool ->
+                    assertThat(pool.metricsTrackerFactory).isInstanceOf(MicrometerMetricsTrackerFactory::class.java)
+                }
+            }
+    }
+
+    @Test
+    fun 지표_저장소를_이미_가진_연결_풀은_건드리지_않고_뜬다() {
+        val pool = HikariDataSource().apply { metricRegistry = SimpleMeterRegistry() }
+        runner.withRegistry().withDataSource(pool).run { context ->
+            assertThat(context).hasNotFailed()
+            assertThat(pool.metricsTrackerFactory).isNull()
+        }
+    }
+
+    @Test
     fun 지표_저장소가_없으면_아무것도_하지_않고_뜬다() {
         val pool = HikariDataSource()
         runner.withDataSource(pool).run { context ->
