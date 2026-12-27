@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mockingDetails
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
@@ -161,6 +163,28 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     @Test
+    fun 결제_취소_실패의_DLQ_재처리가_주문을_잠그기를_기다리는_사이_주문이_취소되면_취소_실패로_덮어쓰지_않는다() {
+        val orderId = saveOrder(OrderStatus.CANCEL_REQUESTED, OrderedItem(PRODUCT_A, 3, "rsv-a"))
+        ageOrder(orderId)
+        givenPayment(orderId, "SUCCESS")
+        saveDeadLetter(
+            KafkaTopics.PAYMENT_COMPENSATION, OrderConsumerGroups.ORDER_CANCELLATION_RESULT,
+            cancellationFailedMessage(orderId, "cancel-failed-dlq-1")
+        )
+
+        replayWhileOrderLocked(orderId) {
+            givenPayment(orderId, "CANCELLED")
+            orderTimeoutScheduler.checkTimedOutOrders()
+        }
+        runStockRestorationWhenDue()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(publishedEventIds("OrderCancellationFailedNotificationRequested")).isEmpty()
+        assertThat(deadLetters().single()["status"]).isEqualTo("PROCESSED")
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
     fun 첫_재처리가_주문만_커밋하고_재고_확정에서_실패하면_다음_재처리가_이어받아_한_번만_취소한다() {
         val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
         saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, paymentCompletedMessage(orderId, TRANSACTION_ID))
@@ -199,6 +223,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertThat(deadLetters().single()["status"]).isEqualTo("PROCESSED")
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertThat(productServer.received.filter { it.contains("/increase") }).hasSize(1)
+        verify(sagaCompensationMetrics, times(1)).recordTriggered()
         assertStockRestoredOnce(PRODUCT_A)
     }
 
