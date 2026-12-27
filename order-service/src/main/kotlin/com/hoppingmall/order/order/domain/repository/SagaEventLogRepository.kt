@@ -15,6 +15,24 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
 
     @Query(
         value = """
+        SELECT COUNT(*) AS pendingCount, MIN(s.created_at) AS oldestCreatedAt
+        FROM saga_event_logs s
+        JOIN orders o ON o.id = s.order_id
+        WHERE s.timed_out = false
+        AND s.remote_completed = false
+        AND s.event_type = 'PAYMENT_COMPLETED'
+        AND o.status IN ('PAID', 'SHIPPED', 'DELIVERED')
+        AND NOT EXISTS (
+            SELECT 1 FROM saga_event_log_steps step
+            WHERE step.saga_event_log_id = s.id AND step.step = 'REMOTE_COMPLETED'
+        )
+    """,
+        nativeQuery = true
+    )
+    fun findPendingStockConfirmation(): PendingStockConfirmation
+
+    @Query(
+        value = """
         SELECT s.* FROM saga_event_logs s
         WHERE s.timed_out = false
         AND s.remote_completed = false
