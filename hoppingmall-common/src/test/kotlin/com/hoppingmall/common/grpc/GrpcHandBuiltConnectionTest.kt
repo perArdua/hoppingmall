@@ -30,12 +30,23 @@ class GrpcHandBuiltConnectionTest {
         assertThat(mainFilesWith(HAND_BUILT_CHANNEL)).containsExactly("GrpcClientKeepAliveConfig.kt")
     }
 
-    private fun mainFilesWith(pattern: Regex): List<String> = modules
-        .flatMap { module -> module.resolve("src/main").walk().filter { it.extension in setOf("kt", "java") } }
+    @Test
+    fun 모든_gRPC_서비스는_코루틴_서비스라_처리_풀에서_돌고_기본_디스패처로_옮기지_않는다() {
+        val services = mainFiles().filter { it.readText().contains("@GrpcService") }
+
+        assertThat(services).isNotEmpty().allSatisfy { assertThat(it.readText()).contains("CoroutineImplBase()") }
+        assertThat(mainFilesWith(OTHER_DISPATCHER)).isEmpty()
+    }
+
+    private fun mainFilesWith(pattern: Regex): List<String> = mainFiles()
         .filter { pattern.containsMatchIn(it.readText()) }
         .map { it.name }
 
+    private fun mainFiles(): List<File> = modules
+        .flatMap { module -> module.resolve("src/main").walk().filter { it.extension in setOf("kt", "java") } }
+
     private companion object {
+        val OTHER_DISPATCHER = Regex("""Dispatchers\.(Default|Unconfined)|limitedParallelism""")
         val HAND_BUILT_SERVER = Regex("ServerBuilder|GrpcServerFactory|GrpcServerConfigurer|permitKeepAlive")
         val HAND_BUILT_CHANNEL = Regex("ChannelBuilder|GrpcChannelFactory|GrpcChannelConfigurer|keepAlive|idleTimeout")
     }
