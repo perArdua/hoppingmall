@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import java.time.Duration
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -88,6 +89,24 @@ class InventoryCancelGateTest {
         release.countDown()
         waiting.forEach { assertThat(it.get(10, TimeUnit.SECONDS)).isEqualTo("done") }
         assertThat(gate.withPermit { "after" }).isEqualTo("after")
+    }
+
+    @Test
+    fun 자리가_나면_새로_온_취소보다_기다리던_취소를_먼저_실행한다() {
+        val gate = gate(permits = 1, waitMs = WAIT_LONG_MS)
+
+        repeat(OVERTAKING_ROUNDS) {
+            val order = ConcurrentLinkedQueue<String>()
+            val waiting = Thread { gate.withPermit { order += "waiting" } }.apply { isDaemon = true }
+            gate.withPermit {
+                waiting.start()
+                awaitParked(waiting)
+            }
+            gate.withPermit { order += "late" }
+            waiting.join(10_000)
+
+            assertThat(order).containsExactly("waiting", "late")
+        }
     }
 
     @Test
@@ -173,7 +192,16 @@ class InventoryCancelGateTest {
         }
     }
 
+    private fun awaitParked(thread: Thread) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (thread.state != Thread.State.TIMED_WAITING) {
+            check(System.currentTimeMillis() < deadline) { "취소가 자리를 기다리지 않는다: ${thread.state}" }
+            Thread.onSpinWait()
+        }
+    }
+
     companion object {
         private const val WAIT_LONG_MS = 30_000L
+        private const val OVERTAKING_ROUNDS = 50
     }
 }
