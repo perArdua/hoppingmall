@@ -320,6 +320,31 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
     }
 
+    @Test
+    fun 다른_주문의_끝난_환불은_닫힌_행의_확정_거절이_주문을_취소하는_것을_막지_않는다() {
+        val otherOrderId = saveOtherPaidOrder()
+        assertThat(requestRefund(otherOrderId).status).isEqualTo(RefundStatus.COMPLETED)
+        val orderId = savePaidOrder()
+        saveOpenSaga(orderId) { it.markAsTimedOut() }
+
+        refuseConfirmation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(orderStatus(otherOrderId)).isEqualTo(OrderStatus.PAID.name)
+        verify(sagaCompensationMetrics, never()).recordSkippedForRefund()
+    }
+
+    @Test
+    fun 다른_주문의_환불이_있어도_전체_취소할_수_있는_주문은_RFD019로_거절한다() {
+        saveRequestedRefund(saveOtherPaidOrder())
+        val orderId = savePaidOrder()
+        saveOpenSaga(orderId)
+
+        assertThat(errorCodeOf { requestRefund(orderId) }).isEqualTo("RFD019")
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_REQUESTED.name)
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
     fun 확정_완료가_칼럼이나_단계_한쪽에만_남은_주문이_환불된_뒤_확정이_거절돼도_주문을_취소하지_않는다(columnOnly: Boolean) {
@@ -537,6 +562,9 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
         givenSuccessfulPayment(orderId)
         return orderId
     }
+
+    private fun saveOtherPaidOrder(): Long =
+        saveOrder(OrderStatus.PAID, OrderedItem(PRODUCT_A, 3), OrderedItem(PRODUCT_B, 2)).also { givenSuccessfulPayment(it) }
 
     private fun givenSuccessfulPayment(orderId: Long) {
         val payment = PaymentInfo(
