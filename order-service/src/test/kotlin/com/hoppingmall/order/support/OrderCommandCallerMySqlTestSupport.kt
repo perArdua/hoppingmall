@@ -7,7 +7,6 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyAspect
 import com.hoppingmall.idempotency.IdempotencyService
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
-import com.hoppingmall.order.config.JpaConfig
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.metrics.StockRestorationMetrics
@@ -44,13 +43,16 @@ import org.redisson.api.RLock
 import org.redisson.api.RedissonClient
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.autoconfigure.domain.EntityScan
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver
+import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.MvcResult
@@ -59,7 +61,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.nio.charset.StandardCharsets
 
 @Import(
-    JpaConfig::class,
     OrderController::class,
     IdempotencyAspect::class,
     IdempotencyService::class,
@@ -74,6 +75,7 @@ import java.nio.charset.StandardCharsets
     StockRestorationDelivery::class,
     OrderCommandCallerMySqlTestSupport.TestConfig::class
 )
+@DirtiesContext
 abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
@@ -201,6 +203,8 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
     data class BuyerAnswer(val status: Int, val code: String, val message: String, val retryAfter: String? = null)
 
     @TestConfiguration(proxyBeanMethods = false)
+    @EntityScan(basePackages = ["com.hoppingmall.order", "com.hoppingmall.idempotency"])
+    @EnableJpaRepositories(basePackages = ["com.hoppingmall.order", "com.hoppingmall.idempotency"])
     class TestConfig {
         @Bean
         fun kafkaEventMapper(objectMapper: ObjectMapper): KafkaEventMapper = KafkaEventMapper(objectMapper)
