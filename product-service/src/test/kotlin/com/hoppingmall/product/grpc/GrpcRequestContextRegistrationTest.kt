@@ -13,6 +13,7 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
@@ -52,11 +53,12 @@ class GrpcRequestContextRegistrationTest {
 
     private val seenInRepository = ConcurrentLinkedQueue<Map<String, String>>()
     private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
+    private val driverSpansRecorded = ConcurrentLinkedQueue<Boolean>()
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
     fun 받는_쪽은_예외_로그와_내부_토큰과_추적과_요청_문맥을_이_순서로_한_번씩_거친다(profile: String) {
-        startedWith(profile, tracing = true).use { context ->
+        startedWith(profile).use { context ->
             assertThat(serverInterceptors(context)).containsExactly(
                 "GrpcServerErrorLogInterceptor",
                 "GrpcRequestScope",
@@ -70,7 +72,7 @@ class GrpcRequestContextRegistrationTest {
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
     fun 보내는_쪽은_추적_안쪽에서_요청_문맥을_한_번_싣는다(profile: String) {
-        startedWith(profile, tracing = true).use { context ->
+        startedWith(profile).use { context ->
             assertThat(clientInterceptors(context))
                 .filteredOn { it in setOf("TracingClientInterceptor", "GrpcRequestContextClientInterceptor") }
                 .containsExactly("TracingClientInterceptor", "GrpcRequestContextClientInterceptor")
@@ -97,48 +99,55 @@ class GrpcRequestContextRegistrationTest {
                 assertThat(it - "spanId").isEqualTo(SENT + ("service" to "product-service"))
             }
             assertThat(traceIdsInDriverScope.toSet()).isEqualTo(setOf("0".repeat(32)))
+            assertThat(driverSpansRecorded.toSet()).isEqualTo(setOf(false))
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
-    fun 추적을_켜면_저장소가_부른_쪽에서_이어진_추적의_값을_본다(profile: String) {
-        startedWith(profile, tracing = true).use { context ->
+    fun 설정_파일대로_추적을_켜면_저장소가_부른_쪽에서_이어진_추적의_값을_본다(profile: String) {
+        startedWith(profile).use { context ->
             assertThat(statusOf(context)).isEqualTo(Status.Code.NOT_FOUND)
 
             assertThat(seenInRepository.toList()).isNotEmpty().allSatisfy {
                 assertThat(it).containsAllEntriesOf(SENT + mapOf("service" to "product-service", "traceId" to CALLER_TRACE_ID))
                 assertThat(it["spanId"]).matches("[0-9a-f]{16}").isNotEqualTo(CALLER_SPAN_ID)
             }
+            assertThat(driverSpansRecorded.toSet()).isEqualTo(setOf(true))
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
     fun 내부_토큰이_다르면_저장소에_닿지_않는다(profile: String) {
-        startedWith(profile, tracing = true).use { context ->
+        startedWith(profile).use { context ->
             assertThat(statusOf(context, token = "wrong-token")).isEqualTo(Status.Code.UNAUTHENTICATED)
 
             assertThat(seenInRepository).isEmpty()
         }
     }
 
-    private fun startedWith(profile: String, tracing: Boolean): ConfigurableApplicationContext =
+    private fun startedWith(profile: String, tracing: Boolean? = null): ConfigurableApplicationContext =
         SpringApplicationBuilder(TestConfig::class.java)
             .web(WebApplicationType.NONE)
             .profiles(profile)
             .initializers(ApplicationContextInitializer<GenericApplicationContext>(::registerGrpcBeans))
             .run(
-                "--internal.service.token=$TOKEN",
-                "--management.tracing.enabled=$tracing",
-                "--grpc.server.address=127.0.0.1",
-                "--grpc.server.port=0"
+                *listOfNotNull(
+                    "--internal.service.token=$TOKEN",
+                    "--grpc.server.address=127.0.0.1",
+                    "--grpc.server.port=0",
+                    tracing?.let { "--management.tracing.enabled=$it" }
+                ).toTypedArray()
             )
 
     private fun registerGrpcBeans(context: GenericApplicationContext) {
         val repository = mock<ProductRepository> {
             on { findNullableById(any()) } doAnswer {
                 Span.getInvalid().makeCurrent().use { traceIdsInDriverScope.add(MDC.get("traceId")) }
+                driverSpansRecorded.add(
+                    context.getBean(OpenTelemetry::class.java).getTracer("driver").spanBuilder("query").startSpan().isRecording
+                )
                 seenInRepository.add(MDC.getCopyOfContextMap().orEmpty())
                 null
             }

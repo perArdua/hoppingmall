@@ -20,7 +20,8 @@ class GrpcRequestContextClientInterceptor : ClientInterceptor {
         object : ForwardingClientCall.SimpleForwardingClientCall<ReqT, RespT>(next.newCall(method, callOptions)) {
             override fun start(responseListener: Listener<RespT>, headers: Metadata) {
                 MDC.get(MdcFilter.TRACE_ID_KEY)?.let { headers.put(GrpcRequestContextKeys.TRACE_ID, it) }
-                MDC.get(MdcFilter.GLOBAL_TRACE_ID_KEY)?.let { headers.put(GrpcRequestContextKeys.GLOBAL_TRACE_ID, it) }
+                MDC.get(MdcFilter.GLOBAL_TRACE_ID_KEY)?.takeIf { MdcFilter.isValidTraceId(it) }
+                    ?.let { headers.put(GrpcRequestContextKeys.GLOBAL_TRACE_ID, it) }
                 MDC.get(MdcFilter.USER_ID_KEY)?.let { headers.put(GrpcRequestContextKeys.USER_ID, it) }
                 super.start(responseListener, headers)
             }

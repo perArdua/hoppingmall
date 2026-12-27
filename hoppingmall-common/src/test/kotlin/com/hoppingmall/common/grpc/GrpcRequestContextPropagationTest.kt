@@ -117,6 +117,15 @@ class GrpcRequestContextPropagationTest {
     }
 
     @Test
+    fun 받는_쪽이_버릴_globalTraceId는_싣지_않는다() {
+        val longest = "a".repeat(64)
+
+        listOf(longest, longest + "a", "a_b").forEach { server.callWithMdc(CALLER + ("globalTraceId" to it)) }
+
+        assertThat(server.receivedHeaders.map { it.text("x-global-trace-id") }).isEqualTo(listOf(longest, null, null))
+    }
+
+    @Test
     fun MDC가_비어_있으면_아무것도_싣지_않고_받는_쪽이_traceId를_새로_만든다() {
         server.coroutineHandler = { seen.add(requestMdc()); it }
 
