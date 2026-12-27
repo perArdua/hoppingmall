@@ -6,6 +6,8 @@ import com.hoppingmall.common.config.HttpReadTimeoutConfig
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.internal.InternalOrderController
+import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.domain.Order
@@ -73,6 +75,8 @@ import java.time.LocalDateTime
     HttpInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
+    InternalOrderController::class,
+    InternalOrderQueryService::class,
     StockRestoreMySqlTestSupport.TestConfig::class
 )
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
@@ -110,6 +114,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var shippingCommandService: ShippingCommandServiceImpl
+
+    @Autowired
+    protected lateinit var internalOrderController: InternalOrderController
 
     @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager
@@ -296,6 +303,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
             OrderStatus.CREATED to emptyList(),
             OrderStatus.PAYING to listOf(OrderStatus.PAYING),
             OrderStatus.PAID to listOf(OrderStatus.PAYING, OrderStatus.PAID),
+            OrderStatus.SHIPPED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED),
             OrderStatus.CANCEL_REQUESTED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED),
             OrderStatus.CANCEL_FAILED to listOf(
                 OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED, OrderStatus.CANCEL_FAILED
