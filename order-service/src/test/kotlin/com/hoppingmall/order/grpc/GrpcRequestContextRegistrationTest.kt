@@ -20,7 +20,6 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
-import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
@@ -64,7 +63,7 @@ class GrpcRequestContextRegistrationTest {
 
     private val seenInRepository = ConcurrentLinkedQueue<Map<String, String>>()
     private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
-    private val driverSpansRecorded = ConcurrentLinkedQueue<Boolean>()
+    private val sampledInRepository = ConcurrentLinkedQueue<Boolean>()
     private val seenInNextCall = ConcurrentLinkedQueue<Map<String, String>>()
     private val seenWhileClosing = ConcurrentLinkedQueue<Map<String, String>>()
     private var whileHandling: () -> Unit = {}
@@ -115,7 +114,7 @@ class GrpcRequestContextRegistrationTest {
                 assertThat(it - "spanId").isEqualTo(SENT + ("service" to "order-service"))
             }
             assertThat(traceIdsInDriverScope.toSet()).isEqualTo(setOf("0".repeat(32)))
-            assertThat(driverSpansRecorded.toSet()).isEqualTo(setOf(false))
+            assertThat(sampledInRepository.toSet()).isEqualTo(setOf(false))
         }
     }
 
@@ -129,7 +128,7 @@ class GrpcRequestContextRegistrationTest {
                 assertThat(it).containsAllEntriesOf(SENT + mapOf("service" to "order-service", "traceId" to CALLER_TRACE_ID))
                 assertThat(it["spanId"]).matches("[0-9a-f]{16}").isNotEqualTo(CALLER_SPAN_ID)
             }
-            assertThat(driverSpansRecorded.toSet()).isEqualTo(setOf(true))
+            assertThat(sampledInRepository.toSet()).isEqualTo(setOf(true))
         }
     }
 
@@ -181,6 +180,7 @@ class GrpcRequestContextRegistrationTest {
             try {
                 assertThat(statusOf(context)).isEqualTo(Status.Code.OK)
             } finally {
+                whileHandling = {}
                 channel.shutdownNow()
             }
 
@@ -214,9 +214,7 @@ class GrpcRequestContextRegistrationTest {
         val repository = mock<OrderItemRepository> {
             on { findByOrderId(any()) } doAnswer {
                 Span.getInvalid().makeCurrent().use { traceIdsInDriverScope.add(MDC.get("traceId")) }
-                driverSpansRecorded.add(
-                    context.getBean(OpenTelemetry::class.java).getTracer("driver").spanBuilder("query").startSpan().isRecording
-                )
+                sampledInRepository.add(Span.current().spanContext.isSampled)
                 seenInRepository.add(MDC.getCopyOfContextMap().orEmpty())
                 whileHandling()
                 emptyList()
