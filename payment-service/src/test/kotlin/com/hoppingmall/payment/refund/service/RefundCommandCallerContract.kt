@@ -31,14 +31,12 @@ import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Import
-import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(RefundCompletionConsumer::class, RefundLocalOperationService::class)
-@DirtiesContext
 abstract class RefundCommandCallerContract : MySqlJpaTestSupport() {
 
     @Autowired
