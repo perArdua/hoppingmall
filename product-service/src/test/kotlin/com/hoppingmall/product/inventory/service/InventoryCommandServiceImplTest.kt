@@ -40,7 +40,6 @@ import org.springframework.cache.CacheManager
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import java.time.LocalDateTime
 
 @DisplayName("InventoryCommandServiceImpl 추가 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -268,25 +267,17 @@ class InventoryCommandServiceImplTest {
     fun 있는_예약이_하나도_없으면_확정_갱신_없이_예외를_던진다() {
         val reservationIds = listOf("rsv-unknown")
         whenever(inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)).thenReturn(emptyList())
-        whenever(inventoryReservationRepository.findByReservationIdIn(reservationIds)).thenReturn(emptyList())
 
         assertThatThrownBy { service.confirmReservations(reservationIds) }
             .isInstanceOf(ReservationConfirmFailedException::class.java)
 
         verify(inventoryReservationRepository, never()).batchConfirmByCas(any(), any(), any())
+        verify(inventoryReservationRepository, never()).lockByIds(any())
     }
 
     @Test
     fun 확정_시_일부_이미_확정된_예약이_있으면_성공으로_간주한다() {
         val reservationIds = listOf("rsv-1", "rsv-2")
-        val r1 = InventoryReservation(
-            reservationId = "rsv-1", productId = 1L, quantity = 3,
-            status = ReservationStatus.CONFIRMED, expiresAt = LocalDateTime.now().plusMinutes(10)
-        )
-        val r2 = InventoryReservation(
-            reservationId = "rsv-2", productId = 2L, quantity = 5,
-            status = ReservationStatus.CONFIRMED, expiresAt = LocalDateTime.now().plusMinutes(10)
-        )
 
         whenever(inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)).thenReturn(listOf(1L, 2L))
         whenever(
@@ -296,7 +287,8 @@ class InventoryCommandServiceImplTest {
                 updatedAt = any()
             )
         ).thenReturn(0)
-        whenever(inventoryReservationRepository.findByReservationIdIn(reservationIds)).thenReturn(listOf(r1, r2))
+        whenever(inventoryReservationRepository.lockByIds(listOf(1L, 2L)))
+            .thenReturn(listOf(arrayOf<Any>(1L, 3, "CONFIRMED"), arrayOf<Any>(2L, 5, "CONFIRMED")))
 
         val result = service.confirmReservations(reservationIds)
 
@@ -306,10 +298,6 @@ class InventoryCommandServiceImplTest {
     @Test
     fun 확정_실패_시_예외를_던지고_되돌리지_않는다() {
         val reservationIds = listOf("rsv-1", "rsv-2")
-        val r1 = InventoryReservation(
-            reservationId = "rsv-1", productId = 1L, quantity = 3,
-            status = ReservationStatus.CANCELLED, expiresAt = LocalDateTime.now().plusMinutes(10)
-        )
 
         whenever(inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)).thenReturn(listOf(1L, 2L))
         whenever(
@@ -319,7 +307,8 @@ class InventoryCommandServiceImplTest {
                 updatedAt = any()
             )
         ).thenReturn(1)
-        whenever(inventoryReservationRepository.findByReservationIdIn(reservationIds)).thenReturn(listOf(r1))
+        whenever(inventoryReservationRepository.lockByIds(listOf(1L, 2L)))
+            .thenReturn(listOf(arrayOf<Any>(1L, 3, "CANCELLED"), arrayOf<Any>(2L, 5, "CONFIRMED")))
 
         assertThatThrownBy { service.confirmReservations(reservationIds) }
             .isInstanceOf(ReservationConfirmFailedException::class.java)

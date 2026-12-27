@@ -10,8 +10,6 @@ import java.time.LocalDateTime
 
 interface InventoryReservationRepository : JpaRepository<InventoryReservation, Long> {
 
-    fun findByReservationIdIn(reservationIds: List<String>): List<InventoryReservation>
-
     fun findByRequestKey(requestKey: String): List<InventoryReservation>
 
     @Query("SELECT r.id FROM InventoryReservation r WHERE r.reservationId IN :reservationIds")

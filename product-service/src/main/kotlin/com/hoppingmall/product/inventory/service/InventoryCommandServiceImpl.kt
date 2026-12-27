@@ -121,9 +121,9 @@ class InventoryCommandServiceImpl(
         )
         if (updatedCount == reservationIds.size) return true
 
-        val reservations = inventoryReservationRepository.findByReservationIdIn(reservationIds)
-        val allConfirmed = reservations.size == reservationIds.size &&
-            reservations.all { it.status == ReservationStatus.CONFIRMED }
+        val locked = if (ids.isEmpty()) emptyList() else inventoryReservationRepository.lockByIds(ids)
+        val allConfirmed = locked.size == reservationIds.size &&
+            locked.all { it[2].toString() == ReservationStatus.CONFIRMED.name }
         if (allConfirmed) return true
         throw ReservationConfirmFailedException()
     }
