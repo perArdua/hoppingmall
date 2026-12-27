@@ -16,6 +16,7 @@ import io.grpc.StatusRuntimeException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
+import java.util.concurrent.CancellationException
 
 class GrpcServerExceptionMappingInterceptor : ServerInterceptor {
 
@@ -44,7 +45,7 @@ class GrpcServerExceptionMappingInterceptor : ServerInterceptor {
 
     private fun failureThrownByHandler(status: Status, trailers: Metadata): Throwable? {
         val cause = status.cause ?: return null
-        if (cause is StatusException || cause is StatusRuntimeException) return null
+        if (cause is CancellationException || cause is StatusException || cause is StatusRuntimeException) return null
         val derived = Status.fromThrowable(cause)
         val derivedTrailers = Status.trailersFromThrowable(cause)
         val sameStatus = status.code == derived.code && status.description == derived.description

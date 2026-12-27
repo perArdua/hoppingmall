@@ -26,9 +26,11 @@ import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.kotlin.ServerCalls
+import io.grpc.kotlin.ClientCalls as CoroutineClientCalls
 import io.grpc.stub.ClientCalls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowableOfType
@@ -46,12 +48,14 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.sql.SQLException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -301,6 +305,79 @@ class GrpcServerExceptionMappingInterceptorTest {
     }
 
     @Test
+    fun 유니크가_아닌_제약_위반은_HTTP는_500이고_gRPC는_INTERNAL이며_둘_다_S001과_ERROR다() {
+        val failure = foreignKeyViolation()
+        val overHttp = responseOverHttp(failure)
+        assertThat(overHttp.statusCode).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR)
+        assertThat((overHttp.body as ApiResponse<*>).code).isEqualTo("S001")
+        assertThat(appender.list.single().level).isEqualTo(Level.ERROR)
+        appender.list.clear()
+        handler = { throw failure }
+
+        val received = failedCall()
+
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.status.description).isNull()
+        assertThat(errorCodeOf(received)).isEqualTo("S001")
+        assertThat(appender.list.single().level).isEqualTo(Level.ERROR)
+    }
+
+    @Test
+    fun 원인이_없는_중복_키_예외도_HTTP는_409이고_gRPC는_INTERNAL이며_둘_다_C003과_WARN이다() {
+        val failure = DuplicateKeyException("Duplicate entry '$DUPLICATED_VALUE'")
+        val overHttp = responseOverHttp(failure)
+        assertThat(overHttp.statusCode).isEqualTo(HttpStatus.CONFLICT)
+        assertThat((overHttp.body as ApiResponse<*>).code).isEqualTo("C003")
+        assertThat(appender.list.single().level).isEqualTo(Level.WARN)
+        appender.list.clear()
+        handler = { throw failure }
+
+        val received = failedCall()
+
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(errorCodeOf(received)).isEqualTo("C003")
+        val event = appender.list.single()
+        assertThat(event.level).isEqualTo(Level.WARN)
+        assertThat(event.formattedMessage).isEqualTo("DuplicateResource: method=test.EchoService/Echo, constraint=unknown")
+    }
+
+    @ParameterizedTest
+    @MethodSource("cancellations")
+    fun 취소_상태를_품은_취소_예외는_바꾸지_않고_장애로_남기지_않는다(cancellation: CancellationException) {
+        handler = { throw cancellation }
+
+        val received = failedCall()
+
+        assertThat(received.status.code).isEqualTo(Status.Code.CANCELLED)
+        assertThat(errorCodeOf(received)).isNull()
+        assertThat(nextClosed().first.cause).isSameAs(cancellation)
+        assertThat(appender.list).isEmpty()
+    }
+
+    @Test
+    fun 다른_서비스를_부르던_중에_부른_쪽이_떠나면_CANCELLED이고_장애로_남기지_않는다() {
+        val nestedCallArrived = CountDownLatch(1)
+        handler = { request ->
+            if (request == NESTED) {
+                nestedCallArrived.countDown()
+                awaitCancellation()
+            }
+            CoroutineClientCalls.unaryRpc(channel, METHOD, NESTED)
+        }
+        val caller = ClientCalls.futureUnaryCall(channel.newCall(METHOD, CallOptions.DEFAULT), REQUEST)
+        assertThat(nestedCallArrived.await(10, TimeUnit.SECONDS)).isTrue()
+
+        caller.cancel(true)
+
+        repeat(2) {
+            val (status, trailers) = nextClosed()
+            assertThat(status.code).isEqualTo(Status.Code.CANCELLED)
+            assertThat(trailers.containsKey(GrpcErrorTrailers.ERROR_CODE)).isFalse()
+        }
+        assertThat(appender.list).isEmpty()
+    }
+
+    @Test
     fun 취소는_그대로_CANCELLED이고_정상_응답에는_오류_코드가_없다() {
         handler = { throw CancellationException("취소") }
         val received = failedCall()
@@ -338,10 +415,11 @@ class GrpcServerExceptionMappingInterceptorTest {
 
     private fun nextClosed(): Pair<Status, Metadata> = checkNotNull(closed.poll(10, TimeUnit.SECONDS))
 
-    private fun codeOverHttp(failure: Exception): String {
+    private fun codeOverHttp(failure: Exception): String = (responseOverHttp(failure).body as ApiResponse<*>).code
+
+    private fun responseOverHttp(failure: Exception): ResponseEntity<*> {
         val method = checkNotNull(ExceptionHandlerMethodResolver(GlobalExceptionHandler::class.java).resolveMethod(failure))
-        val response = method.invoke(GlobalExceptionHandler(), failure) as ResponseEntity<*>
-        return (response.body as ApiResponse<*>).code
+        return method.invoke(GlobalExceptionHandler(), failure) as ResponseEntity<*>
     }
 
     private fun closeRecorder() = object : ServerInterceptor {
@@ -378,6 +456,7 @@ class GrpcServerExceptionMappingInterceptorTest {
     companion object {
         private const val SERVICE = "test.EchoService"
         private const val REQUEST = "request"
+        private const val NESTED = "nested"
         private const val DUPLICATED_VALUE = "buyer@example.com"
         private val TRAILER_KEY: Metadata.Key<String> = Metadata.Key.of("x-trailer", Metadata.ASCII_STRING_MARSHALLER)
         private val METHOD: MethodDescriptor<String, String> = MethodDescriptor.newBuilder(TextMarshaller, TextMarshaller)
@@ -399,6 +478,17 @@ class GrpcServerExceptionMappingInterceptorTest {
         private fun otherConstraintViolation() =
             DataIntegrityViolationException("Column 'name' cannot be null", SQLException("Column 'name' cannot be null", "23000", 1048))
 
+        private fun foreignKeyViolation(): DataIntegrityViolationException {
+            val message = "Cannot add or update a child row: a foreign key constraint fails"
+            return DataIntegrityViolationException(
+                message,
+                ConstraintViolationException(
+                    message, SQLException(message, "23000", 1452), "insert into refunds",
+                    ConstraintViolationException.ConstraintKind.OTHER, "fk_refunds_order"
+                )
+            )
+        }
+
         private fun answerFromAnotherService() = StatusRuntimeException(
             Status.NOT_FOUND.withDescription("상대의 설명"), Metadata().apply { put(TRAILER_KEY, "상대의 값") }
         )
@@ -413,6 +503,13 @@ class GrpcServerExceptionMappingInterceptorTest {
         )
 
         @JvmStatic
+        fun cancellations(): List<CancellationException> = listOf(
+            Status.CANCELLED.asException(),
+            Status.CANCELLED.asRuntimeException(),
+            RuntimeException("조회 실패", Status.CANCELLED.asException())
+        ).map { cause -> CancellationException("취소", cause) }
+
+        @JvmStatic
         fun failures(): List<Exception> = listOf(
             BusinessException(CommonErrorCode.FORBIDDEN),
             BusinessException(CommonErrorCode.INTERNAL_ERROR),
@@ -420,6 +517,8 @@ class GrpcServerExceptionMappingInterceptorTest {
             IllegalStateException("잘못된 상태"),
             uniqueViolation(),
             otherConstraintViolation(),
+            foreignKeyViolation(),
+            DuplicateKeyException("중복"),
             DataAccessResourceFailureException("연결 실패"),
             NullPointerException("없음")
         )
