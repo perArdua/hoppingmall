@@ -23,7 +23,7 @@ class GrpcServerErrorLogInterceptor : ServerInterceptor {
     ) : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
 
         override fun close(status: Status, trailers: Metadata) {
-            if (status.code !in NOT_SERVER_FAULT_CODES) {
+            if (status.code !in NOT_SERVER_FAULT_CODES && status.cause !is GrpcLoggedFailure) {
                 runCatching { logFault(status) }.recoverCatching { logFaultWithoutDetail(status) }
             }
             super.close(status, trailers)

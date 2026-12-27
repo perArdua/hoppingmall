@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
 import com.hoppingmall.order.OrderServiceApplication
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
@@ -73,13 +74,13 @@ class GrpcServerErrorLogRegistrationTest {
         whenever(orderItemRepository.findByOrderId(any())).thenThrow(failure)
 
         val errors = errorsWhile { channel ->
-            assertThat(statusOf { stub(channel).getOrderSummary(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
-            assertThat(statusOf { stub(channel).findOrderItemsByOrderId(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
+            assertEndsAsUnexpectedFailure { stub(channel).getOrderSummary(REQUEST) }
+            assertEndsAsUnexpectedFailure { stub(channel).findOrderItemsByOrderId(REQUEST) }
         }
 
         assertThat(errors.map { it.formattedMessage }).containsExactly(
-            "UnhandledException: method=hoppingmall.order.OrderQueryService/GetOrderSummary, status=UNKNOWN, message=연결 실패",
-            "UnhandledException: method=hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId, status=UNKNOWN, message=연결 실패"
+            "UnhandledException: method=hoppingmall.order.OrderQueryService/GetOrderSummary, status=INTERNAL, message=연결 실패",
+            "UnhandledException: method=hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId, status=INTERNAL, message=연결 실패"
         )
         assertThat(errors.map { it.throwableProxy.className })
             .containsOnly(DataAccessResourceFailureException::class.java.name)
@@ -120,6 +121,12 @@ class GrpcServerErrorLogRegistrationTest {
         ClassPathBeanDefinitionScanner(registry).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
         }.scan(*scanned)
+    }
+
+    private fun assertEndsAsUnexpectedFailure(call: () -> Any) {
+        val received = assertThrows<StatusRuntimeException> { call() }
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)).isEqualTo("S001")
     }
 
     private fun statusOf(call: () -> Any): Status.Code =
