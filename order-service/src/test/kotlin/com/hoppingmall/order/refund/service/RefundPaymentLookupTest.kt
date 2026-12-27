@@ -16,6 +16,7 @@ import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.refund.exception.RefundAccessDeniedException
 import com.hoppingmall.order.refund.exception.RefundException
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -45,7 +46,7 @@ class RefundPaymentLookupTest {
 
     private val service = RefundCommandServiceImpl(
         refundRepository, mock<RefundItemRepository>(), orderRepository, mock<OrderItemRepository>(),
-        paymentQueryPort, mock<ShippingRepository>(), mock<RefundEventPublisher>(), transactionTemplate
+        paymentQueryPort, mock<ShippingRepository>(), mock<RefundEventPublisher>(), confirmedStockWindow(), transactionTemplate
     )
 
     private val request = RefundCreateRequest(

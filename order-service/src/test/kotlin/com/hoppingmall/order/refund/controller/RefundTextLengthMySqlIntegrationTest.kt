@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.refund.service.RefundCommandServiceImpl
@@ -40,7 +41,7 @@ import java.math.BigDecimal
 
 @DisplayName("환불 요청·거절의 자유 입력 길이 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@Import(RefundCommandServiceImpl::class)
+@Import(RefundCommandServiceImpl::class, StockConfirmationWindow::class)
 class RefundTextLengthMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired

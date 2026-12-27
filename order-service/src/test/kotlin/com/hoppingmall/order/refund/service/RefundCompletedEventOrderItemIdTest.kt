@@ -17,6 +17,7 @@ import com.hoppingmall.order.refund.dto.request.RefundCreateRequest
 import com.hoppingmall.order.refund.dto.request.RefundItemRequest
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -80,7 +81,7 @@ class RefundCompletedEventOrderItemIdTest {
         val service = RefundCommandServiceImpl(
             refundRepository, refundItemRepository, orderRepository,
             orderItemRepository, paymentQueryPort, shippingRepository,
-            refundEventPublisher, transactionTemplate
+            refundEventPublisher, confirmedStockWindow(), transactionTemplate
         )
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("50000"))
         order.updateStatus(OrderStatus.PAYING)

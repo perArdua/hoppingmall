@@ -61,6 +61,8 @@ class SagaEventLog(
 
     fun isFullyCompleted(): Boolean = completedSteps.containsAll(setOf(LOCAL_COMPLETED, REMOTE_COMPLETED))
 
+    fun isStockConfirmationOpen(): Boolean = !timedOut && !remoteCompleted && !isStepCompleted(REMOTE_COMPLETED)
+
     fun markAsTimedOut() {
         this.timedOut = true
         markStepCompleted(TIMED_OUT)

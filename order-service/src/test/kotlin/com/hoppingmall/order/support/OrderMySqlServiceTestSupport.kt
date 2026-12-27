@@ -11,6 +11,7 @@ import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.order.service.StockRestorationDelivery
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -45,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate
     InternalOrderQueryService::class,
     GrpcOrderQueryService::class,
     RefundCommandServiceImpl::class,
+    StockConfirmationWindow::class,
     OrderMySqlServiceTestSupport.ServiceBeans::class
 )
 abstract class OrderMySqlServiceTestSupport : MySqlJpaTestSupport() {

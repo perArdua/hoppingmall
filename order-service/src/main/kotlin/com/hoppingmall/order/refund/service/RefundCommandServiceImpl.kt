@@ -5,6 +5,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderNotFoundException
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
@@ -28,6 +29,7 @@ import com.hoppingmall.order.refund.exception.RefundAlreadyExistsException
 import com.hoppingmall.order.refund.exception.RefundException
 import com.hoppingmall.order.refund.exception.RefundNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentNotFoundException
+import com.hoppingmall.order.refund.exception.RefundPaymentProcessingException
 import com.hoppingmall.order.refund.exception.code.RefundErrorCode
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
@@ -48,6 +50,7 @@ class RefundCommandServiceImpl(
     private val paymentQueryPort: PaymentQueryPort,
     private val shippingRepository: ShippingRepository,
     private val refundEventPublisher: RefundEventPublisher,
+    private val stockConfirmationWindow: StockConfirmationWindow,
     private val transactionTemplate: TransactionTemplate
 ) : RefundCommandService {
 
@@ -155,6 +158,13 @@ class RefundCommandServiceImpl(
             if (returnShippingFee > productAmount) {
                 throw RefundException(RefundErrorCode.REFUND_RETURN_SHIPPING_FEE_EXCEEDED)
             }
+            requireStockConfirmed(request.orderId) {
+                if (order.status == OrderStatus.PAID && !orderRepository.hasUnrejectedRefund(request.orderId)) {
+                    RefundErrorCode.REFUND_PAYMENT_PROCESSING
+                } else {
+                    RefundErrorCode.REFUND_PAYMENT_PROCESSING_NOT_CANCELLABLE
+                }
+            }
             val refundAmount = productAmount.subtract(returnShippingFee)
 
             val requestItemMap = request.items.associate { it.orderItemId to it.quantity }
@@ -229,6 +239,7 @@ class RefundCommandServiceImpl(
             ?: throw RefundPaymentNotFoundException()
 
         return transactionTemplate.execute { _ ->
+            orderRepository.lockById(requested.orderId)
             val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
 
             if (refund.sellerId != approverId) {
@@ -236,6 +247,12 @@ class RefundCommandServiceImpl(
             }
 
             refund.approve(approverId)
+
+            val order = orderRepository.findByIdOrNull(refund.orderId) ?: throw OrderNotFoundException()
+            if (order.isCancelled()) {
+                throw RefundException(RefundErrorCode.REFUND_ORDER_CANCELLED)
+            }
+            requireStockConfirmed(refund.orderId) { RefundErrorCode.REFUND_APPROVAL_PAYMENT_PROCESSING }
 
             val refundItems = refundItemRepository.findByRefundId(refundId)
 
@@ -260,6 +277,11 @@ class RefundCommandServiceImpl(
 
         val refundItems = refundItemRepository.findByRefundId(refundId)
         return RefundResponse.from(refund, refundItems)
+    }
+
+    private fun requireStockConfirmed(orderId: Long, refusal: () -> RefundErrorCode) {
+        val retryAfterSeconds = stockConfirmationWindow.retryAfterSecondsIfOpen(orderId) ?: return
+        throw RefundPaymentProcessingException(refusal(), retryAfterSeconds)
     }
 
     private fun queryPayment(query: () -> PaymentInfo?): PaymentInfo? =

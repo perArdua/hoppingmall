@@ -21,6 +21,7 @@ import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -97,7 +98,7 @@ class RefundReturnShippingFeeTest {
         service = RefundCommandServiceImpl(
             refundRepository, refundItemRepository, orderRepository,
             orderItemRepository, paymentQueryPort, shippingRepository,
-            refundEventPublisher, transactionTemplate
+            refundEventPublisher, confirmedStockWindow(), transactionTemplate
         )
     }
 
