@@ -60,7 +60,8 @@ interface StockRestorationRepository : JpaRepository<StockRestoration, Long> {
     )
     fun complete(@Param("orderId") orderId: Long, @Param("now") now: LocalDateTime): Int
 
-    fun existsByOrderIdAndStatus(orderId: Long, status: String): Boolean
+    @Query("SELECT r.status FROM StockRestoration r WHERE r.orderId = :orderId")
+    fun findStatusByOrderId(@Param("orderId") orderId: Long): String?
 
     fun countByStatusIn(statuses: Collection<String>): Long
 

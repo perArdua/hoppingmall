@@ -17,6 +17,7 @@ import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.port.ProductQueryUnavailableException
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.support.pendingStockRestorations
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
@@ -93,7 +94,7 @@ class OrderCreateProductUnavailableTest {
             reservationFence, idempotencyTxRecorder,
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), paymentCommandPort,
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), paymentCommandPort,
                 transactionalEventPublisher, orderMetrics, transactionTemplate, refundRepository
             ),
             OrderCreationCheck(cartItemRepository, productQueryPort)

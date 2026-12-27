@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -82,7 +83,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
             transactionTemplate,
             sagaCompensationMetrics,
             recorder,
-            StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort)
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort)
         )
         saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply {
