@@ -33,7 +33,7 @@ class GrpcServerExceptionMappingInterceptor : ServerInterceptor {
     ) : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
 
         override fun close(status: Status, trailers: Metadata) {
-            val failure = failureThrownByHandler(status, trailers)
+            val failure = failureThrownByHandler(status, trailers, isCancelled)
             if (failure == null) {
                 super.close(status, trailers)
                 return
@@ -43,9 +43,13 @@ class GrpcServerExceptionMappingInterceptor : ServerInterceptor {
         }
     }
 
-    private fun failureThrownByHandler(status: Status, trailers: Metadata): Throwable? {
+    private fun failureThrownByHandler(status: Status, trailers: Metadata, callCancelled: Boolean): Throwable? {
         val cause = status.cause ?: return null
-        if (cause is CancellationException || cause is StatusException || cause is StatusRuntimeException) return null
+        if (cause is StatusException || cause is StatusRuntimeException) return null
+        if (cause is CancellationException) {
+            val sentAsCancelled = status.code == Status.Code.CANCELLED && status.description == null
+            return cause.takeIf { sentAsCancelled && !callCancelled }
+        }
         val derived = Status.fromThrowable(cause)
         val derivedTrailers = Status.trailersFromThrowable(cause)
         val sameStatus = status.code == derived.code && status.description == derived.description

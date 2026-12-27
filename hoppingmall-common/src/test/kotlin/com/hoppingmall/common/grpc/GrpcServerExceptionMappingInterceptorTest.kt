@@ -10,6 +10,7 @@ import com.hoppingmall.common.CommonErrorCode
 import com.hoppingmall.common.ErrorCode
 import com.hoppingmall.common.GlobalExceptionHandler
 import io.grpc.CallOptions
+import io.grpc.ClientInterceptors
 import io.grpc.ForwardingServerCall
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
@@ -28,10 +29,16 @@ import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.kotlin.ServerCalls
 import io.grpc.kotlin.ClientCalls as CoroutineClientCalls
 import io.grpc.stub.ClientCalls
+import io.grpc.stub.MetadataUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowableOfType
 import org.hibernate.exception.ConstraintViolationException
@@ -40,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
+import org.junit.jupiter.api.Named
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -55,8 +63,12 @@ import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.sql.SQLException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 @DisplayName("gRPC 서버의 예외 대응")
@@ -65,7 +77,7 @@ class GrpcServerExceptionMappingInterceptorTest {
 
     private val rootLogger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
     private val appender = ListAppender<ILoggingEvent>()
-    private val closed = LinkedBlockingQueue<Pair<Status, Metadata>>()
+    private val closed = LinkedBlockingQueue<ClosedCall>()
     private var handler: suspend (String) -> String = { it }
     private lateinit var server: Server
     private lateinit var channel: ManagedChannel
@@ -201,7 +213,7 @@ class GrpcServerExceptionMappingInterceptorTest {
         assertThat(event.level).isEqualTo(Level.WARN)
         assertThat(event.formattedMessage).isEqualTo("DuplicateResource: method=test.EchoService/Echo, constraint=users.uk_email")
         assertThat(event.throwableProxy).isNull()
-        assertThat(generateSequence(nextClosed().first.cause) { it.cause }.map { it.toString() }.toList())
+        assertThat(generateSequence(nextClosed().status.cause) { it.cause }.map { it.toString() }.toList())
             .isNotEmpty().noneMatch { it.contains(DUPLICATED_VALUE) }
     }
 
@@ -343,15 +355,78 @@ class GrpcServerExceptionMappingInterceptorTest {
 
     @ParameterizedTest
     @MethodSource("cancellations")
-    fun 취소_상태를_품은_취소_예외는_바꾸지_않고_장애로_남기지_않는다(cancellation: CancellationException) {
-        handler = { throw cancellation }
+    fun 부른_쪽이_기다리는데_난_취소_예외는_HTTP처럼_C002와_WARN과_스택을_남긴다(cancelled: suspend (String) -> String) {
+        handler = cancelled
 
         val received = failedCall()
 
-        assertThat(received.status.code).isEqualTo(Status.Code.CANCELLED)
-        assertThat(errorCodeOf(received)).isNull()
-        assertThat(nextClosed().first.cause).isSameAs(cancellation)
-        assertThat(appender.list).isEmpty()
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.status.description).isEqualTo(CommonErrorCode.INVALID_STATE.message)
+        assertThat(errorCodeOf(received)).isEqualTo("C002")
+        assertThat(nextClosed().callCancelled).isFalse()
+        val event = appender.list.single()
+        assertThat(event.level).isEqualTo(Level.WARN)
+        assertThat(event.formattedMessage).startsWith("IllegalState: method=test.EchoService/Echo, message=")
+        assertThat(event.throwableProxy).isNotNull()
+    }
+
+    @ParameterizedTest
+    @MethodSource("departures")
+    fun 부른_쪽이_떠났거나_연결이_끊겼거나_서버가_내려가면_CANCELLED_그대로이고_기록하지_않는다(leave: (Departure) -> Unit) {
+        val arrived = CountDownLatch(1)
+        handler = {
+            arrived.countDown()
+            awaitCancellation()
+        }
+        val caller = ClientCalls.futureUnaryCall(channel.newCall(METHOD, CallOptions.DEFAULT), REQUEST)
+        assertThat(arrived.await(10, TimeUnit.SECONDS)).isTrue()
+
+        leave(Departure(caller, channel, server))
+
+        assertPassedThrough(nextClosed())
+    }
+
+    @Test
+    fun 부른_쪽의_기한이_지나면_DEADLINE_EXCEEDED를_받고_서버는_기록하지_않는다() {
+        handler = { awaitCancellation() }
+
+        val received = catchThrowableOfType(StatusRuntimeException::class.java) {
+            ClientCalls.blockingUnaryCall(
+                channel, METHOD, CallOptions.DEFAULT.withDeadlineAfter(300, TimeUnit.MILLISECONDS), REQUEST
+            )
+        }
+
+        assertThat(received.status.code).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
+        assertPassedThrough(nextClosed())
+    }
+
+    @Test
+    fun 서버가_먼저_기한이_지난_것을_알아도_기록하지_않는다() {
+        handler = { awaitCancellation() }
+        val timeout = Metadata().apply { put(Metadata.Key.of("grpc-timeout", Metadata.ASCII_STRING_MARSHALLER), "300m") }
+        val withServerDeadlineOnly = ClientInterceptors.intercept(channel, MetadataUtils.newAttachHeadersInterceptor(timeout))
+
+        ClientCalls.futureUnaryCall(withServerDeadlineOnly.newCall(METHOD, CallOptions.DEFAULT), REQUEST)
+
+        assertPassedThrough(nextClosed())
+    }
+
+    @Test
+    fun 취소_예외를_원인으로_두고_직접_정한_상태는_그대로_나간다() {
+        val chosen = listOf(
+            Status.CANCELLED.withDescription("직접 쓴 설명"),
+            Status.ABORTED,
+            Status.UNKNOWN
+        )
+        chosen.forEach { status ->
+            handler = { throw StatusException(status.withCause(CancellationException("취소"))) }
+
+            val received = failedCall()
+
+            assertThat(received.status.code).isEqualTo(status.code)
+            assertThat(received.status.description).isEqualTo(status.description)
+            assertThat(errorCodeOf(received)).isNull()
+        }
     }
 
     @Test
@@ -369,25 +444,14 @@ class GrpcServerExceptionMappingInterceptorTest {
 
         caller.cancel(true)
 
-        repeat(2) {
-            val (status, trailers) = nextClosed()
-            assertThat(status.code).isEqualTo(Status.Code.CANCELLED)
-            assertThat(trailers.containsKey(GrpcErrorTrailers.ERROR_CODE)).isFalse()
-        }
-        assertThat(appender.list).isEmpty()
+        repeat(2) { assertPassedThrough(nextClosed()) }
     }
 
     @Test
-    fun 취소는_그대로_CANCELLED이고_정상_응답에는_오류_코드가_없다() {
-        handler = { throw CancellationException("취소") }
-        val received = failedCall()
-        assertThat(received.status.code).isEqualTo(Status.Code.CANCELLED)
-        assertThat(errorCodeOf(received)).isNull()
-        nextClosed()
-
-        handler = { it }
+    fun 정상_응답에는_오류_코드가_없다() {
         assertThat(call()).isEqualTo(REQUEST)
-        assertThat(nextClosed().second.containsKey(GrpcErrorTrailers.ERROR_CODE)).isFalse()
+
+        assertThat(nextClosed().trailers.containsKey(GrpcErrorTrailers.ERROR_CODE)).isFalse()
         assertThat(appender.list).isEmpty()
     }
 
@@ -404,6 +468,13 @@ class GrpcServerExceptionMappingInterceptorTest {
             .isEqualTo("${UnreadableArgumentException::class.java.name}: method=test.EchoService/Echo, code=C001")
     }
 
+    private fun assertPassedThrough(call: ClosedCall) {
+        assertThat(call.callCancelled).isTrue()
+        assertThat(call.status.code).isEqualTo(Status.Code.CANCELLED)
+        assertThat(call.trailers.containsKey(GrpcErrorTrailers.ERROR_CODE)).isFalse()
+        assertThat(appender.list).isEmpty()
+    }
+
     private fun failedCall(): StatusRuntimeException =
         catchThrowableOfType(StatusRuntimeException::class.java) { call() }
 
@@ -413,7 +484,7 @@ class GrpcServerExceptionMappingInterceptorTest {
 
     private fun errorCodeOf(received: StatusRuntimeException): String? = received.trailers?.get(GrpcErrorTrailers.ERROR_CODE)
 
-    private fun nextClosed(): Pair<Status, Metadata> = checkNotNull(closed.poll(10, TimeUnit.SECONDS))
+    private fun nextClosed(): ClosedCall = checkNotNull(closed.poll(10, TimeUnit.SECONDS))
 
     private fun codeOverHttp(failure: Exception): String = (responseOverHttp(failure).body as ApiResponse<*>).code
 
@@ -430,7 +501,7 @@ class GrpcServerExceptionMappingInterceptorTest {
         ): ServerCall.Listener<ReqT> = next.startCall(
             object : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
                 override fun close(status: Status, trailers: Metadata) {
-                    closed.add(status to trailers)
+                    closed.add(ClosedCall(status, trailers, isCancelled))
                     super.close(status, trailers)
                 }
             },
@@ -438,10 +509,14 @@ class GrpcServerExceptionMappingInterceptorTest {
         )
     }
 
+    private data class ClosedCall(val status: Status, val trailers: Metadata, val callCancelled: Boolean)
+
     private class TestErrorCode(override val status: HttpStatus) : ErrorCode {
         override val code = "TST001"
         override val message = "업무 메시지"
     }
+
+    class Departure(val caller: Future<String>, val channel: ManagedChannel, val server: Server)
 
     private class UnreadableArgumentException : IllegalArgumentException() {
         override val message: String
@@ -503,11 +578,36 @@ class GrpcServerExceptionMappingInterceptorTest {
         )
 
         @JvmStatic
-        fun cancellations(): List<CancellationException> = listOf(
-            Status.CANCELLED.asException(),
-            Status.CANCELLED.asRuntimeException(),
-            RuntimeException("조회 실패", Status.CANCELLED.asException())
-        ).map { cause -> CancellationException("취소", cause) }
+        fun cancellations(): List<Named<suspend (String) -> String>> = listOf(
+            cancelledBy("그대로 던짐") { throw CancellationException("취소") },
+            cancelledBy("StatusException을 품음") {
+                throw CancellationException("취소", Status.CANCELLED.asException())
+            },
+            cancelledBy("StatusRuntimeException을 품음") {
+                throw CancellationException("취소", Status.CANCELLED.asRuntimeException())
+            },
+            cancelledBy("안쪽에 상태를 품음") {
+                throw CancellationException("취소", RuntimeException("조회 실패", Status.CANCELLED.asException()))
+            },
+            cancelledBy("시간 제한 초과") { withTimeout(50) { awaitCancellation() } },
+            cancelledBy("취소된 Future") { CompletableFuture<String>().apply { cancel(true) }.get() },
+            cancelledBy("끝난 코루틴 범위") { CoroutineScope(Job().apply { cancel() }).async { it }.await() },
+            cancelledBy("일을 거절하는 스레드 풀") {
+                withContext(Executor { throw RejectedExecutionException("가득 참") }.asCoroutineDispatcher()) { it }
+            }
+        )
+
+        private fun cancelledBy(name: String, handler: suspend (String) -> String): Named<suspend (String) -> String> =
+            Named.of(name, handler)
+
+        @JvmStatic
+        fun departures(): List<Named<(Departure) -> Unit>> = listOf(
+            departure("부른 쪽이 직접 취소") { it.caller.cancel(true) },
+            departure("연결이 끊김") { it.channel.shutdownNow() },
+            departure("서버의 shutdownNow") { it.server.shutdownNow() }
+        )
+
+        private fun departure(name: String, leave: (Departure) -> Unit): Named<(Departure) -> Unit> = Named.of(name, leave)
 
         @JvmStatic
         fun failures(): List<Exception> = listOf(
