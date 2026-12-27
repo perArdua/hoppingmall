@@ -3,7 +3,6 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
-import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import io.micrometer.core.instrument.MeterRegistry
@@ -113,7 +112,7 @@ class InventoryReservationServiceTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 ids = eq(listOf(1L, 2L)),
-                expectedStatuses = eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                expectedStatuses = eq(listOf("RESERVED", "CLAIMED")),
                 updatedAt = any()
             )
         ).thenReturn(2)
@@ -131,7 +130,7 @@ class InventoryReservationServiceTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 ids = eq(listOf(1L, 2L)),
-                expectedStatuses = eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                expectedStatuses = eq(listOf("RESERVED", "CLAIMED")),
                 updatedAt = any()
             )
         ).thenReturn(1)

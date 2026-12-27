@@ -419,11 +419,12 @@ class InventoryCommandServiceBucketModeTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 eq(listOf(1L, 2L)),
-                eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                eq(listOf("RESERVED", "CLAIMED")),
                 any()
             )
         ).thenReturn(1)
-        whenever(inventoryReservationRepository.findByReservationIdIn(ids)).thenReturn(listOf(first))
+        whenever(inventoryReservationRepository.lockByIds(listOf(1L, 2L)))
+            .thenReturn(listOf(arrayOf<Any>(1L, 2, "CONFIRMED"), arrayOf<Any>(2L, 1, "EXPIRED")))
 
         assertThatThrownBy { service.confirmReservations(ids) }
             .isInstanceOf(ReservationConfirmFailedException::class.java)
