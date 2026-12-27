@@ -19,7 +19,23 @@ import java.util.concurrent.TimeUnit
 
 class ProductStockServer {
 
-    enum class Answer { APPLY, REFUSE, APPLY_AND_LOSE_ANSWER, APPLY_AND_FAIL }
+    enum class Answer { APPLY, REFUSE, NOT_CONFIRMED, APPLY_AND_LOSE_ANSWER, APPLY_AND_FAIL }
+
+    class HeldRequest internal constructor(internal val beforeApply: Boolean) {
+        private val arrived = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        fun awaitArrival() {
+            check(arrived.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS)) { "붙잡을 재고 요청이 오지 않았다" }
+        }
+
+        fun release() = released.countDown()
+
+        internal fun hold() {
+            arrived.countDown()
+            runCatching { released.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS) }
+        }
+    }
 
     private data class Reservation(val productId: Long, val quantity: Int, var status: String)
 
@@ -27,6 +43,8 @@ class ProductStockServer {
         .use { InetSocketAddress(InetAddress.getLoopbackAddress(), it.localPort) }
 
     private val plannedAnswers = ConcurrentLinkedQueue<Answer>()
+    private val plannedHolds = ConcurrentLinkedQueue<HeldRequest>()
+    private val heldRequests = CopyOnWriteArrayList<HeldRequest>()
     private val stocks = mutableMapOf<Long, Int>()
     private val reservations = mutableMapOf<String, Reservation>()
     private val appliedKeys = mutableSetOf<String>()
@@ -65,6 +83,7 @@ class ProductStockServer {
     fun reset() {
         releaseLostAnswers()
         plannedAnswers.clear()
+        plannedHolds.clear()
         defaultAnswer = Answer.APPLY
         stocks.clear()
         reservations.clear()
@@ -75,6 +94,16 @@ class ProductStockServer {
     fun answerNext(vararg answers: Answer) {
         plannedAnswers.addAll(answers)
     }
+
+    fun holdNextRequest(): HeldRequest = planHold(beforeApply = true)
+
+    fun holdNextAnswer(): HeldRequest = planHold(beforeApply = false)
+
+    private fun planHold(beforeApply: Boolean): HeldRequest =
+        HeldRequest(beforeApply).also {
+            heldRequests.add(it)
+            plannedHolds.add(it)
+        }
 
     @Synchronized
     fun putStock(productId: Long, quantity: Int) {
@@ -107,8 +136,18 @@ class ProductStockServer {
         val query = exchange.requestURI.query
         val requestKey = exchange.requestHeaders.getFirst(REQUEST_KEY_HEADER)
         received.add(listOfNotNull(path, query, requestKey?.let { "key=$it" }, body.decodeToString().ifEmpty { null }).joinToString(" "))
+        val held = plannedHolds.poll()
+        if (held?.beforeApply == true) held.hold()
         when (plannedAnswers.poll() ?: defaultAnswer) {
-            Answer.APPLY -> answer(exchange, 200, apply(path, query, requestKey, body))
+            Answer.APPLY -> {
+                val applied = apply(path, query, requestKey, body)
+                if (held?.beforeApply == false) held.hold()
+                answer(exchange, 200, applied)
+            }
+            Answer.NOT_CONFIRMED -> {
+                if (held?.beforeApply == false) held.hold()
+                answer(exchange, 200, """{"confirmed":false}""")
+            }
             Answer.REFUSE -> answer(exchange, 503, "")
             Answer.APPLY_AND_FAIL -> {
                 apply(path, query, requestKey, body)
@@ -168,12 +207,15 @@ class ProductStockServer {
     private fun releaseLostAnswers() {
         lostAnswers.forEach { it.countDown() }
         lostAnswers.clear()
+        heldRequests.forEach { it.release() }
+        heldRequests.clear()
     }
 
     companion object {
         private const val INVENTORY_PATH = "/internal/api/v1/inventory"
         private const val REQUEST_KEY_HEADER = "X-Request-Key"
         private const val LOST_ANSWER_LIMIT_SECONDS = 20L
+        private const val HOLD_LIMIT_SECONDS = 20L
         private val CANCELLABLE = setOf("RESERVED", "CLAIMED")
         private val objectMapper = ObjectMapper()
     }
