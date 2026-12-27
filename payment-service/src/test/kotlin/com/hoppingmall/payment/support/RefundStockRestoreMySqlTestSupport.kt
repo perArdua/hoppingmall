@@ -2,6 +2,7 @@ package com.hoppingmall.payment.support
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.common.config.HttpReadTimeoutConfig
 import com.hoppingmall.dlq.reprocess.DLQReprocessors
 import com.hoppingmall.payment.config.ListenerDLQReprocessor
 import com.hoppingmall.payment.config.PaymentConsumerGroups
@@ -122,7 +123,8 @@ abstract class RefundStockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
         @Bean
-        fun restTemplateBuilder(): RestTemplateBuilder = RestTemplateBuilder()
+        fun restTemplateBuilder(): RestTemplateBuilder =
+            RestTemplateBuilder(HttpReadTimeoutConfig().readTimeoutRestTemplateCustomizer())
 
         @Bean
         fun objectMapper(): ObjectMapper = ObjectMapper()
