@@ -67,6 +67,19 @@ class HttpReadTimeoutConfigTest {
     }
 
     @Test
+    fun 취소가_아닌_예외는_시간_초과로_바꾸지_않고_그대로_던진다() {
+        val failure = IllegalStateException("closed")
+        whenever(httpClient.sendAsync(any(), any<HttpResponse.BodyHandler<Any>>()))
+            .doReturn(CompletableFuture.failedFuture<HttpResponse<Any>>(failure))
+
+        contextRunner.run { context ->
+            val thrown = catchThrowable { call(context.getBean(RestTemplateBuilder::class.java)) }
+
+            assertThat(thrown).isSameAs(failure)
+        }
+    }
+
+    @Test
     fun 내부_호출_토큰은_그대로_실어_보낸다() {
         whenever(httpClient.sendAsync(any(), any<HttpResponse.BodyHandler<Any>>())).doReturn(CompletableFuture<HttpResponse<Any>>())
 
