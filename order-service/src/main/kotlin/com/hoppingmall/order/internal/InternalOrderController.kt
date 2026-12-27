@@ -42,6 +42,7 @@ class InternalOrderController(
     @PostMapping("/orders/{orderId}/cancel")
     @Transactional
     fun cancelOrder(@PathVariable orderId: Long): ResponseEntity<Void> {
+        orderRepository.lockById(orderId)
         val order = orderRepository.findByIdOrNull(orderId)
             ?: return ResponseEntity.notFound().build()
         if (order.isCancelled() || order.isRefunded()) {
