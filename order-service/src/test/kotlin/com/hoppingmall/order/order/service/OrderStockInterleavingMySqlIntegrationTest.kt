@@ -16,6 +16,9 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
@@ -66,6 +69,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
     }
 
     @Test
@@ -90,6 +94,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
     }
 
     @Test
@@ -102,6 +107,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         runCatching { orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID)) }
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        assertThat(restoration(orderId)).isNull()
         assertStockHeld()
     }
 
@@ -125,6 +131,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
     }
 
     @Test
@@ -198,6 +205,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         sagaTimeoutScheduler().checkTimedOutSagas()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        assertThat(restoration(orderId)).isNull()
         assertStockHeld()
     }
 
@@ -301,6 +309,10 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertThat(productServer.stock(PRODUCT_A))
             .`as`("취소되지 않은 주문의 재고, product가 받은 요청 %s", productServer.received)
             .isEqualTo(STOCK_BEFORE_ORDER - QUANTITY)
+    }
+
+    private fun assertNoReversalRequested() {
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), any())
     }
 
     private fun refuseConfirmationWhile(orderId: Long, action: () -> Unit) {
