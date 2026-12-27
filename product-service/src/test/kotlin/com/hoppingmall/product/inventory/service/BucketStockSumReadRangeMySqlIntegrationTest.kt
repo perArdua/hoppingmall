@@ -51,6 +51,13 @@ class BucketStockSumReadRangeMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertReadsOnlyRequestedBuckets(rowsExamined)
     }
 
+    @Test
+    fun 재고_복원은_버킷_표_전체를_읽지_않는다() {
+        val (_, rowsExamined) = readingRows { bucketStockService.restore(PRODUCT_BASE + 250, 1) }
+
+        assertReadsOnlyRequestedBuckets(rowsExamined)
+    }
+
     private fun assertReadsOnlyRequestedBuckets(rowsExamined: Long) {
         assertThat(rowsExamined)
             .withFailMessage { "버킷 합 조회가 읽은 행 ${rowsExamined}개(버킷 표 ${PRODUCTS * BUCKETS}행, 한도 ${READ_LIMIT}행)" }

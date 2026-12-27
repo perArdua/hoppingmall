@@ -23,6 +23,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -216,20 +217,77 @@ class BucketStockServiceTest {
 
         private fun locked(vararg stocks: Int) = stocks.mapIndexed { bucketNo, stock -> LockedBucket(bucketNo, stock) }
 
+        private fun givenStocks(vararg stocks: Int) {
+            whenever(bucketRepository.findStocks(productId, listOf(0, 1, 2, 3)))
+                .thenReturn(stocks.mapIndexed { bucketNo, stock -> arrayOf<Any>(bucketNo, stock) })
+        }
+
         @Test
-        fun 전체를_잠그고_가장_적은_버킷에_복구한다() {
-            whenever(locker.lockAll(productId, bucketCount)).thenReturn(locked(5, 1, 1, 7))
+        fun 가장_적은_버킷_하나만_잠그고_복구한다() {
+            givenStocks(5, 1, 1, 7)
+            whenever(locker.lockNowait(productId, 1)).thenReturn(BucketLock.Acquired(1))
+            whenever(locker.increase(productId, 1, 3)).thenReturn(1)
 
             service.restore(productId, 3)
 
             verify(locker).increase(productId, 1, 3)
+            verify(locker, times(1)).lockNowait(any(), any())
+            verify(locker, never()).lockAll(any(), any())
+        }
+
+        @Test
+        fun 가장_적은_버킷이_바쁘면_그다음으로_적은_버킷에_복구한다() {
+            givenStocks(5, 1, 9, 3)
+            whenever(locker.lockNowait(productId, 1)).thenReturn(BucketLock.Busy)
+            whenever(locker.lockNowait(productId, 3)).thenReturn(BucketLock.Acquired(3))
+            whenever(locker.increase(productId, 3, 2)).thenReturn(1)
+
+            service.restore(productId, 2)
+
+            verify(locker).increase(productId, 3, 2)
+            verify(locker, never()).lockNowait(productId, 0)
+        }
+
+        @Test
+        fun 모든_버킷이_바쁘면_가장_적은_버킷_하나를_기다려_복구한다() {
+            givenStocks(5, 4, 2, 3)
+            whenever(locker.lockNowait(eq(productId), any())).thenReturn(BucketLock.Busy)
+            whenever(locker.increase(productId, 2, 1)).thenReturn(1)
+
+            service.restore(productId, 1)
+
+            verify(locker, times(bucketCount)).lockNowait(eq(productId), any())
+            verify(locker).increase(productId, 2, 1)
+            verify(locker, never()).lockAll(any(), any())
+        }
+
+        @Test
+        fun 읽은_버킷이_없으면_버킷을_만든_뒤_가장_적은_버킷에_복구한다() {
+            givenStocks()
+            whenever(locker.lockAll(productId, bucketCount)).thenReturn(locked(3, 2, 2, 2))
+            whenever(locker.increase(productId, 1, 4)).thenReturn(1)
+
+            service.restore(productId, 4)
+
+            verify(locker).ensureBuckets(productId, bucketCount)
+            verify(locker).increase(productId, 1, 4)
+        }
+
+        @Test
+        fun 더한_행이_없으면_복구한_것으로_넘기지_않고_예외를_던진다() {
+            givenStocks(5, 1, 9, 3)
+            whenever(locker.lockNowait(eq(productId), any())).thenReturn(BucketLock.Busy)
+            whenever(locker.increase(productId, 1, 1)).thenReturn(0)
+
+            assertThatThrownBy { service.restore(productId, 1) }
+                .isInstanceOf(InventoryNotFoundException::class.java)
         }
 
         @Test
         fun 복구_수량이_0이하면_아무것도_하지_않는다() {
             service.restore(productId, 0)
 
-            verify(locker, never()).lockAll(any(), any())
+            verify(locker, never()).increase(any(), any(), any())
         }
 
         @Test
