@@ -75,6 +75,28 @@ class BucketStockServiceTest {
     }
 
     @Nested
+    @DisplayName("잠그지 않는 재고 부족 판단")
+    inner class SoldOut {
+
+        @Test
+        fun 상품마다_버킷_번호를_모두_지정해_한_번_읽고_하나라도_합이_모자라면_재고_부족이다() {
+            whenever(bucketRepository.sumStockOfCompleteBuckets(listOf(1L, 2L), listOf(0, 1, 2, 3), 4L))
+                .thenReturn(listOf(arrayOf(1L, 3L), arrayOf(2L, 2L)))
+
+            assertThat(service.isSoldOut(listOf(1L to 3, 2L to 3))).isTrue()
+            assertThat(service.isSoldOut(listOf(1L to 4, 2L to 2))).isTrue()
+            assertThat(service.isSoldOut(listOf(1L to 3, 2L to 2))).isFalse()
+        }
+
+        @Test
+        fun 버킷이_다_있지_않아_합을_모르는_상품은_재고_부족으로_보지_않는다() {
+            whenever(bucketRepository.sumStockOfCompleteBuckets(listOf(1L), listOf(0, 1, 2, 3), 4L)).thenReturn(emptyList())
+
+            assertThat(service.isSoldOut(listOf(1L to 1))).isFalse()
+        }
+    }
+
+    @Nested
     @DisplayName("예약 탐색")
     inner class Reserve {
 
