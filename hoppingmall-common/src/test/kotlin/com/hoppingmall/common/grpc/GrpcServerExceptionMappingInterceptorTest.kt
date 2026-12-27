@@ -218,9 +218,10 @@ class GrpcServerExceptionMappingInterceptorTest {
         assertThat(event.throwableProxy.className).isEqualTo(failure.javaClass.name)
     }
 
-    @Test
-    fun 다시_부른_서비스의_상태를_품은_예외는_그_상태와_트레일러를_자기_답으로_내보내지_않는다() {
-        handler = { throw RuntimeException("조회 실패", answerFromAnotherService()) }
+    @ParameterizedTest
+    @MethodSource("answersFromAnotherService")
+    fun 다시_부른_서비스의_상태를_품은_예외는_그_상태와_트레일러를_자기_답으로_내보내지_않는다(answer: Exception) {
+        handler = { throw RuntimeException("조회 실패", IllegalStateException("호출 실패", answer)) }
 
         val received = failedCall()
 
@@ -271,6 +272,30 @@ class GrpcServerExceptionMappingInterceptorTest {
             val received = failedCall()
 
             assertThat(received.status.code).isEqualTo(Status.Code.UNKNOWN)
+            assertThat(errorCodeOf(received)).isNull()
+        }
+    }
+
+    @Test
+    fun 직접_정한_상태는_원인_안의_다른_서비스_상태와_다르거나_트레일러가_다르면_그대로_나간다() {
+        val withoutTrailers = RuntimeException("조회 실패", Status.NOT_FOUND.withDescription("상대의 설명").asException())
+        val withTrailers = RuntimeException("조회 실패", answerFromAnotherService())
+        val chosen = listOf(
+            Status.NOT_FOUND.withDescription("직접 쓴 설명").withCause(withoutTrailers),
+            Status.NOT_FOUND.withCause(withoutTrailers),
+            Status.INVALID_ARGUMENT.withDescription("상대의 설명").withCause(withoutTrailers),
+            Status.UNKNOWN.withCause(withoutTrailers),
+            Status.NOT_FOUND.withCause(Status.NOT_FOUND.asException()),
+            Status.NOT_FOUND.withCause(Status.NOT_FOUND.asRuntimeException()),
+            Status.NOT_FOUND.withDescription("상대의 설명").withCause(withTrailers)
+        )
+        chosen.forEach { status ->
+            handler = { throw StatusException(status) }
+
+            val received = failedCall()
+
+            assertThat(received.status.code).isEqualTo(status.code)
+            assertThat(received.status.description).isEqualTo(status.description)
             assertThat(errorCodeOf(received)).isNull()
         }
     }
@@ -376,6 +401,15 @@ class GrpcServerExceptionMappingInterceptorTest {
 
         private fun answerFromAnotherService() = StatusRuntimeException(
             Status.NOT_FOUND.withDescription("상대의 설명"), Metadata().apply { put(TRAILER_KEY, "상대의 값") }
+        )
+
+        @JvmStatic
+        fun answersFromAnotherService(): List<Exception> = listOf(
+            answerFromAnotherService(),
+            Status.NOT_FOUND.asException(),
+            Status.NOT_FOUND.withDescription("상대의 설명").asRuntimeException(),
+            Status.UNKNOWN.withDescription("상대의 설명").asRuntimeException(),
+            Status.UNKNOWN.withDescription("상대의 설명").asException(Metadata().apply { put(TRAILER_KEY, "상대의 값") })
         )
 
         @JvmStatic

@@ -45,9 +45,11 @@ class GrpcServerExceptionMappingInterceptor : ServerInterceptor {
     private fun failureThrownByHandler(status: Status, trailers: Metadata): Throwable? {
         val cause = status.cause ?: return null
         if (cause is StatusException || cause is StatusRuntimeException) return null
-        val unknownFailure = status.code == Status.Code.UNKNOWN && status.description == null
-        val answeredWithStatusInsideCause = Status.trailersFromThrowable(cause) === trailers
-        return cause.takeIf { unknownFailure || answeredWithStatusInsideCause }
+        val derived = Status.fromThrowable(cause)
+        val derivedTrailers = Status.trailersFromThrowable(cause)
+        val sameStatus = status.code == derived.code && status.description == derived.description
+        val sameTrailers = derivedTrailers == null || derivedTrailers === trailers
+        return cause.takeIf { sameStatus && sameTrailers }
     }
 
     private fun answerTo(failure: Throwable, method: String): Answer = when {
