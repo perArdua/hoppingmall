@@ -6,6 +6,8 @@ import com.hoppingmall.order.order.service.OrderCancellationResultConsumer
 import com.hoppingmall.order.order.service.OrderSagaConsumer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 @Configuration
 class OrderDLQReprocessorConfig {
@@ -31,6 +33,7 @@ class OrderDLQReprocessorConfig {
         )
 }
 
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ListenerDLQReprocessor(
     override val topic: String,
     override val consumerGroup: String,
