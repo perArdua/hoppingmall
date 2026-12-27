@@ -133,6 +133,13 @@ class BucketStockService(
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toInt() }
     }
 
+    fun isSoldOut(items: List<Pair<Long, Int>>): Boolean {
+        val totals = inventoryBucketRepository
+            .sumStockOfCompleteBuckets(items.map { it.first }.distinct(), bucketNos, bucketCount.toLong())
+            .associate { (it[0] as Number).toLong() to (it[1] as Number).toLong() }
+        return items.any { (productId, quantity) -> totals[productId]?.let { it < quantity } ?: false }
+    }
+
     fun createBucketsIfMissing(productId: Long): Boolean = inventoryBucketLocker.createFromInventory(productId, bucketCount)
 
     private fun tryTake(productId: Long, bucketNo: Int, quantity: Int): TakeResult =

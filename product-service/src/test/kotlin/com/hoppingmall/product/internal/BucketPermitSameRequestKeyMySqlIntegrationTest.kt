@@ -262,6 +262,22 @@ class BucketPermitSameRequestKeyWaitMySqlIntegrationTest : BucketPermitSameReque
     }
 
     @Test
+    fun 재고가_없으면_허가를_못_얻은_예약도_허가를_얻은_예약과_똑같은_재고_부족_응답을_받는다() {
+        inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 0))
+        resetBuckets(0)
+
+        val (refused, holders) = whileBucketsLocked { _ ->
+            val holders = List(WAIT_TEST_PERMITS) { executor.submit<Pair<Int, String>> { reserve(UUID.randomUUID().toString()) } }
+            awaitBucketLockWaits(WAIT_TEST_PERMITS.toLong())
+            reserve(UUID.randomUUID().toString()) to holders
+        }
+
+        assertThat(refused.first).isEqualTo(400)
+        assertThat(refused.second).contains("INV002")
+        assertThat(holders.map { it.get(30, TimeUnit.SECONDS) }).containsOnly(refused)
+    }
+
+    @Test
     fun 같은_키의_앞선_예약이_기다림_한도_안에_끝나지_않으면_429다() {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 100))
         resetBuckets(100)

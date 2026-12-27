@@ -107,6 +107,7 @@ class InventoryReservationRequestKeyReplayTest {
             inventoryReservationRepository,
             reservationGate,
             reservationAttempt,
+            bucketStockService,
             meterRegistry,
             transactionManager
         )
@@ -449,6 +450,61 @@ class InventoryReservationRequestKeyReplayTest {
     }
 
     @Test
+    fun 허가를_못_얻었고_재고가_모자라면_기다린_뒤_트랜잭션_하나에서_재고를_요청_키보다_먼저_읽고_재고_부족으로_답하며_한_번_센다() {
+        whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(InventoryBusyException())
+        whenever(bucketStockService.isSoldOut(listOf(1L to 2))).thenReturn(true)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 2), KEY) }
+            .isInstanceOf(InventoryInsufficientStockException::class.java)
+
+        inOrder(reservationGate, transactionManager, bucketStockService, inventoryReservationRepository) {
+            verify(reservationGate).awaitInFlight(KEY, 2_000L)
+            verify(transactionManager).getTransaction(any())
+            verify(bucketStockService).isSoldOut(listOf(1L to 2))
+            verify(inventoryReservationRepository).findByRequestKey(KEY)
+            verify(transactionManager).commit(any())
+        }
+        verify(transactionManager, times(1)).getTransaction(any())
+        assertThat(count("inventory.reserve.sold_out", "busy")).isEqualTo(1.0)
+        assertThat(count("inventory.reserve.replayed", "busy")).isZero()
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReservationStatus::class, names = ["CONFIRMED", "CANCELLED", "EXPIRED"])
+    fun 허가를_못_얻었고_같은_요청_키의_예약이_닫힌_것뿐이고_재고가_모자라면_재고_부족으로_답한다(closed: ReservationStatus) {
+        val old = InventoryReservation.create(1L, 2, 600L, KEY).apply { status = closed }
+        whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(InventoryBusyException())
+        whenever(bucketStockService.isSoldOut(listOf(1L to 2))).thenReturn(true)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(listOf(old))
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 2), KEY) }
+            .isInstanceOf(InventoryInsufficientStockException::class.java)
+    }
+
+    @Test
+    fun 허가를_못_얻었고_재고가_모자라도_같은_요청_키의_예약에_진행_중인_것이_섞여_있으면_429를_그대로_던진다() {
+        val busy = InventoryBusyException()
+        val reserved = InventoryReservation.create(1L, 1, 600L, KEY)
+        val cancelled = InventoryReservation.create(2L, 1, 600L, KEY).apply { status = ReservationStatus.CANCELLED }
+        whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(busy)
+        whenever(bucketStockService.isSoldOut(any())).thenReturn(true)
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(listOf(reserved, cancelled))
+
+        assertThatThrownBy { service.batchReserveStock(listOf(1L to 1, 2L to 1), KEY) }.isSameAs(busy)
+        assertThat(count("inventory.reserve.sold_out", "busy")).isZero()
+    }
+
+    @Test
+    fun 허가를_얻은_예약은_재고_합을_따로_읽지_않는다() {
+        whenever(inventoryReservationRepository.findByRequestKey(KEY)).thenReturn(emptyList())
+
+        service.batchReserveStock(listOf(1L to 2), KEY)
+
+        verify(bucketStockService, never()).isSoldOut(any())
+    }
+
+    @Test
     fun 기한이_멀면_같은_키를_기다리는_시간은_기본_한도_2초를_넘지_않는다() {
         val busy = InventoryBusyException()
         whenever(reservationGate.withPermits<Any>(any(), eq(KEY), any())).thenThrow(busy)
@@ -460,9 +516,11 @@ class InventoryReservationRequestKeyReplayTest {
     }
 
     @Test
-    fun 요청_키_예약의_지표_셋은_이름마다_reason_태그_하나만_달고_등록된다() {
+    fun 요청_키_예약의_지표_넷은_이름마다_reason_태그_하나만_달고_등록된다() {
         assertThat(meterRegistry.find("inventory.reserve.replayed").counters().map { it.id.tags })
             .containsExactlyInAnyOrder(listOf(Tag.of("reason", "key_conflict")), listOf(Tag.of("reason", "busy")))
+        assertThat(meterRegistry.find("inventory.reserve.sold_out").counters().map { it.id.tags })
+            .containsExactly(listOf(Tag.of("reason", "busy")))
         assertThat(meterRegistry.find("inventory.reserve.retried").counters().map { it.id.tags })
             .containsExactly(listOf(Tag.of("reason", "deadlock")))
     }
