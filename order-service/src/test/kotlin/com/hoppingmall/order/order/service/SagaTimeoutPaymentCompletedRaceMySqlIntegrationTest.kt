@@ -21,6 +21,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.mockingDetails
@@ -69,11 +71,13 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         jdbcTemplate.update("DELETE FROM saga_event_logs")
         inventory = FakeInventory()
         val transactionTemplate = TransactionTemplate(transactionManager)
+        val recorder = mock<StockRestorationRecorder> { on { recordForSagaCancel(any()) } doReturn true }
+        val delivery = StockRestorationDelivery(mock(), orderItemRepository, inventory)
         consumer = OrderSagaConsumer(
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventory, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventory),
+            inventory, recorder, delivery,
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -83,14 +87,12 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventory,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
             sagaCompensationMetrics,
-            mock(),
-            mock()
+            recorder,
+            delivery
         )
     }
 

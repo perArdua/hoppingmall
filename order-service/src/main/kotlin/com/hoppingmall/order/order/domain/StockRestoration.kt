@@ -43,6 +43,8 @@ class StockRestoration(
 
     companion object {
         const val PENDING = "PENDING"
+        const val RESERVATIONS_ONLY = "RSV_ONLY"
         const val DONE = "DONE"
+        val UNFINISHED = setOf(PENDING, RESERVATIONS_ONLY)
     }
 }

@@ -122,13 +122,14 @@ class OrderSagaPaymentCompletedOrderStatusTest {
     }
 
     @Test
-    fun 취소_요청_중인_주문에_결제_완료가_다시_오면_확정하지_않고_확정_전_예약만_푼다() {
+    fun 취소가_정해지지_않은_주문에_결제_완료가_다시_오면_재고를_확정해_잡아_둔다() {
         givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED)
+        whenever(inventoryCommandPort.confirmReservations(listOf(RESERVATION_ID))).thenReturn(true)
 
         consumer.handlePaymentCompleted("{}")
 
-        verify(inventoryCommandPort, never()).confirmReservations(any())
-        verify(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort).confirmReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort, never()).cancelReservations(any())
         verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()

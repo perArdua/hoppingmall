@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.order.order.domain.StockRestoration
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -33,8 +34,10 @@ class StockRestorationDelivery(
             inventoryCommandPort.cancelReservations(reservationIds)
             inventoryCommandPort.cancelConfirmedReservations(reservationIds)
         }
-        orderItems.filter { it.reservationId == null }.forEach { item ->
-            inventoryCommandPort.increaseStock(item.productId, item.quantity, "order-$orderId-item-${item.id}-restore")
+        if (!stockRestorationRepository.existsByOrderIdAndStatus(orderId, StockRestoration.RESERVATIONS_ONLY)) {
+            orderItems.filter { it.reservationId == null }.forEach { item ->
+                inventoryCommandPort.increaseStock(item.productId, item.quantity, "order-$orderId-item-${item.id}-restore")
+            }
         }
         stockRestorationRepository.complete(orderId, LocalDateTime.now())
     }

@@ -85,7 +85,7 @@ class PartialRefundSagaCancelStockMySqlIntegrationTest : StockRestoreMySqlTestSu
         saveUnfinishedSaga(orderId)
         when (cancel) {
             SagaCancel.TIMEOUT -> SagaTimeoutScheduler(
-                sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+                sagaEventLogRepository, orderRepository,
                 paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
                 stockRestorationRecorder, stockRestorationDelivery
             ).checkTimedOutSagas()
