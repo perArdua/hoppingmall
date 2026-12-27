@@ -2,6 +2,7 @@ package com.hoppingmall.order.support
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.hoppingmall.common.config.HttpReadTimeoutConfig
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
@@ -250,7 +251,8 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
             TransactionTemplate(transactionManager)
 
         @Bean
-        fun restTemplateBuilder(): RestTemplateBuilder = RestTemplateBuilder()
+        fun restTemplateBuilder(): RestTemplateBuilder =
+            RestTemplateBuilder(HttpReadTimeoutConfig().readTimeoutRestTemplateCustomizer())
 
         @Bean
         fun objectMapper(): ObjectMapper = jacksonObjectMapper()
