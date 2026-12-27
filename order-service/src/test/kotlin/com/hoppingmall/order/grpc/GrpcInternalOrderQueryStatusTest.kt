@@ -1,5 +1,6 @@
 package com.hoppingmall.order.grpc
 
+import com.hoppingmall.common.grpc.GrpcServerExceptionMappingInterceptor
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -54,6 +55,7 @@ class GrpcInternalOrderQueryStatusTest {
         )
         server = InProcessServerBuilder.forName(name)
             .addService(service)
+            .intercept(GrpcServerExceptionMappingInterceptor())
             .intercept(InternalTokenServerInterceptor(TOKEN))
             .build()
             .start()
@@ -108,14 +110,14 @@ class GrpcInternalOrderQueryStatusTest {
     }
 
     @Test
-    fun DB_오류는_네_조회_모두_UNKNOWN이다() {
+    fun DB_오류는_네_조회_모두_INTERNAL이다() {
         val failure = DataAccessResourceFailureException("연결 실패")
         whenever(orderRepository.findById(any())).thenThrow(failure)
         whenever(orderItemRepository.findByReservationIdIn(any())).thenThrow(failure)
         whenever(orderItemRepository.findDeliveredItemsBySellerAndPeriod(any(), any(), any())).thenThrow(failure)
         whenever(refundItemRepository.findSettlementRefundsBySellerAndPeriod(any(), any(), any())).thenThrow(failure)
 
-        assertThat(callAll(stub())).containsOnly(Status.Code.UNKNOWN)
+        assertThat(callAll(stub())).containsOnly(Status.Code.INTERNAL)
     }
 
     @Test

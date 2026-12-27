@@ -1,5 +1,6 @@
 package com.hoppingmall.user.grpc
 
+import com.hoppingmall.common.grpc.GrpcServerExceptionMappingInterceptor
 import com.hoppingmall.user.domain.Seller
 import com.hoppingmall.user.domain.repository.SellerRepository
 import com.hoppingmall.user.internal.InternalUserController
@@ -45,6 +46,7 @@ class GrpcSellerQueryServiceTest {
         val name = InProcessServerBuilder.generateName()
         server = InProcessServerBuilder.forName(name)
             .addService(GrpcSellerQueryService(sellerRepository))
+            .intercept(GrpcServerExceptionMappingInterceptor())
             .intercept(InternalTokenServerInterceptor(TOKEN))
             .build()
             .start()
@@ -103,10 +105,10 @@ class GrpcSellerQueryServiceTest {
     }
 
     @Test
-    fun DB_오류는_UNKNOWN이다() {
+    fun DB_오류는_INTERNAL이다() {
         whenever(sellerRepository.findNullableByUserId(any())).thenThrow(DataAccessResourceFailureException("연결 실패"))
 
-        assertThat(statusOf { stub().findSellerByUserId(request(USER_ID)) }).isEqualTo(Status.Code.UNKNOWN)
+        assertThat(statusOf { stub().findSellerByUserId(request(USER_ID)) }).isEqualTo(Status.Code.INTERNAL)
     }
 
     @Test
