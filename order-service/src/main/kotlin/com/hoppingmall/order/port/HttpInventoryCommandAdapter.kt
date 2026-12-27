@@ -64,7 +64,8 @@ class HttpInventoryCommandAdapter(
             reservationIds,
             ConfirmationResponse::class.java
         )
-        return response.body?.confirmed ?: false
+        return response.body?.confirmed
+            ?: throw RuntimeException("재고 확정 응답 없음: reservationIds=$reservationIds")
     }
 
     @CircuitBreaker(name = "inventory-command")
@@ -123,6 +124,6 @@ class HttpInventoryCommandAdapter(
     }
 
     data class ReservationResponse(val reservationId: String = "")
-    data class ConfirmationResponse(val confirmed: Boolean = false)
+    data class ConfirmationResponse(val confirmed: Boolean? = null)
     data class BatchReserveRequest(val productId: Long, val quantity: Int)
 }

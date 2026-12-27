@@ -6,6 +6,8 @@ import com.hoppingmall.common.config.HttpReadTimeoutConfig
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.internal.InternalOrderController
+import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.domain.Order
@@ -32,6 +34,7 @@ import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
+import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.sun.net.httpserver.HttpServer
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -71,6 +74,9 @@ import java.time.LocalDateTime
     StockRestorationDelivery::class,
     HttpInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
+    ShippingCommandServiceImpl::class,
+    InternalOrderController::class,
+    InternalOrderQueryService::class,
     StockRestoreMySqlTestSupport.TestConfig::class
 )
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
@@ -105,6 +111,12 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var stockRestorationDelivery: StockRestorationDelivery
+
+    @Autowired
+    protected lateinit var shippingCommandService: ShippingCommandServiceImpl
+
+    @Autowired
+    protected lateinit var internalOrderController: InternalOrderController
 
     @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager
@@ -173,7 +185,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     }
 
     protected fun makeRestorationsDue() {
-        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE status = 'PENDING'")
+        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE completed_at IS NULL")
     }
 
     protected fun paymentCompletedMessage(orderId: Long, transactionId: String): String =
@@ -225,6 +237,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected fun cancellationCompletedMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancellationCompleted","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
+
+    protected fun cancellationFailedMessage(orderId: Long, eventId: String): String =
+        """{"eventType":"PaymentCancellationFailed","eventId":"$eventId","orderId":$orderId,"reason":"결제 취소 처리 중 오류"}"""
 
     protected fun paymentCancelledMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancelled","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
@@ -288,6 +303,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
             OrderStatus.CREATED to emptyList(),
             OrderStatus.PAYING to listOf(OrderStatus.PAYING),
             OrderStatus.PAID to listOf(OrderStatus.PAYING, OrderStatus.PAID),
+            OrderStatus.SHIPPED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED),
             OrderStatus.CANCEL_REQUESTED to listOf(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED),
             OrderStatus.CANCEL_FAILED to listOf(
                 OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED, OrderStatus.CANCEL_FAILED

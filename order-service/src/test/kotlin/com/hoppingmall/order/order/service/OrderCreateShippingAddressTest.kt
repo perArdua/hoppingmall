@@ -19,6 +19,7 @@ import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -56,7 +57,7 @@ class OrderCreateShippingAddressTest {
         mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
         OrderStockReservation(inventoryCommandPort),
         OrderCancellation(
-            orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), mock<PaymentCommandPort>(),
+            orderRepository, orderItemRepository, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), mock<PaymentCommandPort>(),
             mock<TransactionalEventPublisher>(), mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
         ),
         OrderCreationCheck(cartItemRepository, productQueryPort)

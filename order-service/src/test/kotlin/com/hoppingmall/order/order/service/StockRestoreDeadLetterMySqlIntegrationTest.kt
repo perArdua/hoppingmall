@@ -96,7 +96,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         saveDeadLetter(
             KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, paymentCompletedMessage(orderId, "txn-dlq-1")
         )
-        productServer.answerNext(Answer.REFUSE)
+        productServer.answerNext(Answer.NOT_CONFIRMED)
 
         runDeadLetterRound()
 

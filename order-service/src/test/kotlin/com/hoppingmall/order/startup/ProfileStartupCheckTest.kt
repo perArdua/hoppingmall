@@ -8,6 +8,7 @@ import com.hoppingmall.order.OrderServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
 import com.github.dockerjava.api.model.Ports
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -41,6 +42,14 @@ class ProfileStartupCheckTest {
             .run(*infrastructureArguments())
             .use { context ->
                 assertThat(context.isActive).isTrue()
+                assertThat(context.getBean(PrometheusMeterRegistry::class.java).scrape())
+                    .describedAs("%s 프로필의 스크레이프에 있는 DB 연결 풀 지표", profile)
+                    .contains(
+                        "hikaricp_connections_active{",
+                        "hikaricp_connections_pending{",
+                        "hikaricp_connections_max{",
+                        "hikaricp_connections_acquire_seconds_count{"
+                    )
                 assertThat(context.getBeanNamesForType(IdempotencyAspect::class.java))
                     .describedAs("%s 프로필에 등록된 IdempotencyAspect 빈", profile)
                     .containsExactly("idempotencyAspect")

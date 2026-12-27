@@ -245,14 +245,14 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 배치_확정_응답이_null이면_false를_반환한다() {
+    fun 배치_확정_응답이_null이면_거절로_보지_않고_예외를_발생시킨다() {
         val response = ResponseEntity.ok<HttpInventoryCommandAdapter.ConfirmationResponse>(null)
         whenever(restTemplate.postForEntity(
             any<String>(), any(), eq(HttpInventoryCommandAdapter.ConfirmationResponse::class.java)
         )).thenReturn(response)
 
-        val result = adapter.confirmReservations(listOf("rsv-1"))
-
-        assertThat(result).isFalse()
+        assertThatThrownBy { adapter.confirmReservations(listOf("rsv-1")) }
+            .isInstanceOf(RuntimeException::class.java)
+            .hasMessageContaining("재고 확정 응답 없음")
     }
 }
