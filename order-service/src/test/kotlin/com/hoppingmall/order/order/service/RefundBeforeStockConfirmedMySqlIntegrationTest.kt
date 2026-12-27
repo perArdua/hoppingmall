@@ -31,6 +31,8 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
@@ -268,6 +270,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
         assertThat(sagaSteps(EVENT_ID)).contains(SagaEventLog.REMOTE_COMPLETED)
+        verify(sagaCompensationMetrics).recordSkippedForRefund()
         assertStocks(stockOfA = 10, stockOfB = 8)
     }
 
@@ -284,7 +287,37 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
         runStockRestorationWhenDue()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        verify(sagaCompensationMetrics, never()).recordSkippedForRefund()
         assertStockRestoredOnce(PRODUCT_A, PRODUCT_B)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun 신청만_된_환불이_있으면_행이_열려_있든_닫혀_있든_확정_거절이_주문을_취소하고_뒤의_승인은_거절한다(closed: Boolean) {
+        val orderId = savePaidOrder()
+        saveOpenSaga(orderId) { if (closed) it.markAsTimedOut() }
+        val refundId = saveRequestedRefund(orderId)
+
+        refuseConfirmation(orderId)
+        runStockRestorationWhenDue()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(errorCodeOf { approve(refundId) }).isEqualTo("RFD022")
+        assertThat(publishedRefunds).isEmpty()
+        verify(sagaCompensationMetrics, never()).recordSkippedForRefund()
+        assertStockRestoredOnce(PRODUCT_A, PRODUCT_B)
+    }
+
+    @Test
+    fun 삭제된_끝난_환불만_있으면_닫힌_행의_확정_거절도_주문을_취소한다() {
+        val orderId = savePaidOrder()
+        saveOpenSaga(orderId) { it.markAsTimedOut() }
+        requestRefund(orderId)
+        jdbcTemplate.update("UPDATE refunds SET deleted_at = NOW(6)")
+
+        refuseConfirmation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
     }
 
     @ParameterizedTest
