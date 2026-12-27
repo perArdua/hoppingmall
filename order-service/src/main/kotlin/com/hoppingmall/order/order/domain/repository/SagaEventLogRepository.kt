@@ -49,6 +49,18 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
     )
     fun findTimedOutSagas(@Param("createdBefore") createdBefore: LocalDateTime): List<SagaEventLog>
 
+    @Query(
+        """
+        SELECT MAX(s.createdAt) FROM SagaEventLog s
+        WHERE s.orderId = :orderId
+        AND s.eventType = 'PAYMENT_COMPLETED'
+        AND s.timedOut = false
+        AND s.remoteCompleted = false
+        AND 'REMOTE_COMPLETED' NOT MEMBER OF s.completedSteps
+    """
+    )
+    fun findOpenPaymentCompletedAt(@Param("orderId") orderId: Long): LocalDateTime?
+
     companion object {
         const val TIMEOUT_SCAN_LIMIT = 100
     }

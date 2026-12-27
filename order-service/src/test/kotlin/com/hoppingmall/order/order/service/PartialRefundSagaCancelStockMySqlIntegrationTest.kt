@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-@DisplayName("환불이 있는 주문을 결제 완료 사가가 취소할 때 지금의 재고 (#1405에서 정하기 전까지 그대로) MySQL 통합 테스트")
+@DisplayName("재고 확정 전에 환불이 이미 끝나 있던 주문을 결제 완료 사가가 취소할 때의 재고 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class PartialRefundSagaCancelStockMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
@@ -64,21 +64,6 @@ class PartialRefundSagaCancelStockMySqlIntegrationTest : StockRestoreMySqlTestSu
         cancelBySaga(orderId, cancel)
 
         assertCancelledWithStocks(orderId, stockOfA = 13, stockOfB = 8)
-    }
-
-    @ParameterizedTest
-    @EnumSource(SagaCancel::class)
-    fun 신청만_된_환불이_나중에_승인되면_환불_수량이_한_번_더_는다(cancel: SagaCancel) {
-        val orderId = saveOrder(
-            OrderStatus.PAID, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"), OrderedItem(PRODUCT_B, 2)
-        )
-        refundRepository.save(partialRefund(orderId))
-
-        cancelBySaga(orderId, cancel)
-        assertCancelledWithStocks(orderId, stockOfA = 10, stockOfB = 10)
-        productServer.increaseAsPaymentService(PRODUCT_A, 3, "refund-1-item-1")
-
-        assertCancelledWithStocks(orderId, stockOfA = 13, stockOfB = 10)
     }
 
     private fun cancelBySaga(orderId: Long, cancel: SagaCancel) {

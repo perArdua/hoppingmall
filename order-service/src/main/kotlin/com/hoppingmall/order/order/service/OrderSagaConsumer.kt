@@ -199,6 +199,13 @@ class OrderSagaConsumer(
                 logger.warn("결제 완료 상태가 아닌 주문, 확정 실패 역보상 생략: orderId=${event.orderId}, status=${order.status}")
                 return@execute false
             }
+            if (log != null && !log.isStockConfirmationOpen() && orderRepository.hasCompletedRefund(event.orderId)) {
+                log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+                sagaEventLogRepository.save(log)
+                sagaCompensationMetrics.recordSkippedForRefund()
+                logger.warn("재고 확정을 더 기다리지 않는 주문에 끝난 환불이 있어 확정 실패 역보상 생략: orderId=${event.orderId}")
+                return@execute false
+            }
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)

@@ -4,6 +4,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.refund.dto.event.RefundCompletedEvent
@@ -29,7 +30,7 @@ import java.math.BigDecimal
 
 @DisplayName("포인트를 쓴 주문의 환불 포인트 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@Import(RefundCommandServiceImpl::class)
+@Import(RefundCommandServiceImpl::class, StockConfirmationWindow::class)
 class RefundPointAmountMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired

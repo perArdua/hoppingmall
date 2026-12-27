@@ -51,6 +51,28 @@ interface OrderRepository : JpaRepository<Order, Long> {
     )
     fun isHeldBySagaTimeout(@Param("orderId") orderId: Long): Boolean
 
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+        FROM Refund r
+        WHERE r.orderId = :orderId
+        AND r.status <> com.hoppingmall.order.refund.enum.RefundStatus.REJECTED
+        AND r.deletedAt IS NULL
+    """
+    )
+    fun hasUnrejectedRefund(@Param("orderId") orderId: Long): Boolean
+
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+        FROM Refund r
+        WHERE r.orderId = :orderId
+        AND r.status = com.hoppingmall.order.refund.enum.RefundStatus.COMPLETED
+        AND r.deletedAt IS NULL
+    """
+    )
+    fun hasCompletedRefund(@Param("orderId") orderId: Long): Boolean
+
     @Modifying(flushAutomatically = true)
     @Query(
         value = "UPDATE shippings SET status = 'CANCELLED', updated_at = NOW(6) WHERE order_id = :orderId AND status = 'PREPARING'",
