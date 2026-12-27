@@ -118,9 +118,7 @@ class StockRestorationMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
     fun 트랜잭션_밖에서는_행을_남길_수_없다() {
         assertThatThrownBy { stockRestorationRecorder.record(1L) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
-        assertThatThrownBy { stockRestorationRecorder.recordItemsWithoutReservation(1L) }
-            .isInstanceOf(IllegalTransactionStateException::class.java)
-        assertThatThrownBy { stockRestorationRecorder.recordUnlessRefundCompleted(1L) }
+        assertThatThrownBy { stockRestorationRecorder.recordForSagaCancel(1L) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
     }
 

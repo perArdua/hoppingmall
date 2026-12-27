@@ -3,11 +3,9 @@ package com.hoppingmall.order.order.service
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
@@ -47,10 +45,10 @@ class SagaTimeoutReversalPaymentFieldsTest {
     private lateinit var orderRepository: OrderRepository
 
     @Mock
-    private lateinit var orderItemRepository: OrderItemRepository
+    private lateinit var stockRestorationRecorder: StockRestorationRecorder
 
     @Mock
-    private lateinit var inventoryCommandPort: InventoryCommandPort
+    private lateinit var stockRestorationDelivery: StockRestorationDelivery
 
     @Mock
     private lateinit var paymentQueryPort: PaymentQueryPort
@@ -83,14 +81,12 @@ class SagaTimeoutReversalPaymentFieldsTest {
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventoryCommandPort,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
             sagaCompensationMetrics,
-            mock(),
-            mock()
+            stockRestorationRecorder,
+            stockRestorationDelivery
         )
     }
 
@@ -145,8 +141,8 @@ class SagaTimeoutReversalPaymentFieldsTest {
         scheduler.checkTimedOutSagas()
 
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), any())
-        verify(inventoryCommandPort, never()).cancelReservations(any())
-        verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
+        verify(stockRestorationRecorder, never()).recordForSagaCancel(any())
+        verify(stockRestorationDelivery, never()).deliverNow(any())
         assertThat(order.status).isEqualTo(OrderStatus.PAID)
         assertThat(saga.isTimeoutClaimed()).isTrue()
         assertThat(saga.isTimedOut()).isFalse()

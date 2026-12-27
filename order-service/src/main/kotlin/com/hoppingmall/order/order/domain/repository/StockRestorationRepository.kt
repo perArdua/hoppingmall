@@ -14,13 +14,14 @@ interface StockRestorationRepository : JpaRepository<StockRestoration, Long> {
     @Query(
         value = """
         INSERT INTO stock_restorations (order_id, status, attempts, next_attempt_at, created_at)
-        VALUES (:orderId, 'PENDING', 0, :nextAttemptAt, :now)
+        VALUES (:orderId, :status, 0, :nextAttemptAt, :now)
         ON DUPLICATE KEY UPDATE order_id = order_id
     """,
         nativeQuery = true
     )
     fun insertIfAbsent(
         @Param("orderId") orderId: Long,
+        @Param("status") status: String,
         @Param("now") now: LocalDateTime,
         @Param("nextAttemptAt") nextAttemptAt: LocalDateTime
     ): Int
@@ -28,7 +29,7 @@ interface StockRestorationRepository : JpaRepository<StockRestoration, Long> {
     @Query(
         value = """
         SELECT * FROM stock_restorations
-        WHERE status = 'PENDING' AND next_attempt_at <= :now
+        WHERE status IN ('PENDING', 'RSV_ONLY') AND next_attempt_at <= :now
         ORDER BY next_attempt_at, id
         LIMIT :batchSize
     """,
@@ -41,7 +42,7 @@ interface StockRestorationRepository : JpaRepository<StockRestoration, Long> {
     @Query(
         value = """
         UPDATE stock_restorations SET attempts = attempts + 1, next_attempt_at = :nextAttemptAt
-        WHERE id = :id AND status = 'PENDING' AND attempts = :seenAttempts
+        WHERE id = :id AND status IN ('PENDING', 'RSV_ONLY') AND attempts = :seenAttempts
     """,
         nativeQuery = true
     )
@@ -54,14 +55,17 @@ interface StockRestorationRepository : JpaRepository<StockRestoration, Long> {
     @Modifying
     @Transactional
     @Query(
-        value = "UPDATE stock_restorations SET status = 'DONE', completed_at = :now WHERE order_id = :orderId AND status = 'PENDING'",
+        value = "UPDATE stock_restorations SET status = 'DONE', completed_at = :now WHERE order_id = :orderId AND status IN ('PENDING', 'RSV_ONLY')",
         nativeQuery = true
     )
     fun complete(@Param("orderId") orderId: Long, @Param("now") now: LocalDateTime): Int
 
-    fun countByStatus(status: String): Long
+    @Query("SELECT r.status FROM StockRestoration r WHERE r.orderId = :orderId")
+    fun findStatusByOrderId(@Param("orderId") orderId: Long): String?
 
-    fun findFirstByStatusOrderByCreatedAtAsc(status: String): StockRestoration?
+    fun countByStatusIn(statuses: Collection<String>): Long
+
+    fun findFirstByStatusInOrderByCreatedAtAsc(statuses: Collection<String>): StockRestoration?
 
     @Query(
         value = "SELECT id FROM stock_restorations WHERE status = 'DONE' AND completed_at < :cutoff ORDER BY completed_at LIMIT :batchSize",

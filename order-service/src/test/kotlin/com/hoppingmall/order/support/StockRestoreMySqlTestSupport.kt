@@ -185,7 +185,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     }
 
     protected fun makeRestorationsDue() {
-        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE status = 'PENDING'")
+        jdbcTemplate.update("UPDATE stock_restorations SET next_attempt_at = created_at WHERE completed_at IS NULL")
     }
 
     protected fun paymentCompletedMessage(orderId: Long, transactionId: String): String =

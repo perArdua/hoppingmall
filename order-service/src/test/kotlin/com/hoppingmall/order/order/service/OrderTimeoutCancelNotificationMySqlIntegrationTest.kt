@@ -16,6 +16,7 @@ import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
@@ -133,7 +134,7 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
                 HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
                 transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
             ),
@@ -143,7 +144,7 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             orderRepository,
             orderCommandService,
             GrpcPaymentQueryAdapter(paymentQueryStub),
-            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             transactionTemplate
         )

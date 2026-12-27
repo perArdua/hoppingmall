@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
@@ -66,7 +67,7 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
         consumer = OrderCancellationResultConsumer(
             orderRepository,
             sagaEventLogRepository,
-            stockRestorationRecorder, StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
+            stockRestorationRecorder, StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             TransactionTemplate(transactionManager),
