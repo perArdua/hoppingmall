@@ -4,11 +4,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.File
 
 @DisplayName("공통 설정을 거치지 않는 gRPC 서버와 채널")
 @DisplayNameGeneration(ReplaceUnderscores::class)
+@Tag("every-module")
 class GrpcHandBuiltConnectionTest {
 
     private val modules = checkNotNull(File("..").listFiles()).filter { it.resolve("src/main").isDirectory }

@@ -72,3 +72,15 @@ tasks.withType<Test> {
 		.withPropertyName("mainSourcesOfEveryModule")
 		.withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+tasks.register<Test>("everyModuleCheck") {
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("every-module")
+	}
+	filter {
+		includeTestsMatching("*")
+	}
+}
