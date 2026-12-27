@@ -392,7 +392,7 @@ class GrpcRequestContextPropagationTest {
     private companion object {
         const val CALLER_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
         val CALLER = mapOf("traceId" to CALLER_TRACE_ID, "globalTraceId" to "global-trace-1", "userId" to "42")
-        const val GENERATED_TRACE_ID = "[0-9a-f]{32}"
+        const val GENERATED_TRACE_ID = "(?!0{32})[0-9a-f]{32}"
         const val TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
         const val SPAN_ID = "b7ad6b7169203331"
     }

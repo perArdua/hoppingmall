@@ -116,8 +116,11 @@ class GrpcClientKeepAliveConfigTest {
         context.getBean(GrpcChannelFactory::class.java).createChannel(PEER)
 
     private fun transportFactoryOf(context: ApplicationContext): Any {
-        val managedChannel = channelOf(context)
-        val channelImpl = checkNotNull(ReflectionTestUtils.getField(managedChannel, "delegate"))
+        channelOf(context)
+        val factory = context.getBean(GrpcChannelFactory::class.java)
+        val nettyFactory = checkNotNull(ReflectionTestUtils.getField(factory, "alternativeChannelFactory"))
+        val channels = ReflectionTestUtils.getField(nettyFactory, "channels") as Map<*, *>
+        val channelImpl = checkNotNull(ReflectionTestUtils.getField(checkNotNull(channels[PEER]), "delegate"))
         return checkNotNull(ReflectionTestUtils.getField(channelImpl, "originalTransportFactory"))
     }
 
