@@ -126,6 +126,7 @@ class OrderCancellationResultConsumer(
         }
 
         val transitioned = transactionTemplate.execute {
+            orderRepository.lockById(orderId)
             val order = orderRepository.findByIdOrNull(orderId)
             if (order == null) {
                 logger.error("주문을 찾을 수 없음: orderId=$orderId")

@@ -58,7 +58,11 @@ class OrderCancellation(
             }
             OrderStatus.CREATED -> {
                 transactionTemplate.execute {
-                    val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException() 
+                    orderRepository.lockById(orderId)
+                    val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
+                    if (target.status != OrderStatus.CREATED) {
+                        throw OrderInvalidStatusException()
+                    }
                     target.updateStatus(OrderStatus.CANCELLED)
                     stockRestorationRecorder.record(orderId)
                 }
