@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -72,17 +73,17 @@ class SagaTimeoutSchedulerOrderStatusTest {
             val callback = invocation.arguments[0] as TransactionCallback<Any?>
             callback.doInTransaction(mock())
         }
+        val recorder = mock<StockRestorationRecorder>()
+        Mockito.lenient().`when`(recorder.recordForSagaCancel(1L)).thenReturn(true)
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventoryCommandPort,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
             sagaCompensationMetrics,
-            mock(),
-            mock()
+            recorder,
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort)
         )
         saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply {
@@ -108,7 +109,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
     }
 
     @Test
-    fun 선점한_뒤_재고_복원에_실패한_saga는_다음_주기에_복원부터_다시_해_끝낸다() {
+    fun 선점한_뒤_끝나지_않은_saga는_다음_주기에_주문을_취소하고_재고를_복원한다() {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
         givenReservation()
         saga.claimTimeout()
@@ -135,14 +136,14 @@ class SagaTimeoutSchedulerOrderStatusTest {
     }
 
     @Test
-    fun 선점한_사이에_사용자가_취소를_요청했으면_재고만_복원하고_역보상은_내지_않는다() {
+    fun 선점한_사이에_사용자가_취소를_요청했으면_재고와_결제를_건드리지_않는다() {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED)
-        givenReservation()
         saga.claimTimeout()
 
         scheduler.checkTimedOutSagas()
 
-        verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort, never()).cancelReservations(any())
+        verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
         assertThat(order.status).isEqualTo(OrderStatus.CANCEL_REQUESTED)
         assertThat(saga.isTimedOut()).isTrue()
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())

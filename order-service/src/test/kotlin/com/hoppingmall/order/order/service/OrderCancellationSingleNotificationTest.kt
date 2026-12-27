@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -120,7 +121,7 @@ class OrderCancellationSingleNotificationTest {
         val order = orderOf(OrderStatus.PAYING, OrderStatus.PAID)
         stubOrder(order)
         val consumer = OrderSagaConsumer(
-            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher, objectMapper, mock<KafkaEventMapper>(), transactionTemplate, mock<SagaCompensationMetrics>()
         )
 
@@ -144,7 +145,7 @@ class OrderCancellationSingleNotificationTest {
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("CANCELLED"))
         val scheduler = OrderTimeoutScheduler(
             orderRepository, mock<OrderCommandService>(), paymentQueryPort,
-            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher, transactionTemplate
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher, transactionTemplate
         )
 
         scheduler.checkTimedOutOrders()
@@ -159,7 +160,7 @@ class OrderCancellationSingleNotificationTest {
 
     private fun cancellationResultConsumer() = OrderCancellationResultConsumer(
         orderRepository, sagaEventLogRepository,
-        mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
+        mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, paymentQueryPort
     )
 

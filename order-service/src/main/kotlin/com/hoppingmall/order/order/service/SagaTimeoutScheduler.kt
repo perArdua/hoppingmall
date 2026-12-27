@@ -2,12 +2,10 @@ package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.slf4j.LoggerFactory
@@ -24,8 +22,6 @@ import java.time.LocalDateTime
 class SagaTimeoutScheduler(
     private val sagaEventLogRepository: SagaEventLogRepository,
     private val orderRepository: OrderRepository,
-    private val orderItemRepository: OrderItemRepository,
-    private val inventoryCommandPort: InventoryCommandPort,
     private val paymentQueryPort: PaymentQueryPort,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val transactionTemplate: TransactionTemplate,
@@ -65,7 +61,6 @@ class SagaTimeoutScheduler(
         if (!claimed) return
 
         val payment = resolveReversalPayment(timedOutSaga)
-        restoreReservations(orderId)
         var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(orderId)
@@ -84,7 +79,7 @@ class SagaTimeoutScheduler(
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(orderId)
-            restorationRecorded = stockRestorationRecorder.recordItemsWithoutReservation(orderId)
+            restorationRecorded = stockRestorationRecorder.recordForSagaCancel(orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -147,13 +142,6 @@ class SagaTimeoutScheduler(
         saga.claimTimeout()
         sagaEventLogRepository.save(saga)
         return true
-    }
-
-    private fun restoreReservations(orderId: Long) {
-        val reservationIds = orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
-        if (reservationIds.isEmpty()) return
-        inventoryCommandPort.cancelReservations(reservationIds)
-        inventoryCommandPort.cancelConfirmedReservations(reservationIds)
     }
 
     private data class ReversalPayment(val paymentId: Long, val amount: BigDecimal)

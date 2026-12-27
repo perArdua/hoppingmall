@@ -21,8 +21,10 @@ import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.exception.ProductNotFoundException
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDateTime
 
 @Service
@@ -35,8 +37,12 @@ class InventoryCommandServiceImpl(
     private val reservationGate: InventoryReservationGate,
     private val inventoryCacheEvictor: InventoryCacheEvictor,
     private val reservationAttempt: InventoryReservationAttempt,
-    private val requestKeyReservation: InventoryRequestKeyReservation
+    private val requestKeyReservation: InventoryRequestKeyReservation,
+    private val cancelGate: InventoryCancelGate,
+    transactionManager: PlatformTransactionManager
 ) : InventoryCommandService {
+
+    private val cancelTransaction = TransactionTemplate(transactionManager)
 
     override fun initStock(request: InventoryInitRequest): InventoryResponse {
         val productId = requireNotNull(request.productId)
@@ -128,26 +134,29 @@ class InventoryCommandServiceImpl(
         throw ReservationConfirmFailedException()
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     override fun cancelReservation(reservationId: String) {
-        cancelLocked(listOf(reservationId))
+        cancelLocked(listOf(reservationId), inventoryReservationRepository::lockCancellable)
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     override fun cancelReservations(reservationIds: List<String>) {
-        if (reservationIds.isEmpty()) return
-        cancelLocked(reservationIds)
+        cancelLocked(reservationIds, inventoryReservationRepository::lockCancellable)
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     override fun cancelConfirmedReservations(reservationIds: List<String>) {
-        if (reservationIds.isEmpty()) return
-        val ids = inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)
-        if (ids.isEmpty()) return
-        cancelLockedRows(inventoryReservationRepository.lockConfirmed(ids))
+        cancelLocked(reservationIds, inventoryReservationRepository::lockConfirmed)
     }
 
-    private fun cancelLocked(reservationIds: List<String>) {
-        val ids = inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)
-        if (ids.isEmpty()) return
-        cancelLockedRows(inventoryReservationRepository.lockCancellable(ids))
+    private fun cancelLocked(reservationIds: List<String>, lockRows: (List<Long>) -> List<Array<Any>>) {
+        if (reservationIds.isEmpty()) return
+        cancelGate.withPermit {
+            cancelTransaction.executeWithoutResult {
+                val ids = inventoryReservationRepository.findIdsByReservationIdIn(reservationIds)
+                if (ids.isNotEmpty()) cancelLockedRows(lockRows(ids))
+            }
+        }
     }
 
     private fun cancelLockedRows(locked: List<Array<Any>>) {

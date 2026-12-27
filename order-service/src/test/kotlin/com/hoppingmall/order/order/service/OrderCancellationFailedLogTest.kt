@@ -11,6 +11,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -72,7 +73,7 @@ class OrderCancellationFailedLogTest {
         }
         consumer = OrderCancellationResultConsumer(
             orderRepository, sagaEventLogRepository,
-            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
             ObjectMapper(), transactionTemplate, mock()
         )
     }

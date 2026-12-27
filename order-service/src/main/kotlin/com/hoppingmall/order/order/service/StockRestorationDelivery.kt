@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.order.order.domain.StockRestoration
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -27,14 +28,23 @@ class StockRestorationDelivery(
     }
 
     fun deliver(orderId: Long) {
+        val status = stockRestorationRepository.findStatusByOrderId(orderId)
+        if (status == null) {
+            log.warn("재고 복원 행이 없어 재고를 돌리지 않음: orderId={}", orderId)
+            return
+        }
+        if (status == StockRestoration.DONE) return
+
         val orderItems = orderItemRepository.findByOrderId(orderId)
         val reservationIds = orderItems.mapNotNull { it.reservationId }.distinct()
         if (reservationIds.isNotEmpty()) {
             inventoryCommandPort.cancelReservations(reservationIds)
             inventoryCommandPort.cancelConfirmedReservations(reservationIds)
         }
-        orderItems.filter { it.reservationId == null }.forEach { item ->
-            inventoryCommandPort.increaseStock(item.productId, item.quantity, "order-$orderId-item-${item.id}-restore")
+        if (status != StockRestoration.RESERVATIONS_ONLY) {
+            orderItems.filter { it.reservationId == null }.forEach { item ->
+                inventoryCommandPort.increaseStock(item.productId, item.quantity, "order-$orderId-item-${item.id}-restore")
+            }
         }
         stockRestorationRepository.complete(orderId, LocalDateTime.now())
     }

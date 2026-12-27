@@ -2,12 +2,10 @@ package com.hoppingmall.order.order.service
 
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -28,6 +26,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
@@ -44,12 +43,6 @@ class SagaTimeoutSchedulerTest {
 
     @Mock
     private lateinit var orderRepository: OrderRepository
-
-    @Mock
-    private lateinit var orderItemRepository: OrderItemRepository
-
-    @Mock
-    private lateinit var inventoryCommandPort: InventoryCommandPort
 
     @Mock
     private lateinit var paymentQueryPort: PaymentQueryPort
@@ -75,8 +68,6 @@ class SagaTimeoutSchedulerTest {
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventoryCommandPort,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
@@ -202,6 +193,13 @@ class SagaTimeoutSchedulerTest {
         verify(transactionalEventPublisher, never()).publishEvent(
             any(), any(), any(), any(), any(), any()
         )
+    }
+
+    @Test
+    fun 시간_초과_검사를_정한_간격으로_되풀이하도록_등록한다() {
+        val scheduled = SagaTimeoutScheduler::class.java.getMethod("checkTimedOutSagas").getAnnotation(Scheduled::class.java)
+
+        assertThat(scheduled.fixedDelayString).isEqualTo("\${saga.timeout-scan-interval-ms:60000}")
     }
 
     @Test

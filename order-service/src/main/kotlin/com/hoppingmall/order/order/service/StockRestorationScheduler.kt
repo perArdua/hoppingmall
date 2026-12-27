@@ -79,8 +79,8 @@ class StockRestorationScheduler(
         cause is ResourceAccessException || cause is CallNotPermittedException
 
     private fun refreshMetrics() {
-        val oldest = stockRestorationRepository.findFirstByStatusOrderByCreatedAtAsc(StockRestoration.PENDING)?.createdAt
-        stockRestorationMetrics.update(stockRestorationRepository.countByStatus(StockRestoration.PENDING), oldest)
+        val oldest = stockRestorationRepository.findFirstByStatusInOrderByCreatedAtAsc(StockRestoration.UNFINISHED)?.createdAt
+        stockRestorationMetrics.update(stockRestorationRepository.countByStatusIn(StockRestoration.UNFINISHED), oldest)
     }
 
     companion object {

@@ -3,11 +3,9 @@ package com.hoppingmall.order.order.service
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -40,12 +38,7 @@ class SagaTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     private lateinit var sagaEventLogRepository: SagaEventLogRepository
 
     @Autowired
-    private lateinit var orderItemRepository: OrderItemRepository
-
-    @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
-
-    private val inventoryCommandPort: InventoryCommandPort = mock()
 
     private val paymentQueryPort: PaymentQueryPort = mock()
 
@@ -62,8 +55,6 @@ class SagaTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventoryCommandPort,
             paymentQueryPort,
             transactionalEventPublisher,
             TransactionTemplate(transactionManager),

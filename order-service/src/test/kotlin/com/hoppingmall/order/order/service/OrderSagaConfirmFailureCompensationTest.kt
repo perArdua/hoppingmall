@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -96,11 +97,13 @@ class OrderSagaConfirmFailureCompensationTest {
             val callback = invocation.arguments[0] as TransactionCallback<Any?>
             callback.doInTransaction(mock())
         }
+        val recorder = mock<StockRestorationRecorder>()
+        Mockito.lenient().`when`(recorder.recordForSagaCancel(1L)).thenReturn(true)
         consumer = OrderSagaConsumer(
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort, mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort),
+            inventoryCommandPort, recorder, StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             kafkaEventMapper,
@@ -125,29 +128,25 @@ class OrderSagaConfirmFailureCompensationTest {
     }
 
     @Test
-    fun 확정_응답이_시간_초과로_유실되면_확정된_재고까지_복원을_요청하고_주문을_취소한다() {
+    fun 확정_응답이_시간_초과로_유실되면_주문을_취소하지_않고_예외를_올려_다시_처리되게_한다() {
         whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
             .thenThrow(ResourceAccessException("Read timed out", SocketTimeoutException("Read timed out")))
 
-        consumer.handlePaymentCompleted("{}")
+        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }
+            .isInstanceOf(ResourceAccessException::class.java)
 
-        verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
-        verify(inventoryCommandPort).cancelConfirmedReservations(listOf("rsv-1"))
-        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verifyReversalPublished()
-        assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()
+        verifyOrderKeptForRetry()
     }
 
     @Test
-    fun 확정_호출이_5xx로_끝나도_확정된_재고까지_복원을_요청한다() {
+    fun 확정_호출이_5xx로_끝나면_주문을_취소하지_않고_예외를_올려_다시_처리되게_한다() {
         whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
             .thenThrow(HttpServerErrorException.create(HttpStatus.INTERNAL_SERVER_ERROR, "error", HttpHeaders.EMPTY, ByteArray(0), null))
 
-        consumer.handlePaymentCompleted("{}")
+        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }
+            .isInstanceOf(HttpServerErrorException::class.java)
 
-        verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
-        verify(inventoryCommandPort).cancelConfirmedReservations(listOf("rsv-1"))
-        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        verifyOrderKeptForRetry()
     }
 
     @Test
@@ -172,20 +171,19 @@ class OrderSagaConfirmFailureCompensationTest {
     }
 
     @Test
-    fun 확정이_409로_거절되면_예약을_취소해_재고를_바로_돌려준다() {
+    fun 확정이_409로_끝나면_거절로_보지_않고_예외를_올려_다시_처리되게_한다() {
         whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
             .thenThrow(HttpClientErrorException.create(HttpStatus.CONFLICT, "INV004", HttpHeaders.EMPTY, ByteArray(0), null))
 
-        consumer.handlePaymentCompleted("{}")
+        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }
+            .isInstanceOf(HttpClientErrorException::class.java)
 
-        verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
-        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        verifyOrderKeptForRetry()
     }
 
     @Test
     fun 예약_취소를_확정_재고_복원보다_먼저_요청한다() {
-        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
-            .thenThrow(ResourceAccessException("Read timed out", SocketTimeoutException("Read timed out")))
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(false)
 
         consumer.handlePaymentCompleted("{}")
 
@@ -196,18 +194,24 @@ class OrderSagaConfirmFailureCompensationTest {
     }
 
     @Test
-    fun 재고_복원_요청이_실패하면_주문을_취소하지_않고_예외를_올려_다시_처리되게_한다() {
-        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
-            .thenThrow(ResourceAccessException("Read timed out", SocketTimeoutException("Read timed out")))
+    fun 재고_복원_요청이_실패해도_주문은_취소하고_복원은_다시_보내기에_맡긴다() {
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(false)
         whenever(inventoryCommandPort.cancelReservations(listOf("rsv-1")))
             .thenThrow(ResourceAccessException("Connection refused"))
 
-        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }
-            .isInstanceOf(ResourceAccessException::class.java)
+        consumer.handlePaymentCompleted("{}")
 
+        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        verifyReversalPublished()
+        assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()
+    }
+
+    private fun verifyOrderKeptForRetry() {
         assertThat(order.status).isEqualTo(OrderStatus.PAID)
-        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isFalse()
+        verify(inventoryCommandPort, never()).cancelReservations(any())
+        verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
     }
 
     private fun verifyReversalPublished() {

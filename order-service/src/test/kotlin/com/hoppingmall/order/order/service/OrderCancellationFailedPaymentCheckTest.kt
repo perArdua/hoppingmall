@@ -12,6 +12,7 @@ import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -89,7 +90,7 @@ class OrderCancellationFailedPaymentCheckTest {
         )
         consumer = OrderCancellationResultConsumer(
             orderRepository, sagaEventLogRepository,
-            mock(), StockRestorationDelivery(mock(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
             objectMapper, transactionTemplate, paymentQueryPort
         )
     }

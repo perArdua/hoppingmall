@@ -3,6 +3,9 @@ package com.hoppingmall.order.order.service
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentInfo
+import com.hoppingmall.order.refund.domain.Refund
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.support.ProductStockServer.Answer
@@ -12,6 +15,10 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
@@ -26,7 +33,32 @@ import java.util.concurrent.atomic.AtomicLong
 class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
     @Autowired
+    private lateinit var refundRepository: RefundRepository
+
+    @Autowired
     private lateinit var shippingRepository: ShippingRepository
+
+    @Test
+    fun 확정_거절_보상이_주문을_잠그기_전에_배송이_시작되면_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+        saveShipping(orderId)
+
+        refuseConfirmationWhile(orderId) { startShipping(orderId) }
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
+        assertStockHeld()
+    }
+
+    @Test
+    fun 확정_거절_보상이_주문을_잠그기_전에_사용자가_취소하고_결제_취소가_실패하면_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+
+        refuseConfirmationWhile(orderId) { orderCommandService.cancelOrder(BUYER_ID, orderId) }
+        failPaymentCancellation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
+    }
 
     @Test
     fun 확정_거절_보상이_주문을_잠그기_전에_사용자가_취소하고_결제_취소가_끝나면_재고는_한_번_돌아온다() {
@@ -36,6 +68,18 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         completePaymentCancellation(orderId)
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
+    }
+
+    @Test
+    fun 확정_거절_보상이_주문을_잠그기_전에_전체_환불이_끝나면_환불_수량만_돌아온다() {
+        val orderId = savePaidOrder()
+        saveCompletedFullRefund(orderId)
+
+        refuseConfirmationWhile(orderId) { finishFullRefund(orderId) }
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.REFUNDED.name)
         assertStockRestoredOnce(PRODUCT_A)
     }
 
@@ -50,6 +94,32 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
+    }
+
+    @Test
+    fun 확정_거절_보상의_취소_트랜잭션이_되돌아가면_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+        saveUnfinishedSaga(orderId)
+        givenEventPublishFails()
+        productServer.answerNext(Answer.NOT_CONFIRMED)
+
+        runCatching { orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID)) }
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        assertThat(restoration(orderId)).isNull()
+        assertStockHeld()
+    }
+
+    @Test
+    fun 사가_시간_초과가_주문을_맡은_뒤_사용자가_취소하고_결제_취소가_실패하면_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+
+        timeOutSagaWhile(orderId) { orderCommandService.cancelOrder(BUYER_ID, orderId) }
+        failPaymentCancellation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
     }
 
     @Test
@@ -60,6 +130,43 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         completePaymentCancellation(orderId)
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertStockRestoredOnce(PRODUCT_A)
+        assertNoReversalRequested()
+    }
+
+    @Test
+    fun 사가_시간_초과가_맡아_둔_채_끝나지_않은_주문을_사용자가_취소하면_다음_주기가_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+        saveUnfinishedSaga(orderId, claimed = true)
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+
+        sagaTimeoutScheduler().checkTimedOutSagas()
+        failPaymentCancellation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
+    }
+
+    @Test
+    fun 사가_시간_초과가_주문을_맡은_뒤_결제_취소에_실패한_주문은_다음_주기에도_취소하지_않는다() {
+        val orderId = savePaidOrder()
+
+        timeOutSagaWhile(orderId) { orderCommandService.cancelOrder(BUYER_ID, orderId) }
+        failPaymentCancellation(orderId)
+        sagaTimeoutScheduler().checkTimedOutSagas()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
+    }
+
+    @Test
+    fun 사가_시간_초과가_주문을_맡은_뒤_전체_환불이_끝나면_환불_수량만_돌아온다() {
+        val orderId = savePaidOrder()
+        saveCompletedFullRefund(orderId)
+
+        timeOutSagaWhile(orderId) { finishFullRefund(orderId) }
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.REFUNDED.name)
         assertStockRestoredOnce(PRODUCT_A)
     }
 
@@ -74,6 +181,32 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertThat(shippingFailure).isNotNull()
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 사가_시간_초과가_주문을_맡은_뒤_결제_완료가_다시_와도_확정하지_않고_재고는_한_번_돌아온다() {
+        val orderId = savePaidOrder()
+
+        timeOutSagaWhile(orderId) {
+            orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID))
+        }
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(productServer.received).noneMatch { it.contains("batch-confirm") }
+        assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 사가_시간_초과의_취소_트랜잭션이_되돌아가면_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+        saveUnfinishedSaga(orderId)
+        givenEventPublishFails()
+
+        sagaTimeoutScheduler().checkTimedOutSagas()
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        assertThat(restoration(orderId)).isNull()
+        assertStockHeld()
     }
 
     @Test
@@ -104,6 +237,20 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     @Test
+    fun 취소를_요청한_주문의_결제_완료는_재고를_잡아_두고_결제_취소가_실패해도_재고가_그대로다() {
+        val orderId = savePaidOrder()
+        saveUnfinishedSaga(orderId)
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+
+        orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID))
+        failPaymentCancellation(orderId)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
+        assertThat(productServer.reservationStatus("rsv-a")).isEqualTo("CONFIRMED")
+    }
+
+    @Test
     fun 취소를_요청한_주문의_결제_완료가_먼저_처리돼도_결제_취소가_끝나면_재고는_한_번_돌아온다() {
         val orderId = savePaidOrder()
         saveUnfinishedSaga(orderId)
@@ -114,6 +261,19 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         assertStockRestoredOnce(PRODUCT_A)
+    }
+
+    @Test
+    fun 결제_취소에_실패한_주문의_결제_완료는_재고를_돌리지_않는다() {
+        val orderId = savePaidOrder()
+        saveUnfinishedSaga(orderId)
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+        failPaymentCancellation(orderId)
+
+        orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID))
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_FAILED.name)
+        assertStockHeld()
     }
 
     @Test
@@ -149,6 +309,10 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         assertThat(productServer.stock(PRODUCT_A))
             .`as`("취소되지 않은 주문의 재고, product가 받은 요청 %s", productServer.received)
             .isEqualTo(STOCK_BEFORE_ORDER - QUANTITY)
+    }
+
+    private fun assertNoReversalRequested() {
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), any())
     }
 
     private fun refuseConfirmationWhile(orderId: Long, action: () -> Unit) {
@@ -202,6 +366,11 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         cancellationResultConsumer.handleCancellationResult(cancellationCompletedMessage(orderId, "cancel-completed-1"))
     }
 
+    private fun finishFullRefund(orderId: Long) {
+        productServer.increaseAsPaymentService(PRODUCT_A, QUANTITY, "refund-1-item-1")
+        internalOrderController.cancelOrder(orderId)
+    }
+
     private fun startShipping(orderId: Long) {
         shippingCommandService.updateStatusByOrder(SELLER_ID, orderId, OrderStatus.SHIPPED, false)
     }
@@ -215,13 +384,29 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         )
     }
 
+    private fun saveCompletedFullRefund(orderId: Long) {
+        val refund = Refund.create(
+            orderId = orderId, paymentId = PAYMENT_ID, buyerId = BUYER_ID, sellerId = SELLER_ID,
+            reason = RefundReason.CHANGE_OF_MIND, reasonDetail = null,
+            refundAmount = BigDecimal("30000"), isFullRefund = true
+        )
+        refund.approve(BUYER_ID)
+        refund.complete()
+        refundRepository.save(refund)
+    }
+
+    private fun givenEventPublishFails() {
+        whenever(transactionalEventPublisher.publishEvent(any(), any(), any(), any(), any(), any()))
+            .thenThrow(IllegalStateException("이벤트 기록 실패"))
+    }
+
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
-        sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+        sagaEventLogRepository, orderRepository,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
         stockRestorationRecorder, stockRestorationDelivery
     )
 
-    private fun saveUnfinishedSaga(orderId: Long, paymentKnown: Boolean = true) {
+    private fun saveUnfinishedSaga(orderId: Long, claimed: Boolean = false, paymentKnown: Boolean = true) {
         val log = SagaEventLog(
             eventId = "payment-completed-$TRANSACTION_ID",
             eventType = "PAYMENT_COMPLETED",
@@ -231,6 +416,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
             createdAt = LocalDateTime.now().minusMinutes(10)
         )
         log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
+        if (claimed) log.claimTimeout()
         sagaEventLogRepository.save(log)
     }
 

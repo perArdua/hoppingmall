@@ -108,7 +108,9 @@ class InventoryCommandServiceBucketModeTest {
             reservationGate,
             inventoryCacheEvictor,
             reservationAttempt,
-            requestKeyReservation
+            requestKeyReservation,
+            InventoryCancelGate(meterRegistry, 4, 2000, 100),
+            transactionManager
         )
         lenient().`when`(transactionManager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
         lenient().`when`(reservationGate.withPermits<Any>(any(), any())).thenAnswer {

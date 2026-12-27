@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -25,9 +24,6 @@ abstract class ConfirmedReservationCancelScenarios : MySqlIntegrationTestSupport
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
-
-    @Autowired
-    private lateinit var transactionTemplate: TransactionTemplate
 
     protected abstract fun seedStock(productId: Long, total: Int)
 
@@ -152,18 +148,26 @@ abstract class ConfirmedReservationCancelScenarios : MySqlIntegrationTestSupport
         return reservationId
     }
 
-    private fun runWhileFirstCallHolds(actionName: String, first: () -> Unit, second: () -> Unit): Result<Unit> {
-        val pending: Future<Result<Unit>> = transactionTemplate.execute {
-            first()
-            val enteredAt = AtomicLong(0L)
-            val future = executor.submit<Result<Unit>> {
-                enteredAt.set(System.currentTimeMillis())
-                runCatching { second() }
+    private fun runWhileFirstCallHolds(actionName: String, first: () -> Unit, second: () -> Unit): Result<Unit> =
+        withConnectionOutsidePool { holder ->
+            holder.createStatement().use {
+                it.executeQuery("SELECT stock_quantity FROM inventory_buckets WHERE bucket_no BETWEEN 0 AND 7 AND product_id = $PRODUCT_ID FOR UPDATE")
             }
-            awaitLockWait(future, enteredAt, actionName, "inventory_reservations")
-            future
-        }!!
-        return pending.get(30, TimeUnit.SECONDS)
+            val firstCall = submitUntilLockWait("먼저 온 취소", "inventory_buckets", first)
+            val secondCall = submitUntilLockWait(actionName, "inventory_reservations", second)
+            holder.rollback()
+            firstCall.get(30, TimeUnit.SECONDS).getOrThrow()
+            secondCall.get(30, TimeUnit.SECONDS)
+        }
+
+    private fun submitUntilLockWait(actionName: String, waitTable: String, action: () -> Unit): Future<Result<Unit>> {
+        val enteredAt = AtomicLong(0L)
+        val future = executor.submit<Result<Unit>> {
+            enteredAt.set(System.currentTimeMillis())
+            runCatching { action() }
+        }
+        awaitLockWait(future, enteredAt, actionName, waitTable)
+        return future
     }
 
     private fun setStatus(reservationId: String, status: String) {
