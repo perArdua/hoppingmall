@@ -32,6 +32,7 @@ import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
+import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.sun.net.httpserver.HttpServer
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -71,6 +72,7 @@ import java.time.LocalDateTime
     StockRestorationDelivery::class,
     HttpInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
+    ShippingCommandServiceImpl::class,
     StockRestoreMySqlTestSupport.TestConfig::class
 )
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
@@ -105,6 +107,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var stockRestorationDelivery: StockRestorationDelivery
+
+    @Autowired
+    protected lateinit var shippingCommandService: ShippingCommandServiceImpl
 
     @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager
@@ -225,6 +230,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected fun cancellationCompletedMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancellationCompleted","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
+
+    protected fun cancellationFailedMessage(orderId: Long, eventId: String): String =
+        """{"eventType":"PaymentCancellationFailed","eventId":"$eventId","orderId":$orderId,"reason":"결제 취소 처리 중 오류"}"""
 
     protected fun paymentCancelledMessage(orderId: Long, eventId: String): String =
         """{"eventType":"PaymentCancelled","eventId":"$eventId","orderId":$orderId,"paymentId":$PAYMENT_ID}"""
