@@ -416,7 +416,7 @@ class InventoryCommandServiceBucketModeTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 eq(listOf(1L, 2L)),
-                eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                eq(listOf("RESERVED", "CLAIMED")),
                 any()
             )
         ).thenReturn(1)

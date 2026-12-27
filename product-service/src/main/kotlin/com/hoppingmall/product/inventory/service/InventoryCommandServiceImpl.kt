@@ -193,6 +193,6 @@ class InventoryCommandServiceImpl(
     }
 
     companion object {
-        private val CONFIRMABLE = listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)
+        private val CONFIRMABLE = listOf(ReservationStatus.RESERVED.name, ReservationStatus.CLAIMED.name)
     }
 }

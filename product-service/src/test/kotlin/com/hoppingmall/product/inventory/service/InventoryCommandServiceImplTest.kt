@@ -5,7 +5,6 @@ import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
-import com.hoppingmall.product.inventory.enums.ReservationStatus
 import com.hoppingmall.product.inventory.exception.InventoryAlreadyExistsException
 import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
@@ -283,7 +282,7 @@ class InventoryCommandServiceImplTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 ids = eq(listOf(1L, 2L)),
-                expectedStatuses = eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                expectedStatuses = eq(listOf("RESERVED", "CLAIMED")),
                 updatedAt = any()
             )
         ).thenReturn(0)
@@ -303,7 +302,7 @@ class InventoryCommandServiceImplTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 ids = eq(listOf(1L, 2L)),
-                expectedStatuses = eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                expectedStatuses = eq(listOf("RESERVED", "CLAIMED")),
                 updatedAt = any()
             )
         ).thenReturn(1)
@@ -324,7 +323,7 @@ class InventoryCommandServiceImplTest {
         whenever(
             inventoryReservationRepository.batchConfirmByCas(
                 ids = eq(listOf(1L, 2L)),
-                expectedStatuses = eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+                expectedStatuses = eq(listOf("RESERVED", "CLAIMED")),
                 updatedAt = any()
             )
         ).thenReturn(2)
@@ -334,7 +333,7 @@ class InventoryCommandServiceImplTest {
         assertThat(result).isTrue()
         verify(inventoryReservationRepository).batchConfirmByCas(
             eq(listOf(1L, 2L)),
-            eq(listOf(ReservationStatus.RESERVED, ReservationStatus.CLAIMED)),
+            eq(listOf("RESERVED", "CLAIMED")),
             any()
         )
     }
