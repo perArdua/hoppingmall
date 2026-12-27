@@ -30,6 +30,17 @@ interface InventoryBucketRepository : JpaRepository<InventoryBucket, InventoryBu
     ): List<Array<Any>>
 
     @Query(
+        "SELECT b.productId, SUM(b.stockQuantity) FROM InventoryBucket b " +
+            "WHERE b.bucketNo IN :bucketNos AND b.productId IN :productIds " +
+            "GROUP BY b.productId HAVING COUNT(b.bucketNo) = :bucketCount"
+    )
+    fun sumStockOfCompleteBuckets(
+        @Param("productIds") productIds: List<Long>,
+        @Param("bucketNos") bucketNos: List<Int>,
+        @Param("bucketCount") bucketCount: Long
+    ): List<Array<Any>>
+
+    @Query(
         value = "SELECT i.product_id FROM inventories i WHERE i.product_id > :afterProductId " +
             "AND NOT EXISTS (SELECT 1 FROM inventory_buckets b WHERE b.product_id = i.product_id) " +
             "ORDER BY i.product_id LIMIT :limit",

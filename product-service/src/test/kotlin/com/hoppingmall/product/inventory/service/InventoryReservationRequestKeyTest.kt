@@ -110,6 +110,7 @@ abstract class InventoryReservationRequestKeyScenarios {
             inventoryReservationRepository,
             reservationGate,
             reservationAttempt,
+            bucketStockService,
             meterRegistry,
             transactionManager
         )

@@ -94,6 +94,7 @@ class InventoryCommandServiceImplTest {
             inventoryReservationRepository,
             reservationGate,
             reservationAttempt,
+            bucketStockService,
             meterRegistry,
             transactionManager
         )

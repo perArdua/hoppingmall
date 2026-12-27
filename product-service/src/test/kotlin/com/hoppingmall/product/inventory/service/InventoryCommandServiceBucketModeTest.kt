@@ -97,6 +97,7 @@ class InventoryCommandServiceBucketModeTest {
             inventoryReservationRepository,
             reservationGate,
             reservationAttempt,
+            bucketStockService,
             meterRegistry,
             transactionManager
         )

@@ -83,6 +83,7 @@ class InventoryReservationServiceTest {
             inventoryReservationRepository,
             reservationGate,
             reservationAttempt,
+            bucketStockService,
             meterRegistry,
             transactionManager
         )
