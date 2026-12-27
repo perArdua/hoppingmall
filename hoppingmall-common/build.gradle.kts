@@ -47,6 +47,8 @@ dependencies {
 	compileOnly("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 	compileOnly("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
 	compileOnly("org.springframework.boot:spring-boot-actuator")
+	compileOnly("io.grpc:grpc-kotlin-stub:1.4.1")
+	compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
