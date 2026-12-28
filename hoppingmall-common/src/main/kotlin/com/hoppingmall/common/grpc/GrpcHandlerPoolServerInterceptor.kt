@@ -21,17 +21,13 @@ class GrpcHandlerPoolServerInterceptor(
         headers: Metadata,
         next: ServerCallHandler<ReqT, RespT>
     ): ServerCall.Listener<ReqT> {
+        val handlerCall = pools.handlerCall(call.methodDescriptor.fullMethodName)
         val dispatcher = HandlerDispatcher(
             pools.dispatcherOf(call.methodDescriptor.fullMethodName),
+            handlerCall,
             handlerMayRun = !call.methodDescriptor.type.clientSendsOneMessage()
         )
-        val openCall = pools.open(call.methodDescriptor.fullMethodName)
-        val listener = try {
-            DispatcherContext(dispatcher).interceptCall(FinishingCall(call, openCall), headers, next)
-        } catch (e: Throwable) {
-            openCall.finish()
-            throw e
-        }
+        val listener = DispatcherContext(dispatcher).interceptCall(FinishingCall(call, handlerCall), headers, next)
         return object : ForwardingServerCallListener.SimpleForwardingServerCallListener<ReqT>(listener) {
             override fun onMessage(message: ReqT) {
                 dispatcher.handlerMayRun = true
@@ -42,24 +38,28 @@ class GrpcHandlerPoolServerInterceptor(
 
     private class FinishingCall<ReqT, RespT>(
         call: ServerCall<ReqT, RespT>,
-        private val openCall: GrpcHandlerPools.OpenCall
+        private val handlerCall: GrpcHandlerPools.HandlerCall
     ) : ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT>(call) {
         override fun close(status: Status, trailers: Metadata) {
             try {
                 super.close(status, trailers)
             } finally {
-                openCall.finish()
+                handlerCall.finish()
             }
         }
     }
 
     private class HandlerDispatcher(
         private val pool: CoroutineDispatcher,
+        private val handlerCall: GrpcHandlerPools.HandlerCall,
         @Volatile var handlerMayRun: Boolean
     ) : CoroutineDispatcher() {
         override fun isDispatchNeeded(context: CoroutineContext): Boolean = handlerMayRun
 
-        override fun dispatch(context: CoroutineContext, block: Runnable) = pool.dispatch(context, block)
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            handlerCall.start()
+            pool.dispatch(context, block)
+        }
     }
 
     private class DispatcherContext(private val dispatcher: CoroutineDispatcher) : CoroutineContextServerInterceptor() {

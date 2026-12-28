@@ -6,8 +6,8 @@ import org.springframework.scheduling.concurrent.CustomizableThreadFactory
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class GrpcHandlerPools(
     declared: List<GrpcHandlerPool>,
@@ -40,7 +40,7 @@ class GrpcHandlerPools(
     fun dispatcherOf(fullMethodName: String): CoroutineDispatcher =
         dispatchers.getValue(poolOf(fullMethodName))
 
-    fun open(fullMethodName: String): OpenCall = OpenCall(openCalls.getValue(poolOf(fullMethodName)))
+    fun handlerCall(fullMethodName: String): HandlerCall = HandlerCall(openCalls.getValue(poolOf(fullMethodName)))
 
     fun openCalls(): Map<String, Int> = openCalls.mapValues { it.value.get() }.filterValues { it > 0 }
 
@@ -54,16 +54,18 @@ class GrpcHandlerPools(
             .apply { allowCoreThreadTimeOut(true) }
     }
 
-    class OpenCall(private val openCalls: AtomicInteger) {
-        private val open = AtomicBoolean(true)
+    class HandlerCall(private val openCalls: AtomicInteger) {
+        private val state = AtomicReference(State.NOT_STARTED)
 
-        init {
-            openCalls.incrementAndGet()
+        fun start() {
+            if (state.compareAndSet(State.NOT_STARTED, State.OPEN)) openCalls.incrementAndGet()
         }
 
         fun finish() {
-            if (open.compareAndSet(true, false)) openCalls.decrementAndGet()
+            if (state.getAndSet(State.FINISHED) == State.OPEN) openCalls.decrementAndGet()
         }
+
+        private enum class State { NOT_STARTED, OPEN, FINISHED }
     }
 
     companion object {

@@ -1,6 +1,7 @@
 package com.hoppingmall.common.grpc
 
 import io.grpc.CallOptions
+import io.grpc.ClientCall
 import io.grpc.Context
 import io.grpc.ForwardingServerCallListener
 import io.grpc.ManagedChannel
@@ -15,6 +16,7 @@ import io.grpc.ServerServiceDefinition
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.health.v1.HealthCheckRequest
+import io.grpc.health.v1.HealthCheckResponse
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
 import io.grpc.health.v1.HealthGrpc
 import io.grpc.kotlin.ServerCalls
@@ -28,7 +30,6 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.assertj.core.api.Assertions.catchThrowableOfType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.slf4j.MDC
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -92,7 +95,11 @@ class GrpcHandlerPoolServerInterceptorTest {
                     GrpcHandlerPoolServerInterceptor(pools)
                 )
             )
-            .addService(HealthStatusManager().healthService)
+            .addService(
+                ServerInterceptors.interceptForward(
+                    HealthStatusManager().healthService, cancelRecorder(), GrpcHandlerPoolServerInterceptor(pools)
+                )
+            )
             .build()
             .start()
         channel = NettyChannelBuilder.forAddress("127.0.0.1", server.port).usePlaintext().build()
@@ -338,38 +345,56 @@ class GrpcHandlerPoolServerInterceptorTest {
     }
 
     @Test
-    fun 시작하지_못한_호출은_도는_호출로_남지_않는다() {
+    fun 닫다가_실패한_호출도_도는_호출로_남지_않는다() {
+        val closing = CountDownLatch(1)
+        val openWhileClosing = CompletableFuture<Map<String, Int>>()
         val serverCall = object : NoopServerCall<String, String>() {
-            override fun getMethodDescriptor() = COMMAND
-        }
-
-        listOf(true, false).forEach { closedBeforeFailing ->
-            assertThatIllegalStateException().isThrownBy {
-                GrpcHandlerPoolServerInterceptor(pools).interceptCall(serverCall, Metadata()) { call, _ ->
-                    if (closedBeforeFailing) call.close(Status.INTERNAL, Metadata())
-                    throw IllegalStateException("시작 실패")
-                }
+            override fun getMethodDescriptor() = QUERY
+            override fun close(status: Status, trailers: Metadata) {
+                openWhileClosing.complete(pools.openCalls())
+                closing.countDown()
+                throw IllegalStateException("닫기 실패")
             }
         }
+        val handler = ServerCalls.unaryServerMethodDefinition(EmptyCoroutineContext, QUERY) { it }.serverCallHandler
 
-        assertThat(pools.openCalls()).isEmpty()
-        pools.open(COMMAND.fullMethodName)
-        assertThat(pools.openCalls()).isEqualTo(mapOf("command" to 1))
+        val listener = GrpcHandlerPoolServerInterceptor(pools).interceptCall(serverCall, Metadata(), handler)
+        listener.onMessage("요청")
+        listener.onHalfClose()
+
+        assertThat(closing.await(10, TimeUnit.SECONDS)).isTrue()
+        assertThat(openWhileClosing.get()).isEqualTo(mapOf("default" to 1))
+        await { pools.openCalls().isEmpty() }
     }
 
-    @Test
-    fun 닫다가_실패한_호출도_도는_호출로_남지_않는다() {
-        val serverCall = object : NoopServerCall<String, String>() {
-            override fun getMethodDescriptor() = COMMAND
-            override fun close(status: Status, trailers: Metadata) = throw IllegalStateException("닫기 실패")
+    @ParameterizedTest
+    @EnumSource(AbandonedHealthCall::class)
+    fun 취소된_호출을_닫지_않는_자바_서비스는_도는_호출로_세지_않는다(abandoned: AbandonedHealthCall) {
+        val answered = CountDownLatch(1)
+        val options = if (abandoned == AbandonedHealthCall.WATCH_EXPIRED) {
+            CallOptions.DEFAULT.withDeadlineAfter(500, TimeUnit.MILLISECONDS)
+        } else {
+            CallOptions.DEFAULT
+        }
+        val call = channel.newCall(abandoned.method, options)
+        call.start(
+            object : ClientCall.Listener<HealthCheckResponse>() {
+                override fun onMessage(message: HealthCheckResponse) = answered.countDown()
+            },
+            Metadata()
+        )
+        call.request(2)
+        if (abandoned == AbandonedHealthCall.CHECK_CANCELLED_BEFORE_REQUEST) {
+            health()
+        } else {
+            call.sendMessage(HealthCheckRequest.getDefaultInstance())
+            call.halfClose()
+            assertThat(answered.await(10, TimeUnit.SECONDS)).isTrue()
         }
 
-        GrpcHandlerPoolServerInterceptor(pools).interceptCall(serverCall, Metadata()) { call, _ ->
-            assertThat(pools.openCalls()).isEqualTo(mapOf("command" to 1))
-            assertThatIllegalStateException().isThrownBy { call.close(Status.OK, Metadata()) }
-            object : ServerCall.Listener<String>() {}
-        }
+        if (abandoned != AbandonedHealthCall.WATCH_EXPIRED) call.cancel("그만둠", null)
 
+        awaitCancelledOnServer(1)
         assertThat(pools.openCalls()).isEmpty()
     }
 
@@ -449,6 +474,12 @@ class GrpcHandlerPoolServerInterceptorTest {
         val limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (!condition() && System.nanoTime() < limit) Thread.sleep(5)
         assertThat(condition()).isTrue()
+    }
+
+    enum class AbandonedHealthCall(val method: MethodDescriptor<HealthCheckRequest, HealthCheckResponse>) {
+        WATCH_CANCELLED(HealthGrpc.getWatchMethod()),
+        WATCH_EXPIRED(HealthGrpc.getWatchMethod()),
+        CHECK_CANCELLED_BEFORE_REQUEST(HealthGrpc.getCheckMethod())
     }
 
     private abstract class NoopServerCall<ReqT, RespT> : ServerCall<ReqT, RespT>() {

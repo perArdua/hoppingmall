@@ -30,6 +30,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.boot.web.context.WebServerGracefulShutdownLifecycle
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
+import org.springframework.kafka.listener.AbstractMessageListenerContainer
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.concurrent.CompletableFuture
@@ -85,10 +86,11 @@ class GrpcHandlerPoolConfigTest {
     }
 
     @Test
-    fun 도는_처리_코드는_gRPC_서버가_멈춘_다음에_웹_서버보다_먼저_기다린다() {
+    fun 도는_처리_코드는_gRPC_서버_바로_다음에_Kafka_리스너와_웹_서버보다_먼저_기다린다() {
         serverRunner.run { context ->
             assertThat(context.getBean(GrpcHandlerDrain::class.java).phase)
-                .isLessThan(context.getBean(GrpcServerLifecycle::class.java).phase)
+                .isEqualTo(context.getBean(GrpcServerLifecycle::class.java).phase - 1)
+                .isGreaterThan(AbstractMessageListenerContainer.DEFAULT_PHASE)
                 .isGreaterThan(WebServerGracefulShutdownLifecycle.SMART_LIFECYCLE_PHASE)
         }
     }

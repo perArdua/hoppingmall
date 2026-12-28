@@ -58,7 +58,7 @@ class GrpcHandlerDrainTest {
         val interrupted = AtomicBoolean()
         val finished = CountDownLatch(1)
         val pool = pools.executors.getValue("cancel")
-        repeat(3) { pools.open(CANCEL.fullMethodName) }
+        repeat(3) { pools.handlerCall(CANCEL.fullMethodName).start() }
         pool.execute {
             entered.countDown()
             try {
@@ -84,7 +84,7 @@ class GrpcHandlerDrainTest {
 
     @Test
     fun 기다리는_시간은_컨텍스트를_닫기_시작한_때부터_센다() {
-        pools.open(CANCEL.fullMethodName)
+        pools.handlerCall(CANCEL.fullMethodName).start()
         val drain = drain(Duration.ofSeconds(3))
         drain.onApplicationEvent(ContextClosedEvent(context))
         Thread.sleep(2_000)
@@ -94,7 +94,7 @@ class GrpcHandlerDrainTest {
 
     @Test
     fun 다른_컨텍스트가_닫힌_때는_세지_않는다() {
-        pools.open(CANCEL.fullMethodName)
+        pools.handlerCall(CANCEL.fullMethodName).start()
         val drain = drain(Duration.ofMillis(500))
         drain.onApplicationEvent(ContextClosedEvent(StaticApplicationContext()))
         Thread.sleep(600)

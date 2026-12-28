@@ -58,6 +58,39 @@ class GrpcHandlerPoolsTest {
     }
 
     @Test
+    fun 호출은_맡긴_때부터_끝난_때까지_한_번만_센다() {
+        val pools = GrpcHandlerPools(listOf(GrpcHandlerPool("cancel", 1, FIRST)))
+        val call = pools.handlerCall(FIRST.fullMethodName)
+        assertThat(pools.openCalls()).isEmpty()
+
+        repeat(2) { call.start() }
+        pools.handlerCall(SECOND.fullMethodName).start()
+        assertThat(pools.openCalls()).isEqualTo(mapOf("cancel" to 1, "default" to 1))
+
+        repeat(2) { call.finish() }
+        call.start()
+        assertThat(pools.openCalls()).isEqualTo(mapOf("default" to 1))
+    }
+
+    @Test
+    fun 두_번_끝나거나_맡기기_전에_끝난_호출이_도는_다른_호출을_가리지_않는다() {
+        val pools = GrpcHandlerPools(listOf(GrpcHandlerPool("cancel", 1, FIRST)))
+        pools.handlerCall(FIRST.fullMethodName).start()
+
+        pools.handlerCall(FIRST.fullMethodName).run {
+            start()
+            repeat(2) { finish() }
+        }
+        assertThat(pools.openCalls()).isEqualTo(mapOf("cancel" to 1))
+
+        pools.handlerCall(FIRST.fullMethodName).run {
+            finish()
+            start()
+        }
+        assertThat(pools.openCalls()).isEqualTo(mapOf("cancel" to 1))
+    }
+
+    @Test
     fun 같은_이름이나_같은_메서드를_두_번_선언하면_뜨지_않는다() {
         assertThatIllegalArgumentException()
             .isThrownBy { GrpcHandlerPools(listOf(GrpcHandlerPool("cancel", 1, FIRST), GrpcHandlerPool("cancel", 1, SECOND))) }
