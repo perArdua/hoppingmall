@@ -21,6 +21,9 @@ spring:
   application:
     name: api-gateway
 
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+
   data:
     redis:
       host: ${REDIS_HOST:localhost}

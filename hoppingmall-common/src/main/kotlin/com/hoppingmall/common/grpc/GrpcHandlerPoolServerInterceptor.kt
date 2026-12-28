@@ -57,8 +57,7 @@ class GrpcHandlerPoolServerInterceptor(
         override fun isDispatchNeeded(context: CoroutineContext): Boolean = handlerMayRun
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
-            handlerCall.start()
-            pool.dispatch(context, block)
+            pool.dispatch(context, if (handlerCall.start()) handlerCall.timed(block) else block)
         }
     }
 

@@ -35,12 +35,19 @@ spec:
         app: payment-service
       annotations:
         sidecar.istio.io/inject: "true"
+        proxy.istio.io/config: |
+          proxyMetadata:
+            EXIT_ON_ZERO_ACTIVE_CONNECTIONS: "true"
     spec:
-      terminationGracePeriodSeconds: 45
+      terminationGracePeriodSeconds: 70
       containers:
         - name: payment-service
           image: payment-service:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           ports:
             - containerPort: 8085
             - containerPort: 9095
