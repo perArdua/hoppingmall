@@ -71,6 +71,9 @@ tasks.withType<Test> {
 	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
 		.withPropertyName("mainSourcesOfEveryModule")
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.file("build.gradle.kts")
+		.withPropertyName("everyModuleCheckDefinition")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.register<Test>("everyModuleCheck") {
@@ -82,5 +85,6 @@ tasks.register<Test>("everyModuleCheck") {
 	}
 	filter {
 		includeTestsMatching("*")
+		isFailOnNoMatchingTests = true
 	}
 }
