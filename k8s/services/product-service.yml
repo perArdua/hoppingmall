@@ -34,11 +34,15 @@ spec:
       labels:
         app: product-service
     spec:
-      terminationGracePeriodSeconds: 45
+      terminationGracePeriodSeconds: 70
       containers:
         - name: product-service
           image: product-service:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           ports:
             - containerPort: 8083
             - containerPort: 9093
