@@ -132,6 +132,18 @@ abstract class MySqlIntegrationTestSupport {
             waitTable
         )!!
 
+    protected fun locksWithData(sql: String): List<Map<String, Any?>> {
+        val deadline = System.currentTimeMillis() + LOCK_DATA_LIMIT_MS
+        while (true) {
+            val locks = jdbcTemplate.queryForList(sql)
+            if (locks.none { it["LOCK_DATA"] == null }) return locks
+            if (System.currentTimeMillis() > deadline) {
+                throw AssertionError("LOCK_DATA가 ${LOCK_DATA_LIMIT_MS}ms 동안 NULL이었다: $locks")
+            }
+            Thread.onSpinWait()
+        }
+    }
+
     protected fun lockDiagnostics(pending: Future<Result<Unit>>, enteredAt: AtomicLong, startedAt: Long): String {
         val now = System.currentTimeMillis()
         val entered = enteredAt.get()
@@ -154,6 +166,7 @@ abstract class MySqlIntegrationTestSupport {
 
     companion object {
         private const val LOCK_WAIT_LIMIT_MS = 15_000L
+        private const val LOCK_DATA_LIMIT_MS = 5_000L
         private const val ASYNC_EVICTION_LIMIT_MS = 5_000L
         private const val INVENTORY_CACHE = "inventory"
         const val ASYNC_EVICTION_MARKER = Long.MIN_VALUE
