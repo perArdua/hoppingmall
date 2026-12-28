@@ -285,15 +285,15 @@ abstract class InventoryCommandPortContract {
     }
 
     @Test
-    fun 확정의_답이_없으면_6초를_기다린_뒤_다시_보내고_서킷은_기다린_것을_느린_실패로_센다() {
+    fun 확정의_답이_없으면_6초씩_세_번_기다리고_서킷은_느린_실패_세_번으로_센다() {
         connectBeforeTiming()
-        callee.willAnswer(CommandKind.CONFIRM, NoAnswer, Confirmed(true))
+        callee.willAnswer(CommandKind.CONFIRM, NoAnswer)
 
-        val elapsed = timed { assertThat(port.confirmReservations(RESERVATIONS)).isTrue() }
+        val elapsed = timed { assertFails(Command.CONFIRM, PortFailure(FailureKind.UNREACHABLE)) }
 
-        assertThat(elapsed).isBetween(Duration.ofMillis(5_900), Duration.ofMillis(7_400))
-        assertThat(callee.received.map { it.reservationIds }).containsExactly(RESERVATIONS, RESERVATIONS)
-        assertThat(breaker.record()).isEqualTo(BreakerRecord(succeeded = 1, failed = 1, slow = 1))
+        assertThat(elapsed).isBetween(Duration.ofMillis(17_900), Duration.ofMillis(21_000))
+        assertThat(callee.received.map { it.reservationIds }).containsExactly(RESERVATIONS, RESERVATIONS, RESERVATIONS)
+        assertThat(breaker.record()).isEqualTo(BreakerRecord(failed = 3, slow = 3))
     }
 
     @ParameterizedTest
