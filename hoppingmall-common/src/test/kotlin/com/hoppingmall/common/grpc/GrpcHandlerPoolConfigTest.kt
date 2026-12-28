@@ -8,6 +8,10 @@ import io.grpc.ServerServiceDefinition
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.kotlin.ServerCalls
 import io.grpc.stub.ClientCalls
+import io.micrometer.core.instrument.Meter
+import io.micrometer.core.instrument.Timer
+import io.micrometer.core.instrument.config.MeterFilter
+import io.micrometer.core.instrument.distribution.DistributionStatisticConfig
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,6 +38,7 @@ import org.springframework.kafka.listener.AbstractMessageListenerContainer
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -98,6 +103,11 @@ class GrpcHandlerPoolConfigTest {
     @Test
     fun 풀_크기는_설정으로_바꾸고_도는_수와_기다리는_수와_한도를_지표로_보인다() {
         val registry = SimpleMeterRegistry()
+        val histograms = ConcurrentHashMap<String, DistributionStatisticConfig>()
+        registry.config().meterFilter(object : MeterFilter {
+            override fun configure(id: Meter.Id, config: DistributionStatisticConfig): DistributionStatisticConfig =
+                config.also { histograms[id.name] = it }
+        })
         serverRunner
             .withBean(SimpleMeterRegistry::class.java, { registry })
             .withPropertyValues("grpc.handler-pool.default.size=3", "grpc.handler-pool.command.size=1")
@@ -108,15 +118,28 @@ class GrpcHandlerPoolConfigTest {
                     val calls = (1..3).map { ClientCalls.futureUnaryCall(channel.newCall(COMMAND, CallOptions.DEFAULT), "막힘") }
                     val pool = context.getBean(GrpcHandlerPools::class.java).executors.getValue("command")
                     await { pool.queue.size == 2 }
+                    assertThat(service.entered.await(10, TimeUnit.SECONDS)).isTrue()
 
                     assertThat(gauge(registry, "executor.active", "grpc-handler-command")).isEqualTo(1.0)
                     assertThat(gauge(registry, "executor.queued", "grpc-handler-command")).isEqualTo(2.0)
                     assertThat(gauge(registry, "executor.pool.max", "grpc-handler-command")).isEqualTo(1.0)
                     assertThat(gauge(registry, "executor.active", "grpc-handler-default")).isEqualTo(0.0)
                     assertThat(gauge(registry, "executor.pool.max", "grpc-handler-default")).isEqualTo(3.0)
+                    assertThat(queueTimer(registry, "grpc-handler-command").count()).isEqualTo(1)
 
+                    Thread.sleep(200)
                     service.release.countDown()
                     calls.forEach { it.get(10, TimeUnit.SECONDS) }
+
+                    val queueTimer = queueTimer(registry, "grpc-handler-command")
+                    assertThat(queueTimer.count()).isEqualTo(3)
+                    assertThat(queueTimer.totalTime(TimeUnit.MILLISECONDS)).isBetween(400.0, 60_000.0)
+                    assertThat(queueTimer(registry, "grpc-handler-default").count()).isZero()
+                    assertThat(registry.find("executor.idle").timers().flatMap { it.id.tags }.map { it.key }).containsOnly("name")
+                    val histogram = histograms.getValue("executor.idle")
+                    assertThat(histogram.isPercentileHistogram).isTrue()
+                    assertThat(histogram.minimumExpectedValueAsDouble).isEqualTo(TimeUnit.MILLISECONDS.toNanos(1).toDouble())
+                    assertThat(histogram.maximumExpectedValueAsDouble).isEqualTo(TimeUnit.SECONDS.toNanos(10).toDouble())
                 } finally {
                     channel.shutdownNow()
                 }
@@ -231,6 +254,9 @@ class GrpcHandlerPoolConfigTest {
     }
 
     private fun channel(): ManagedChannel = InProcessChannelBuilder.forName(SERVER_NAME).build()
+
+    private fun queueTimer(registry: SimpleMeterRegistry, pool: String): Timer =
+        registry.get("executor.idle").tag("name", pool).timer()
 
     private fun gauge(registry: SimpleMeterRegistry, name: String, pool: String): Double =
         registry.get(name).tag("name", pool).gauge().value()

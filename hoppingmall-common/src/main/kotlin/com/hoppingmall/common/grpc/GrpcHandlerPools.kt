@@ -21,6 +21,9 @@ class GrpcHandlerPools(
 
     private val openCalls: Map<String, AtomicInteger>
 
+    @Volatile
+    private var queueTimeRecorder: (pool: String, nanos: Long) -> Unit = { _, _ -> }
+
     init {
         val duplicateNames = declared.groupBy { it.name }.filterValues { it.size > 1 }.keys
         require(duplicateNames.isEmpty()) { "gRPC handler pools declared twice: $duplicateNames" }
@@ -40,7 +43,14 @@ class GrpcHandlerPools(
     fun dispatcherOf(fullMethodName: String): CoroutineDispatcher =
         dispatchers.getValue(poolOf(fullMethodName))
 
-    fun handlerCall(fullMethodName: String): HandlerCall = HandlerCall(openCalls.getValue(poolOf(fullMethodName)))
+    fun handlerCall(fullMethodName: String): HandlerCall {
+        val pool = poolOf(fullMethodName)
+        return HandlerCall(openCalls.getValue(pool)) { nanos -> queueTimeRecorder(pool, nanos) }
+    }
+
+    fun recordQueueTimes(recorder: (pool: String, nanos: Long) -> Unit) {
+        queueTimeRecorder = recorder
+    }
 
     fun openCalls(): Map<String, Int> = openCalls.mapValues { it.value.get() }.filterValues { it > 0 }
 
@@ -54,11 +64,24 @@ class GrpcHandlerPools(
             .apply { allowCoreThreadTimeOut(true) }
     }
 
-    class HandlerCall(private val openCalls: AtomicInteger) {
+    class HandlerCall(private val openCalls: AtomicInteger, private val recordQueueTime: (Long) -> Unit) {
         private val state = AtomicReference(State.NOT_STARTED)
 
-        fun start() {
-            if (state.compareAndSet(State.NOT_STARTED, State.OPEN)) openCalls.incrementAndGet()
+        fun start(): Boolean {
+            val first = state.compareAndSet(State.NOT_STARTED, State.OPEN)
+            if (first) openCalls.incrementAndGet()
+            return first
+        }
+
+        fun timed(handler: Runnable): Runnable {
+            val queuedAt = System.nanoTime()
+            return Runnable {
+                try {
+                    recordQueueTime(System.nanoTime() - queuedAt)
+                } finally {
+                    handler.run()
+                }
+            }
         }
 
         fun finish() {
