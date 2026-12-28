@@ -130,6 +130,19 @@ class ShutdownBudgetConfigTest {
     }
 
     @Test
+    fun 정한_값과_같은_값을_줘도_듣지_않는_설정이라고_알린다() {
+        serverRunner.withPropertyValues(
+            "grpc.server.shutdown-grace-period=10s",
+            "grpc.client.order-service.shutdown-grace-period=2s"
+        ).run {
+            assertThat(warnings()).containsExactlyInAnyOrder(
+                "ShutdownSettingIgnored: key=grpc.server.shutdown-grace-period, value=10s, budget=PT10S",
+                "ShutdownSettingIgnored: key=grpc.client.order-service.shutdown-grace-period, value=2s, budget=PT2S"
+            )
+        }
+    }
+
+    @Test
     fun 환경_변수로_준_값을_덮어도_경고를_남기고_준_값이_없으면_남기지_않는다() {
         serverRunner.run { assertThat(warnings()).isEmpty() }
 

@@ -55,11 +55,9 @@ class GrpcServerShutdownBudgetConfig {
         @JvmStatic
         fun grpcServerShutdownBudget(environment: Environment) =
             ShutdownBudgetCustomizer(GrpcServerProperties::class.java) {
-                if (it.shutdownGracePeriod != ShutdownBudget.GRPC_CALLS) {
-                    IgnoredShutdownSetting.warnIfSet(
-                        environment, "grpc.server.shutdown-grace-period", ShutdownBudget.GRPC_CALLS
-                    )
-                }
+                IgnoredShutdownSetting.warnIfSet(
+                    environment, "grpc.server.shutdown-grace-period", ShutdownBudget.GRPC_CALLS
+                )
                 it.shutdownGracePeriod = ShutdownBudget.GRPC_CALLS
             }
     }
@@ -77,11 +75,9 @@ class GrpcClientShutdownBudgetConfig {
             ShutdownBudgetCustomizer(GrpcChannelsProperties::class.java) { properties ->
                 val channels = properties.client + (GrpcChannelsProperties.GLOBAL_PROPERTIES_KEY to properties.globalChannel)
                 channels.forEach { (name, channel) ->
-                    if (channel.shutdownGracePeriod != ShutdownBudget.GRPC_CHANNELS) {
-                        IgnoredShutdownSetting.warnIfSet(
-                            environment, "grpc.client.$name.shutdown-grace-period", ShutdownBudget.GRPC_CHANNELS
-                        )
-                    }
+                    IgnoredShutdownSetting.warnIfSet(
+                        environment, "grpc.client.$name.shutdown-grace-period", ShutdownBudget.GRPC_CHANNELS
+                    )
                     channel.shutdownGracePeriod = ShutdownBudget.GRPC_CHANNELS
                 }
             }
