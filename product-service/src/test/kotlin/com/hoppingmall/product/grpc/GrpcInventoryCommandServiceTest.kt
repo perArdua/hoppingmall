@@ -11,11 +11,14 @@ import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockExc
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
+import io.grpc.Context
+import io.grpc.Deadline
 import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.stub.MetadataUtils
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
@@ -160,6 +163,25 @@ class GrpcInventoryCommandServiceTest {
 
         assertThat(gaveUp.status.code).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
         verify(inventoryCommandService, never()).batchReserveStock(any(), eq("expired"))
+    }
+
+    @Test
+    fun 기한이_이미_지난_채_시작한_예약은_기한_없이_돌지_않고_예산_초과로_답한다() {
+        whenever(inventoryCommandService.batchReserveStock(any(), any())).thenAnswer {
+            ReserveDeadline.check()
+            mapOf(1L to "rsv-1")
+        }
+        val scheduler = Executors.newSingleThreadScheduledExecutor()
+        val expired = Context.current().withDeadline(Deadline.after(-1, TimeUnit.MILLISECONDS), scheduler)
+
+        val answer = try {
+            expired.call { runBlocking { service.batchReserveStock(REQUEST) } }
+        } finally {
+            expired.cancel(null)
+            scheduler.shutdownNow()
+        }
+
+        assertThat(answer.outcomeCase).isEqualTo(OutcomeCase.BUDGET_EXCEEDED)
     }
 
     @Test
