@@ -14,8 +14,9 @@ import java.time.Duration
 class HttpProductCommandPortContractTest : ProductCommandPortContract() {
 
     @Test
-    fun 연결을_2초까지만_기다린다() {
+    fun 연결은_2초까지_답은_5초까지만_기다린다() {
         assertThat(listOf(inventoryPort, statisticsPort).map { connectTimeoutOf(it) }).containsOnly(Duration.ofSeconds(2))
+        assertThat(listOf(inventoryPort, statisticsPort).map { readTimeoutOf(it) }).containsOnly(Duration.ofSeconds(5))
     }
 
     @ParameterizedTest

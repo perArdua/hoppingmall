@@ -12,8 +12,9 @@ import java.time.Duration
 class HttpOrderCommandPortContractTest : OrderCommandPortContract() {
 
     @Test
-    fun 연결을_2초까지만_기다린다() {
+    fun 연결은_2초까지_답은_5초까지만_기다린다() {
         assertThat(connectTimeoutOf(port)).isEqualTo(Duration.ofSeconds(2))
+        assertThat(readTimeoutOf(port)).isEqualTo(Duration.ofSeconds(5))
     }
 
     @Test

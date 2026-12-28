@@ -127,13 +127,15 @@ abstract class ProductCommandPortContract {
 
     @ParameterizedTest
     @EnumSource(Command::class)
-    fun 답을_5초까지_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다(command: Command) {
+    fun 답을_5초까지만_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다(command: Command) {
+        send(command)
+        forgetEarlierCalls()
         callee.willAnswer(command.kind, NoAnswer, Done)
         val startedAt = System.nanoTime()
 
         assertFails(command, PortFailure(FailureKind.UNREACHABLE))
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(9_500))
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(7_000))
         assertSentAndRecorded(command, 1, BreakerRecord(failed = 1, slow = 1))
     }
 

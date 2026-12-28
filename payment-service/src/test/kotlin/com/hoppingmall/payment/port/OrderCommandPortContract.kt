@@ -93,13 +93,15 @@ abstract class OrderCommandPortContract {
     }
 
     @Test
-    fun 답을_5초까지_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다() {
+    fun 답을_5초까지만_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다() {
+        port.cancelOrder(ORDER_ID)
+        forgetEarlierCalls()
         callee.willAnswer(CommandKind.CLOSE_ORDER, NoAnswer, Done)
         val startedAt = System.nanoTime()
 
         assertFails(PortFailure(FailureKind.UNREACHABLE))
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(9_500))
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(7_000))
         assertSentAndRecorded(1, BreakerRecord(failed = 1, slow = 1))
     }
 
