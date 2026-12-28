@@ -94,6 +94,21 @@ class GrpcClientProfileTest {
 
     @ParameterizedTest
     @ValueSource(strings = [DOCKER, K8S])
+    fun 추적을_꺼_둔_운영_설정에서도_보내는_쪽은_추적까지_이_순서로_한_번씩_거친다(profile: String) {
+        val beans = startedWith(profile).beans
+
+        assertThat(beans.environment.getProperty("management.tracing.enabled")).isEqualTo("false")
+        assertThat(beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+            .containsExactly(
+                "TracingClientInterceptor",
+                "GrpcRequestContextClientInterceptor",
+                "DeadlineClientInterceptor",
+                "InternalTokenClientInterceptor"
+            )
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [DOCKER, K8S])
     fun 사용자_id가_없으면_머리말을_비워_둔다(profile: String) {
         val context = startedWith(profile)
         context.callee.answers(SettlementQuery.SELLER.bytes)

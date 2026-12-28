@@ -8,6 +8,8 @@ import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
 import com.github.dockerjava.api.model.Ports
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
+import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -53,6 +55,26 @@ class ProfileStartupCheckTest {
                     .describedAs("%s 프로필에 등록된 DLQMetrics 빈", profile)
                     .singleElement()
                     .isInstanceOf(DefaultDLQMetrics::class.java)
+                assertThat(context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+                    .describedAs("%s 프로필에서 보내는 gRPC 호출이 거치는 순서", profile)
+                    .containsExactly(
+                        "MetricCollectingClientInterceptor",
+                        "MetricsClientInterceptor",
+                        "ObservationGrpcClientInterceptor",
+                        "GrpcRequestContextClientInterceptor"
+                    )
+                assertThat(context.getBean(GlobalServerInterceptorRegistry::class.java).serverInterceptors.map { it.javaClass.simpleName })
+                    .describedAs("%s 프로필에서 받는 gRPC 호출이 거치는 순서", profile)
+                    .containsExactly(
+                        "GrpcServerErrorLogInterceptor",
+                        "GrpcRequestScope",
+                        "MetricCollectingServerInterceptor",
+                        "ObservationGrpcServerInterceptor",
+                        "InternalTokenServerInterceptor",
+                        "GrpcRequestContextServerInterceptor",
+                        "GrpcServerExceptionMappingInterceptor",
+                        "GrpcHandlerPoolServerInterceptor"
+                    )
             }
     }
 

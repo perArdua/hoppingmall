@@ -76,6 +76,17 @@ class GrpcRequestContextRegistrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
+    fun 보내는_쪽이_거치는_인터셉터는_이_순서로_한_번씩이다(profile: String) {
+        startedWith(profile, tracing = true).use { context ->
+            assertThat(clientInterceptors(context)).containsExactly(
+                "TracingClientInterceptor",
+                "GrpcRequestContextClientInterceptor"
+            )
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
     fun 보내는_쪽은_추적_안쪽에서_요청_문맥을_한_번_싣는다(profile: String) {
         startedWith(profile, tracing = true).use { context ->
             assertThat(clientInterceptors(context))
