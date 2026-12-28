@@ -3,6 +3,8 @@ package com.hoppingmall.settlement.port
 import com.google.protobuf.ByteString
 import com.hoppingmall.common.grpc.GrpcServerErrorLogConfig
 import com.hoppingmall.common.grpc.GrpcServerHealthConfig
+import com.hoppingmall.common.grpc.GrpcServerInternalTokenConfig
+import com.hoppingmall.common.grpc.GrpcServerTelemetryConfig
 import com.hoppingmall.order.grpc.CompletedRefundListResponse
 import com.hoppingmall.order.grpc.CompletedRefundResponse
 import com.hoppingmall.order.grpc.OrderItemListResponse
@@ -171,6 +173,8 @@ class GrpcClientProfileTest {
 
         assertThat(beans.getBeansOfType(GrpcServerErrorLogConfig::class.java)).isEmpty()
         assertThat(beans.getBeansOfType(GrpcServerHealthConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerInternalTokenConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerTelemetryConfig::class.java)).isEmpty()
     }
 
     @Test
