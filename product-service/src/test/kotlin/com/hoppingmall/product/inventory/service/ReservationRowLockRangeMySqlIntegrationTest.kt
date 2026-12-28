@@ -116,7 +116,7 @@ class ReservationRowLockRangeMySqlIntegrationTest : MySqlIntegrationTestSupport(
     private fun assertLocksOnlyTargets(ids: List<Long>, action: () -> Unit) {
         val locks = transactionTemplate.execute {
             action()
-            jdbcTemplate.queryForList(
+            locksWithData(
                 """
                 SELECT INDEX_NAME, LOCK_MODE, LOCK_DATA FROM performance_schema.data_locks
                 WHERE OBJECT_SCHEMA = DATABASE() AND LOCK_TYPE = 'RECORD'
