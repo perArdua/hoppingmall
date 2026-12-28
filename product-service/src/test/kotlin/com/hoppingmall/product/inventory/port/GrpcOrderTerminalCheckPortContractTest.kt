@@ -7,6 +7,7 @@ import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.grpc.TerminalCheckResponse
 import com.hoppingmall.product.grpc.GrpcOrderTerminalCheckAdapter
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort.TerminalCheck
+import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.service.ProductStockReader
@@ -15,6 +16,8 @@ import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBr
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.channelfactory.GrpcChannelFactory
@@ -245,6 +248,8 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
             context.registerBean(ProductRepository::class.java, Supplier { mock<ProductRepository>() })
             context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
+            context.registerBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+            context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))
             }.scan(GrpcOrderTerminalCheckAdapter::class.java.packageName)
