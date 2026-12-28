@@ -1,0 +1,35 @@
+syntax = "proto3";
+package hoppingmall.product;
+option java_package = "com.hoppingmall.product.grpc";
+option java_multiple_files = true;
+
+service InventoryCommandService {
+  rpc BatchReserveStock (BatchReserveStockRequest) returns (BatchReserveStockResponse);
+}
+
+message BatchReserveStockRequest {
+  message Item {
+    int64 product_id = 1;
+    int32 quantity = 2;
+  }
+  string request_key = 1;
+  repeated Item items = 2;
+}
+message BatchReserveStockResponse {
+  message Reservation {
+    int64 product_id = 1;
+    string reservation_id = 2;
+  }
+  message Reserved { repeated Reservation reservations = 1; }
+  message SoldOut {}
+  message Busy {}
+  message BudgetExceeded {}
+  message KeyConflict {}
+  oneof outcome {
+    Reserved reserved = 1;
+    SoldOut sold_out = 2;
+    Busy busy = 3;
+    BudgetExceeded budget_exceeded = 4;
+    KeyConflict key_conflict = 5;
+  }
+}

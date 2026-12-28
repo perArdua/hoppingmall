@@ -8,6 +8,7 @@ import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
 import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
+import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.service.ProductStockReader
@@ -17,6 +18,8 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration
@@ -59,6 +62,8 @@ class GrpcServerErrorLogRegistrationTest {
         .withBean(ProductRepository::class.java, Supplier { productRepository })
         .withBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
         .withBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
+        .withBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+        .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         .withInitializer { context -> scanGrpcServerBeans(context as BeanDefinitionRegistry) }
 
     @Test

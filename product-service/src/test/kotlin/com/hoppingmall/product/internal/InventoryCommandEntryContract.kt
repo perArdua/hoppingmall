@@ -97,12 +97,10 @@ abstract class InventoryCommandEntryContract {
     }
 
     @Test
-    fun 예약_요청_키가_있으면_키와_함께_없으면_키_없이_예약한다() {
+    fun 예약_요청_키가_있으면_키와_함께_예약한다() {
         whenever(inventoryCommandService.batchReserveStock(ITEMS, "key-1")).thenReturn(RESERVED)
-        whenever(inventoryCommandService.batchReserveStock(ITEMS)).thenReturn(mapOf(1L to "rsv-3"))
 
         assertThat(caller.reserve(ITEMS, requestKey = "key-1")).isEqualTo(CallerAnswer.Reserved(RESERVED))
-        assertThat(caller.reserve(ITEMS)).isEqualTo(CallerAnswer.Reserved(mapOf(1L to "rsv-3")))
     }
 
     @ParameterizedTest
@@ -183,7 +181,8 @@ abstract class InventoryCommandEntryContract {
     }
 
     companion object {
-        private val ITEMS = listOf(1L to 2, 2L to 3)
+        @JvmStatic
+        protected val ITEMS = listOf(1L to 2, 2L to 3)
         private val RESERVATIONS = listOf("rsv-1", "rsv-2")
         private val RESERVED = mapOf(1L to "rsv-1", 2L to "rsv-2")
     }
