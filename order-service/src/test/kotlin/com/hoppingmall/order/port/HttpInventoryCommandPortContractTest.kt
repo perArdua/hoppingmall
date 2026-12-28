@@ -13,8 +13,9 @@ import java.time.Duration
 class HttpInventoryCommandPortContractTest : InventoryCommandPortContract() {
 
     @Test
-    fun 연결을_2초까지만_기다린다() {
+    fun 연결은_2초까지_답은_6초까지만_기다린다() {
         assertThat(connectTimeoutOf(port)).isEqualTo(Duration.ofSeconds(2))
+        assertThat(readTimeoutOf(port)).isEqualTo(Duration.ofSeconds(6))
     }
 
     @Test

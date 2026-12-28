@@ -170,11 +170,12 @@ abstract class InventoryCommandPortContract {
 
     @Test
     fun 예약의_첫_답이_시간_안에_없으면_같은_키와_내용과_새_5초로_한_번_더_보내고_서킷은_느린_성공_한_번으로_센다() {
+        connectBeforeTiming()
         callee.willAnswer(CommandKind.RESERVE, NoAnswer, Reserved(mapOf(100L to "rsv-1")))
 
         val elapsed = timed { assertThat(port.batchReserveStock(ITEMS)).isEqualTo(mapOf(100L to "rsv-1")) }
 
-        assertThat(elapsed).isGreaterThanOrEqualTo(ANSWER_WAIT)
+        assertThat(elapsed).isBetween(Duration.ofMillis(5_900), Duration.ofMillis(6_900))
         assertResentAsIs()
         assertBudgetsOfFiveSeconds()
         assertThat(breaker.record()).isEqualTo(BreakerRecord(succeeded = 1, slow = 1))
@@ -201,12 +202,13 @@ abstract class InventoryCommandPortContract {
     }
 
     @Test
-    fun 예약의_답이_끝내_없으면_두_번_기다린_뒤_16초를_넘기지_않고_포기하며_서킷은_느린_실패_한_번으로_센다() {
+    fun 예약의_답이_끝내_없으면_6초씩_두_번만_기다리고_포기하며_서킷은_느린_실패_한_번으로_센다() {
+        connectBeforeTiming()
         callee.willAnswer(CommandKind.RESERVE, NoAnswer)
 
         val elapsed = timed { assertFails(Command.RESERVE, PortFailure(FailureKind.UNREACHABLE)) }
 
-        assertThat(elapsed).isBetween(ANSWER_WAIT.multipliedBy(2), LONGEST_RESERVE_WAIT)
+        assertThat(elapsed).isBetween(Duration.ofMillis(11_900), Duration.ofMillis(13_500))
         assertResentAsIs()
         assertThat(breaker.record()).isEqualTo(BreakerRecord(failed = 1, slow = 1))
     }
@@ -283,13 +285,15 @@ abstract class InventoryCommandPortContract {
     }
 
     @Test
-    fun 확정의_답이_없으면_6초씩_세_번_기다리고_서킷은_느린_실패_세_번으로_센다() {
-        callee.willAnswer(CommandKind.CONFIRM, NoAnswer)
+    fun 확정의_답이_없으면_6초를_기다린_뒤_다시_보내고_서킷은_기다린_것을_느린_실패로_센다() {
+        connectBeforeTiming()
+        callee.willAnswer(CommandKind.CONFIRM, NoAnswer, Confirmed(true))
 
-        val elapsed = timed { assertFails(Command.CONFIRM, PortFailure(FailureKind.UNREACHABLE)) }
+        val elapsed = timed { assertThat(port.confirmReservations(RESERVATIONS)).isTrue() }
 
-        assertThat(elapsed).isBetween(ANSWER_WAIT.multipliedBy(3), ANSWER_WAIT.multipliedBy(4))
-        assertSentAndRecorded(3, BreakerRecord(failed = 3, slow = 3))
+        assertThat(elapsed).isBetween(Duration.ofMillis(5_900), Duration.ofMillis(7_400))
+        assertThat(callee.received.map { it.reservationIds }).containsExactly(RESERVATIONS, RESERVATIONS)
+        assertThat(breaker.record()).isEqualTo(BreakerRecord(succeeded = 1, failed = 1, slow = 1))
     }
 
     @ParameterizedTest
@@ -336,12 +340,13 @@ abstract class InventoryCommandPortContract {
 
     @ParameterizedTest
     @EnumSource(Command::class, names = ["CANCEL", "CANCEL_CONFIRMED", "INCREASE"])
-    fun 취소와_증가는_답을_6초까지_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다(command: Command) {
+    fun 취소와_증가는_답을_6초까지만_기다리고_다시_보내지_않으며_서킷이_느린_실패로_센다(command: Command) {
+        connectBeforeTiming()
         callee.willAnswer(command.kind, NoAnswer)
 
         val elapsed = timed { assertFails(command, PortFailure(FailureKind.UNREACHABLE)) }
 
-        assertThat(elapsed).isBetween(ANSWER_WAIT, ANSWER_WAIT.multipliedBy(2))
+        assertThat(elapsed).isBetween(Duration.ofMillis(5_900), Duration.ofMillis(6_900))
         assertSentAndRecorded(1, BreakerRecord(failed = 1, slow = 1))
     }
 
@@ -397,6 +402,11 @@ abstract class InventoryCommandPortContract {
         IdempotencyRequestContext.open(PendingIdempotency(claimKey, "POST", "/api/v1/orders", "fp", 24L))
     }
 
+    private fun connectBeforeTiming() {
+        port.cancelReservations(RESERVATIONS)
+        startOver()
+    }
+
     private fun timed(action: () -> Unit): Duration {
         val startedAt = System.nanoTime()
         action()
@@ -406,8 +416,6 @@ abstract class InventoryCommandPortContract {
     companion object {
         private const val WINDOW = 10
         private const val FAILURES_TO_OPEN = 5
-        private val ANSWER_WAIT: Duration = Duration.ofMillis(5_900)
-        private val LONGEST_RESERVE_WAIT: Duration = Duration.ofSeconds(16)
         private val ITEMS = listOf(100L to 2)
         private val RESERVATIONS = listOf("rsv-1", "rsv-2")
     }

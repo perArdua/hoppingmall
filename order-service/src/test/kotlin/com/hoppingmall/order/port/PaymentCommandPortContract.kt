@@ -96,12 +96,14 @@ abstract class PaymentCommandPortContract {
 
     @Test
     fun 답을_5초까지만_기다리고_FAILED이며_다시_보내지_않고_서킷이_느린_실패로_센다() {
+        port.cancelPayment(ORDER_ID)
+        forgetEarlierCalls()
         callee.willAnswer(CommandKind.CANCEL_PAYMENT, NoAnswer)
         val startedAt = System.nanoTime()
 
         assertThat(port.cancelPayment(ORDER_ID)).isEqualTo(PaymentCancellationResult.FAILED)
 
-        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(9_500))
+        assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isBetween(Duration.ofMillis(4_900), Duration.ofMillis(7_000))
         assertSentAndRecorded(1, BreakerRecord(failed = 1, slow = 1))
     }
 
