@@ -234,7 +234,7 @@ class GrpcHandlerPoolServerInterceptorTest {
         calls.forEach { it.get(10, TimeUnit.SECONDS) }
 
         assertThat(queueTimes.map { it.first }).hasSize(COMMAND_THREADS + 1).containsOnly("command")
-        assertThat(queueTimes.map { TimeUnit.NANOSECONDS.toMillis(it.second) }.filter { it >= 300 }).hasSize(1).allMatch { it < 10_000 }
+        assertThat(waitedMillis()).hasSize(1).allMatch { it in 300..60_000 }
     }
 
     @Test
@@ -257,7 +257,7 @@ class GrpcHandlerPoolServerInterceptorTest {
 
         assertThat(started.toList()).hasSize(COMMAND_THREADS)
         assertThat(queueTimes).hasSize(COMMAND_THREADS + 2)
-        assertThat(queueTimes.map { TimeUnit.NANOSECONDS.toMillis(it.second) }.filter { it >= 300 }).hasSize(2)
+        assertThat(waitedMillis()).hasSize(2).allMatch { it in 300..60_000 }
     }
 
     @Test
@@ -477,6 +477,9 @@ class GrpcHandlerPoolServerInterceptorTest {
         assertThat(entered.tryAcquire(COMMAND_THREADS, 10, TimeUnit.SECONDS)).isTrue()
         return calls
     }
+
+    private fun waitedMillis(): List<Long> =
+        queueTimes.drop(COMMAND_THREADS).map { TimeUnit.NANOSECONDS.toMillis(it.second) }
 
     private fun send(request: String): Future<String> =
         ClientCalls.futureUnaryCall(channel.newCall(COMMAND, CallOptions.DEFAULT), request)

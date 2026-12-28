@@ -127,14 +127,17 @@ class GrpcHandlerPoolConfigTest {
                     assertThat(gauge(registry, "executor.pool.max", "grpc-handler-default")).isEqualTo(3.0)
                     assertThat(queueTimer(registry, "grpc-handler-command").count()).isEqualTo(1)
 
-                    Thread.sleep(200)
+                    Thread.sleep(300)
                     service.release.countDown()
                     calls.forEach { it.get(10, TimeUnit.SECONDS) }
 
                     val queueTimer = queueTimer(registry, "grpc-handler-command")
                     assertThat(queueTimer.count()).isEqualTo(3)
-                    assertThat(queueTimer.totalTime(TimeUnit.MILLISECONDS)).isBetween(400.0, 60_000.0)
+                    assertThat(queueTimer.totalTime(TimeUnit.MILLISECONDS)).isBetween(600.0, 60_000.0)
                     assertThat(queueTimer(registry, "grpc-handler-default").count()).isZero()
+                    call(QUERY)
+                    assertThat(queueTimer(registry, "grpc-handler-default").count()).isEqualTo(1)
+                    assertThat(queueTimer.count()).isEqualTo(3)
                     assertThat(registry.find("executor.idle").timers().flatMap { it.id.tags }.map { it.key }).containsOnly("name")
                     val histogram = histograms.getValue("executor.idle")
                     assertThat(histogram.isPercentileHistogram).isTrue()
@@ -143,6 +146,19 @@ class GrpcHandlerPoolConfigTest {
                 } finally {
                     channel.shutdownNow()
                 }
+            }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 운영_프로필에서도_부른_적이_없는_풀의_지표까지_있다(profile: String) {
+        val registry = SimpleMeterRegistry()
+        serverRunner
+            .withBean(SimpleMeterRegistry::class.java, { registry })
+            .withPropertyValues("spring.profiles.active=$profile")
+            .run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(listOf("default", "command").map { queueTimer(registry, "grpc-handler-$it").count() }).containsOnly(0)
             }
     }
 

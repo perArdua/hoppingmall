@@ -49,12 +49,13 @@ class ProfileStartupCheckTest {
             .use { context ->
                 assertThat(context.isActive).isTrue()
                 assertThat(context.getBean(PrometheusMeterRegistry::class.java).scrape())
-                    .describedAs("%s 프로필의 스크레이프에 있는 DB 연결 풀 지표", profile)
+                    .describedAs("%s 프로필의 스크레이프에 있는 DB 연결 풀과 gRPC 처리 풀 지표", profile)
                     .contains(
                         "hikaricp_connections_active{",
                         "hikaricp_connections_pending{",
                         "hikaricp_connections_max{",
-                        "hikaricp_connections_acquire_seconds_count{"
+                        "hikaricp_connections_acquire_seconds_count{",
+                        "executor_idle_seconds_count{"
                     )
                 assertThat(context.getBeanNamesForType(IdempotencyAspect::class.java))
                     .describedAs("%s 프로필에 등록된 IdempotencyAspect 빈", profile)
