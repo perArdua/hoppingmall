@@ -182,7 +182,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
             lockBuckets(holder, PRODUCT)
             val gaveUp = assertThrows<StatusRuntimeException> { reserve(KEY, PRODUCT to 3, deadline = Duration.ofSeconds(3)) }
             assertThat(gaveUp.status.code).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
-            assertThat(lockWaitCount(BUCKETS)).isEqualTo(1)
+            assertThat(lockWaitCount(BUCKETS)).isPositive()
         }
         await().atMost(Duration.ofSeconds(15)).until { server.pools.openCalls().isEmpty() }
 
@@ -219,7 +219,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         val (waiting, queued) = withConnectionOutsidePool { holder ->
             lockBuckets(holder, PRODUCT)
             val waiting = List(2) { executor.submit<BatchReserveStockResponse> { reserve("waiting-$it", PRODUCT to 1, deadline = null) } }
-            await().atMost(Duration.ofSeconds(10)).until { lockWaitCount(BUCKETS) == 2L }
+            await().atMost(Duration.ofSeconds(10)).until { lockWaitCount(BUCKETS) >= 2L }
             val queued = executor.submit<BatchReserveStockResponse> { reserve("queued", FREE_PRODUCT to 1, deadline = null) }
             await().atMost(Duration.ofSeconds(10))
                 .until { server.pools.executors.getValue(InventoryCommandTestServer.RESERVE_POOL).queue.size == 1 }

@@ -47,6 +47,15 @@ class CallReserveBudgetTest {
     }
 
     @Test
+    fun 기한이_이미_지난_호출도_기한_없는_예약이_되지_않고_확인에_걸린다() {
+        val expired = Deadline.after(-1, TimeUnit.MILLISECONDS)
+
+        assertThat(expired.isExpired).isTrue()
+        assertThatThrownBy { CallReserveBudget.within(expired) { ReserveDeadline.check() } }
+            .isInstanceOf(InventoryBudgetExceededException::class.java)
+    }
+
+    @Test
     fun 일하는_동안에만_기한이_있고_예외로_끝나도_스레드에_남지_않는다() {
         val deadline = Deadline.after(6, TimeUnit.SECONDS)
 
