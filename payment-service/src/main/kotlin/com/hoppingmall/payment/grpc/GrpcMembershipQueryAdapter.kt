@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.payment.port.MembershipQueryPort
 import com.hoppingmall.user.grpc.MembershipQueryServiceGrpc
 import com.hoppingmall.user.grpc.UserIdRequest

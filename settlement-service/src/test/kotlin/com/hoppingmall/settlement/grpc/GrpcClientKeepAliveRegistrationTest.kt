@@ -25,6 +25,7 @@ class GrpcClientKeepAliveRegistrationTest {
 
     private val contextRunner = ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(GrpcClientAutoConfiguration::class.java))
+        .withPropertyValues("internal.service.token=test-internal-token", "management.tracing.enabled=false")
         .withInitializer { context -> scanGrpcClients(context as BeanDefinitionRegistry) }
 
     private val sources = File("src/main").walk().filter { it.extension in setOf("kt", "java") }.map { it.readText() }.toList()

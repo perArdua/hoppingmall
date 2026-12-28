@@ -1,12 +1,9 @@
-package com.hoppingmall.settlement.grpc
+package com.hoppingmall.common.grpc
 
 import io.grpc.*
-import net.devh.boot.grpc.client.interceptor.GrpcGlobalClientInterceptor
-import org.springframework.beans.factory.annotation.Value
 
-@GrpcGlobalClientInterceptor
 class InternalTokenClientInterceptor(
-    @Value("\${internal.service.token}") private val token: String
+    private val token: String
 ) : ClientInterceptor {
 
     companion object {

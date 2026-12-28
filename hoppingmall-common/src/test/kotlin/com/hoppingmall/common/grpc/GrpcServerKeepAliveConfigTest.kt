@@ -170,6 +170,7 @@ class GrpcServerKeepAliveConfigTest {
         private fun channel(pingWithoutCalls: Boolean): ManagedChannel =
             NettyChannelBuilder.forAddress("127.0.0.1", port)
                 .usePlaintext()
+                .intercept(InternalTokenClientInterceptor(COMMON_SCAN_TOKEN))
                 .keepAliveTime(GrpcKeepAlive.CLIENT_PING_INTERVAL.seconds, TimeUnit.SECONDS)
                 .keepAliveWithoutCalls(pingWithoutCalls)
                 .build()
