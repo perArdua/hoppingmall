@@ -68,12 +68,14 @@ class GrpcHandlerPoolServerInterceptorTest {
     private val cancelledOnServer = Semaphore(0)
     private val halfClosedOnServer = Semaphore(0)
     private val release = CountDownLatch(1)
+    private val queueTimes = ConcurrentLinkedQueue<Pair<String, Long>>()
     private var query: suspend (String) -> String = { Thread.currentThread().name }
     private lateinit var server: Server
     private lateinit var channel: ManagedChannel
 
     @BeforeEach
     fun setUp() {
+        pools.recordQueueTimes { pool, nanos -> queueTimes.add(pool to nanos) }
         val service = ServerServiceDefinition.builder(SERVICE)
             .addMethod(ServerCalls.unaryServerMethodDefinition(EmptyCoroutineContext, COMMAND) { command(it) })
             .addMethod(ServerCalls.unaryServerMethodDefinition(Dispatchers.Default, QUERY) { query(it) })
@@ -210,6 +212,59 @@ class GrpcHandlerPoolServerInterceptorTest {
         release.countDown()
         awaitIdle(commandPool)
         assertThat(started.toList()).hasSize(COMMAND_THREADS).doesNotContain("취소")
+    }
+
+    @Test
+    fun 줄에서_기다린_시간을_호출마다_한_번_풀_이름과_함께_남긴다() {
+        query = {
+            val elsewhere = withContext(Dispatchers.IO) { Thread.currentThread().name }
+            delay(5)
+            elsewhere
+        }
+        repeat(CALLS) { call(QUERY) }
+        awaitIdle(defaultPool)
+        assertThat(queueTimes.map { it.first }).hasSize(CALLS).containsOnly("default")
+
+        queueTimes.clear()
+        val calls = fillCommandPool() + send("기다림")
+        awaitQueued(commandPool, 1)
+        Thread.sleep(300)
+        assertThat(queueTimes.map { it.first }).hasSize(COMMAND_THREADS).containsOnly("command")
+        release.countDown()
+        calls.forEach { it.get(10, TimeUnit.SECONDS) }
+
+        assertThat(queueTimes.map { it.first }).hasSize(COMMAND_THREADS + 1).containsOnly("command")
+        assertThat(waitedMillis()).hasSize(1).allMatch { it in 300..60_000 }
+    }
+
+    @Test
+    fun 기다리다_시한이_지났거나_그만둔_호출도_차례가_왔을_때_기다린_시간을_남긴다() {
+        fillCommandPool()
+        val context = Context.current().withCancellation()
+        val cancelled = context.call { send("취소") }
+        val deadline = CallOptions.DEFAULT.withDeadlineAfter(1, TimeUnit.SECONDS)
+        val expired = ClientCalls.futureUnaryCall(channel.newCall(COMMAND, deadline), "늦음")
+        awaitQueued(commandPool, 2)
+        assertThat(statusOf { expired.get(10, TimeUnit.SECONDS) }).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
+        context.cancel(null)
+        assertThat(statusOf { cancelled.get(10, TimeUnit.SECONDS) }).isEqualTo(Status.Code.CANCELLED)
+        awaitCancelledOnServer(2)
+        Thread.sleep(300)
+        assertThat(queueTimes).hasSize(COMMAND_THREADS)
+
+        release.countDown()
+        awaitIdle(commandPool)
+
+        assertThat(started.toList()).hasSize(COMMAND_THREADS)
+        assertThat(queueTimes).hasSize(COMMAND_THREADS + 2)
+        assertThat(waitedMillis()).hasSize(2).allMatch { it in 300..60_000 }
+    }
+
+    @Test
+    fun 시간을_남기다_실패해도_호출은_답을_받는다() {
+        pools.recordQueueTimes { _, _ -> throw IllegalStateException("지표 실패") }
+
+        assertThat(call(QUERY)).startsWith("grpc-handler-default-")
     }
 
     @Test
@@ -422,6 +477,9 @@ class GrpcHandlerPoolServerInterceptorTest {
         assertThat(entered.tryAcquire(COMMAND_THREADS, 10, TimeUnit.SECONDS)).isTrue()
         return calls
     }
+
+    private fun waitedMillis(): List<Long> =
+        queueTimes.drop(COMMAND_THREADS).map { TimeUnit.NANOSECONDS.toMillis(it.second) }
 
     private fun send(request: String): Future<String> =
         ClientCalls.futureUnaryCall(channel.newCall(COMMAND, CallOptions.DEFAULT), request)
