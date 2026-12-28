@@ -127,6 +127,39 @@ message hoppingmall.product.ImageUrlResponse
 field hoppingmall.product.ImageUrlResponse.image_url = 1 singular string
 field hoppingmall.product.ImageUrlResponse.found = 2 singular bool
 
+service hoppingmall.product.InventoryCommandService
+rpc hoppingmall.product.InventoryCommandService/BatchReserveStock(hoppingmall.product.BatchReserveStockRequest) returns (hoppingmall.product.BatchReserveStockResponse)
+
+message hoppingmall.product.BatchReserveStockRequest
+field hoppingmall.product.BatchReserveStockRequest.request_key = 1 singular string
+field hoppingmall.product.BatchReserveStockRequest.items = 2 repeated hoppingmall.product.BatchReserveStockRequest.Item
+
+message hoppingmall.product.BatchReserveStockRequest.Item
+field hoppingmall.product.BatchReserveStockRequest.Item.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockRequest.Item.quantity = 2 singular int32
+
+message hoppingmall.product.BatchReserveStockResponse
+field hoppingmall.product.BatchReserveStockResponse.reserved = 1 singular hoppingmall.product.BatchReserveStockResponse.Reserved oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.sold_out = 2 singular hoppingmall.product.BatchReserveStockResponse.SoldOut oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.busy = 3 singular hoppingmall.product.BatchReserveStockResponse.Busy oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.budget_exceeded = 4 singular hoppingmall.product.BatchReserveStockResponse.BudgetExceeded oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.key_conflict = 5 singular hoppingmall.product.BatchReserveStockResponse.KeyConflict oneof outcome
+
+message hoppingmall.product.BatchReserveStockResponse.Reservation
+field hoppingmall.product.BatchReserveStockResponse.Reservation.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockResponse.Reservation.reservation_id = 2 singular string
+
+message hoppingmall.product.BatchReserveStockResponse.Reserved
+field hoppingmall.product.BatchReserveStockResponse.Reserved.reservations = 1 repeated hoppingmall.product.BatchReserveStockResponse.Reservation
+
+message hoppingmall.product.BatchReserveStockResponse.SoldOut
+
+message hoppingmall.product.BatchReserveStockResponse.Busy
+
+message hoppingmall.product.BatchReserveStockResponse.BudgetExceeded
+
+message hoppingmall.product.BatchReserveStockResponse.KeyConflict
+
 service hoppingmall.reservation.ReservationLinkService
 rpc hoppingmall.reservation.ReservationLinkService/CheckReservationLinks(hoppingmall.reservation.ReservationLinkRequest) returns (hoppingmall.reservation.ReservationLinkResponse)
 
