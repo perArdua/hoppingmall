@@ -1,5 +1,6 @@
 package com.hoppingmall.settlement.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
 import com.hoppingmall.settlement.exception.ServiceCommunicationException
 import com.hoppingmall.settlement.exception.ServiceRequestRejectedException

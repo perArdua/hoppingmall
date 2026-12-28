@@ -80,7 +80,9 @@ class GrpcRequestContextRegistrationTest {
         startedWith(profile, tracing = true).use { context ->
             assertThat(clientInterceptors(context)).containsExactly(
                 "TracingClientInterceptor",
-                "GrpcRequestContextClientInterceptor"
+                "GrpcRequestContextClientInterceptor",
+                "DeadlineClientInterceptor",
+                "InternalTokenClientInterceptor"
             )
         }
     }

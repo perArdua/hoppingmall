@@ -1,6 +1,7 @@
 package com.hoppingmall.user.grpc
 
 import com.hoppingmall.common.grpc.GrpcServerExceptionMappingInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.user.domain.Seller
 import com.hoppingmall.user.domain.repository.SellerRepository
 import com.hoppingmall.user.internal.InternalUserController

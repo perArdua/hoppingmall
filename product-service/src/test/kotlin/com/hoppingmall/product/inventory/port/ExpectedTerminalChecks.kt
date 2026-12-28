@@ -1,9 +1,9 @@
 package com.hoppingmall.product.inventory.port
 
+import com.hoppingmall.common.grpc.InternalTokenClientInterceptor
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.product.grpc.GrpcOrderTerminalCheckAdapter
-import com.hoppingmall.product.grpc.InternalTokenClientInterceptor
 import io.grpc.ManagedChannel
 import io.grpc.ServerCall
 import io.grpc.Status

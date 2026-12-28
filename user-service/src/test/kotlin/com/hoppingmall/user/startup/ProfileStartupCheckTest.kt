@@ -61,7 +61,9 @@ class ProfileStartupCheckTest {
                         "MetricCollectingClientInterceptor",
                         "MetricsClientInterceptor",
                         "ObservationGrpcClientInterceptor",
-                        "GrpcRequestContextClientInterceptor"
+                        "GrpcRequestContextClientInterceptor",
+                        "DeadlineClientInterceptor",
+                        "InternalTokenClientInterceptor"
                     )
                 assertThat(context.getBean(GlobalServerInterceptorRegistry::class.java).serverInterceptors.map { it.javaClass.simpleName })
                     .describedAs("%s 프로필에서 받는 gRPC 호출이 거치는 순서", profile)

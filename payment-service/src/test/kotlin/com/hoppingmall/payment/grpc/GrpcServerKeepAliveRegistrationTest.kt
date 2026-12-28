@@ -29,6 +29,7 @@ class GrpcServerKeepAliveRegistrationTest {
             AutoConfigurations.of(GrpcServerAutoConfiguration::class.java, GrpcServerFactoryAutoConfiguration::class.java)
         )
         .withPropertyValues("grpc.server.address=127.0.0.1", "grpc.server.port=0")
+        .withPropertyValues("internal.service.token=test-internal-token", "management.tracing.enabled=false")
         .withInitializer { context -> scanGrpcServerConfigs(context as BeanDefinitionRegistry) }
 
     @ParameterizedTest
