@@ -6,6 +6,7 @@ import com.google.protobuf.Descriptors.FieldDescriptor
 import com.google.protobuf.Descriptors.FileDescriptor
 import com.google.protobuf.Descriptors.ServiceDescriptor
 import com.hoppingmall.order.grpc.OrderQuery
+import com.hoppingmall.payment.grpc.PaymentCommand
 import com.hoppingmall.payment.grpc.PaymentQuery
 import com.hoppingmall.product.grpc.ProductQuery
 import com.hoppingmall.reservation.grpc.ReservationLink
@@ -25,6 +26,7 @@ class GrpcContractTest {
     private val files: List<FileDescriptor> = listOf(
         MembershipQuery.getDescriptor(),
         OrderQuery.getDescriptor(),
+        PaymentCommand.getDescriptor(),
         PaymentQuery.getDescriptor(),
         ProductQuery.getDescriptor(),
         ReservationLink.getDescriptor(),
