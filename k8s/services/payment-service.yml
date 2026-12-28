@@ -34,11 +34,15 @@ spec:
       labels:
         app: payment-service
     spec:
-      terminationGracePeriodSeconds: 45
+      terminationGracePeriodSeconds: 60
       containers:
         - name: payment-service
           image: payment-service:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           ports:
             - containerPort: 8085
             - containerPort: 9095

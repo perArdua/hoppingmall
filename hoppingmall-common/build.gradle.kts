@@ -71,4 +71,7 @@ tasks.withType<Test> {
 	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
 		.withPropertyName("mainSourcesOfEveryModule")
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.files(listOf("../k8s", "../k8s-cd", "../docker-compose.yml").map { file(it) }.filter { it.exists() })
+		.withPropertyName("deploymentManifests")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }

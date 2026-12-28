@@ -31,11 +31,15 @@ spec:
       labels:
         app: api-gateway
     spec:
-      terminationGracePeriodSeconds: 45
+      terminationGracePeriodSeconds: 60
       containers:
         - name: api-gateway
           image: api-gateway:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           ports:
             - containerPort: 8000
           env:
