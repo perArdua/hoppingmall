@@ -1,7 +1,10 @@
 package com.hoppingmall.payment.grpc
 
+import com.hoppingmall.common.grpc.GrpcHandlerPools
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
+import com.hoppingmall.payment.payment.service.PaymentCommandService
 import io.grpc.CallOptions
 import io.grpc.ClientInterceptors
 import io.grpc.ManagedChannel
@@ -11,6 +14,8 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
@@ -52,6 +57,13 @@ class GrpcRequestContextRegistrationTest {
     private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
     private val sampledInRepository = ConcurrentLinkedQueue<Boolean>()
     private val threadsInRepository = ConcurrentLinkedQueue<String>()
+    private val cancelThreads = ConcurrentLinkedQueue<String>()
+    private val paymentCommandService = mock<PaymentCommandService> {
+        on { findPaymentIdByOrderId(any()) } doAnswer {
+            cancelThreads.add(Thread.currentThread().name)
+            null
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
@@ -145,6 +157,21 @@ class GrpcRequestContextRegistrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 결제_취소는_크기가_24인_취소_풀에서_돌고_거절_지표가_등록된다(profile: String) {
+        startedWith(profile).use { context ->
+            assertThat(cancelledOver(context).hasNoPayment()).isTrue()
+
+            assertThat(cancelThreads.toList()).hasSize(1).allSatisfy { assertThat(it).startsWith("grpc-handler-payment-cancel-") }
+            assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("payment-cancel").maximumPoolSize).isEqualTo(24)
+            assertThat(
+                context.getBean(MeterRegistry::class.java).find("payment.command.rejected").counters()
+                    .associate { it.id.getTag("reason") to it.count() }
+            ).isEqualTo(mapOf("no_payment" to 1.0, "pending" to 0.0, "not_cancellable" to 0.0))
+        }
+    }
+
     private fun startedWith(profile: String, tracing: Boolean? = null): ConfigurableApplicationContext =
         SpringApplicationBuilder(TestConfig::class.java)
             .web(WebApplicationType.NONE)
@@ -170,6 +197,8 @@ class GrpcRequestContextRegistrationTest {
             }
         }
         context.registerBean(PaymentRepository::class.java, Supplier { repository })
+        context.registerBean(PaymentCommandService::class.java, Supplier { paymentCommandService })
+        context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         val scanned = PaymentServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
@@ -181,6 +210,22 @@ class GrpcRequestContextRegistrationTest {
 
     private fun clientInterceptors(context: ConfigurableApplicationContext): List<String> =
         context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }
+
+    private fun cancelledOver(context: ConfigurableApplicationContext): CancelPaymentByOrderResponse {
+        val channel = NettyChannelBuilder
+            .forAddress("127.0.0.1", context.getBean(GrpcServerProperties::class.java).port)
+            .usePlaintext()
+            .build()
+        val headers = Metadata().apply { put(InternalTokenServerInterceptor.INTERNAL_TOKEN_KEY, TOKEN) }
+        try {
+            return PaymentCommandServiceGrpc.newBlockingStub(channel)
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                .withDeadlineAfter(10, TimeUnit.SECONDS)
+                .cancelPaymentByOrder(cancelPaymentByOrderRequest { orderId = 7L })
+        } finally {
+            channel.shutdownNow()
+        }
+    }
 
     private fun statusOf(context: ConfigurableApplicationContext, token: String = TOKEN): Status.Code {
         val headers = Metadata()
