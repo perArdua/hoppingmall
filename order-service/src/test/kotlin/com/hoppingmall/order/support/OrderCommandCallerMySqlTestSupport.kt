@@ -70,6 +70,7 @@ import java.nio.charset.StandardCharsets
     OrderCancellation::class,
     OrderCreationCheck::class,
     ReservationFence::class,
+    OrderBusyExceptionHandler::class,
     OrderSagaConsumer::class,
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
@@ -91,6 +92,9 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var orderController: OrderController
+
+    @Autowired
+    private lateinit var orderBusyExceptionHandler: OrderBusyExceptionHandler
 
     @Autowired
     protected lateinit var objectMapper: ObjectMapper
@@ -168,7 +172,7 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
         mockMvc = MockMvcBuilders.standaloneSetup(orderController)
             .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver())
             .setMessageConverters(MappingJackson2HttpMessageConverter(objectMapper))
-            .setControllerAdvice(GlobalExceptionHandler(objectMapper), OrderBusyExceptionHandler(1))
+            .setControllerAdvice(GlobalExceptionHandler(objectMapper), orderBusyExceptionHandler)
             .build()
         val principal = UserPrincipal.of(BUYER_ID, "BUYER")
         SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(principal, null, principal.authorities)

@@ -48,6 +48,7 @@ abstract class OrderCreationAnswerContract : OrderCommandCallerMySqlTestSupport(
         MALFORMED_REQUEST_KEY(INTERNAL_ERROR, 1, Refused(Refusal.MALFORMED_REQUEST_KEY)),
         INVENTORY_NOT_FOUND(INTERNAL_ERROR, 1, Refused(Refusal.INVENTORY_NOT_FOUND)),
         MALFORMED_REQUEST(INTERNAL_ERROR, 1, Refused(Refusal.MALFORMED_REQUEST)),
+        CALLER_NOT_TRUSTED(INTERNAL_ERROR, 1, Refused(Refusal.CALLER_NOT_TRUSTED)),
         FAILED(INTERNAL_ERROR, 1, Failed),
         TEMPORARILY_UNAVAILABLE(INTERNAL_ERROR, 1, TemporarilyUnavailable),
         NO_CONTENT(INTERNAL_ERROR, 1, NoContent),
