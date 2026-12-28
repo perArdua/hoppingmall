@@ -495,3 +495,10 @@ jobs:
           check_result "shared-modules-test" "${{ needs.shared-modules-test.result }}"
           check_result "every-module-check" "${{ needs.every-module-check.result }}"
           check_result "error-code-check" "${{ needs.error-code-check.result }}"
+
+          if [[ "${{ needs.detect-changes.outputs.run_tests }}" == "true" \
+            && "${{ needs.shared-modules-test.result }}" != "success" \
+            && "${{ needs.every-module-check.result }}" != "success" ]]; then
+            echo "::error::모듈이 바뀌었는데 모든 모듈의 코드를 읽는 테스트가 어느 job에서도 돌지 않았습니다."
+            exit 1
+          fi
