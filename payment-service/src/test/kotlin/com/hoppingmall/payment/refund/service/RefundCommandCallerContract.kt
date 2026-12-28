@@ -194,7 +194,7 @@ abstract class RefundCommandCallerContract : MySqlJpaTestSupport() {
         CLOSE_ORDER("order-command", listOf(INCREASE_1, INCREASE_2, STATS_1, STATS_2))
     }
 
-    data class Sent(val kind: CommandKind, val productId: Long, val quantity: Long?, val requestKey: String?)
+    data class Sent(val kind: CommandKind, val productId: Long, val quantity: Long?, val requestKey: String?, val amount: Long? = null)
 
     private fun assertEventIsNotFinished(message: String) {
         assertThat(catchThrowable { consumer.handleRefundCompletionEvent(message) }).isNotNull()
@@ -204,7 +204,7 @@ abstract class RefundCommandCallerContract : MySqlJpaTestSupport() {
 
     private fun sentToOrder(): List<Long> = order.received.map { it.targetId }
 
-    private fun ReceivedCommand.toSent() = Sent(kind, targetId, quantity, requestKey)
+    private fun ReceivedCommand.toSent() = Sent(kind, targetId, quantity, requestKey, amount?.longValueExact())
 
     private fun finishedSteps(): List<String> =
         jdbcTemplate.queryForList("SELECT step FROM refund_event_log_steps", String::class.java)
@@ -217,9 +217,9 @@ abstract class RefundCommandCallerContract : MySqlJpaTestSupport() {
         val paymentId = paymentRepository.save(payment).id!!
         return """
             {"eventType":"RefundCompleted","eventId":"refund-completed-1","refundId":1,"orderId":$ORDER_ID,"paymentId":$paymentId,
-             "buyerId":$USER_ID,"refundAmount":"20000","pointRefundAmount":"0","isFullRefund":$full,"couponId":null,"items":[
+             "buyerId":$USER_ID,"refundAmount":"17000","pointRefundAmount":"0","isFullRefund":$full,"couponId":null,"items":[
              {"productId":101,"quantity":3,"refundPrice":"10000","orderItemId":11,"productPrice":"12000"},
-             {"productId":102,"quantity":2,"refundPrice":"10000"}]}
+             {"productId":102,"quantity":2,"refundPrice":"7000"}]}
         """.trimIndent()
     }
 
@@ -228,7 +228,7 @@ abstract class RefundCommandCallerContract : MySqlJpaTestSupport() {
         private const val ORDER_ID = 100L
         private val INCREASE_1 = Sent(CommandKind.INCREASE_STOCK, 101L, 3, "refund-1-item-11")
         private val INCREASE_2 = Sent(CommandKind.INCREASE_STOCK, 102L, 2, "refund-1-line-1")
-        private val STATS_1 = Sent(CommandKind.ADD_REFUND_STATS, 101L, 3, "refund-1-item-11-stat")
-        private val STATS_2 = Sent(CommandKind.ADD_REFUND_STATS, 102L, 2, "refund-1-line-1-stat")
+        private val STATS_1 = Sent(CommandKind.ADD_REFUND_STATS, 101L, 3, "refund-1-item-11-stat", 10_000)
+        private val STATS_2 = Sent(CommandKind.ADD_REFUND_STATS, 102L, 2, "refund-1-line-1-stat", 7_000)
     }
 }
