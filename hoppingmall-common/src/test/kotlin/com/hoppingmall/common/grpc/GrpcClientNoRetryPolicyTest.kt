@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("서버가 받은 gRPC 호출을 채널이 스스로 다시 보내지 않는다")
 @DisplayNameGeneration(ReplaceUnderscores::class)
+@Tag("every-module")
 class GrpcClientNoRetryPolicyTest {
 
     private val service = FailingHealthService()
