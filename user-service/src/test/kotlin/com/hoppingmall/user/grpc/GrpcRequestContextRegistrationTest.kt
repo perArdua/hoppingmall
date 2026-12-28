@@ -58,7 +58,7 @@ class GrpcRequestContextRegistrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
-    fun 받는_쪽은_예외_로그와_내부_토큰과_추적과_요청_문맥과_예외_대응을_이_순서로_한_번씩_거친다(profile: String) {
+    fun 받는_쪽은_예외_로그와_내부_토큰과_추적과_요청_문맥과_예외_대응과_처리_풀을_이_순서로_한_번씩_거친다(profile: String) {
         startedWith(profile, tracing = true).use { context ->
             assertThat(serverInterceptors(context)).containsExactly(
                 "GrpcServerErrorLogInterceptor",
@@ -66,8 +66,11 @@ class GrpcRequestContextRegistrationTest {
                 "InternalTokenServerInterceptor",
                 "TracingServerInterceptor",
                 "GrpcRequestContextServerInterceptor",
-                "GrpcServerExceptionMappingInterceptor"
+                "GrpcServerExceptionMappingInterceptor",
+                "GrpcHandlerPoolServerInterceptor"
             )
+            assertThat(context.containsBean("grpcHandlerPoolMetricsInitializer")).isTrue()
+            assertThat(context.containsBean("grpcHandlerDrain")).isTrue()
         }
     }
 
@@ -90,7 +93,8 @@ class GrpcRequestContextRegistrationTest {
                 "GrpcRequestScope",
                 "InternalTokenServerInterceptor",
                 "GrpcRequestContextServerInterceptor",
-                "GrpcServerExceptionMappingInterceptor"
+                "GrpcServerExceptionMappingInterceptor",
+                "GrpcHandlerPoolServerInterceptor"
             )
             assertThat(clientInterceptors(context))
                 .contains("GrpcRequestContextClientInterceptor")
