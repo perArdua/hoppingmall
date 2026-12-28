@@ -11,8 +11,12 @@ object ShutdownBudget {
     val WEB_REQUESTS: Duration = Duration.ofSeconds(10)
     val WEB_SERVER_STOP: Duration = Duration.ofSeconds(7)
     val BACKGROUND_TASKS: Duration = Duration.ofSeconds(5)
+
+    const val BUSY_PRODUCERS = 3
     val PRODUCER_CLOSE: Duration = Duration.ofSeconds(3)
-    val BEAN_CLOSE: Duration = Duration.ofSeconds(11)
+    val GRPC_CHANNELS: Duration = Duration.ofSeconds(2)
+    val TRACE_FLUSH: Duration = Duration.ofSeconds(10)
+    val BEAN_CLOSE: Duration = PRODUCER_CLOSE.multipliedBy(BUSY_PRODUCERS.toLong()) + GRPC_CHANNELS + TRACE_FLUSH
 
     val TOTAL: Duration = listOf(
         PRE_STOP,

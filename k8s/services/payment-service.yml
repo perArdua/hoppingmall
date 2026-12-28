@@ -34,7 +34,7 @@ spec:
       labels:
         app: payment-service
     spec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 70
       containers:
         - name: payment-service
           image: payment-service:latest

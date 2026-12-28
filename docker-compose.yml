@@ -312,7 +312,7 @@ services:
       - mimir
 
   notification-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: notification-service/Dockerfile
@@ -341,7 +341,7 @@ services:
       start_period: 60s
 
   user-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: user-service/Dockerfile
@@ -399,7 +399,7 @@ services:
         curl -fsS -o /dev/null -X PUT -H "Content-Type: image/jpeg" --data-binary @/init/default-product.jpg http://s3mock:9090/hoppingmall-product/product/images/default-product.jpg
 
   product-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: product-service/Dockerfile
@@ -433,7 +433,7 @@ services:
       start_period: 60s
 
   order-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: order-service/Dockerfile
@@ -466,7 +466,7 @@ services:
       start_period: 60s
 
   payment-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: payment-service/Dockerfile
@@ -499,7 +499,7 @@ services:
       start_period: 60s
 
   settlement-service:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: settlement-service/Dockerfile
@@ -525,7 +525,7 @@ services:
       start_period: 60s
 
   consistency-monitor:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: consistency-monitor/Dockerfile
@@ -557,7 +557,7 @@ services:
       start_period: 40s
 
   api-gateway:
-    stop_grace_period: 60s
+    stop_grace_period: 70s
     build:
       context: .
       dockerfile: api-gateway/Dockerfile

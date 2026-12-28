@@ -37,6 +37,15 @@ class ShutdownLimitManifestTest {
     }
 
     @Test
+    fun 종료_시간은_기본_파드_설정에만_있고_overlay가_바꾸지_않는다() {
+        val setting = root.resolve("k8s-cd").walk().filter { it.isFile && POD_CLOSE_SETTING.containsMatchIn(it.readText()) }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .toList()
+
+        assertThat(setting).containsExactlyInAnyOrderElementsOf(K8S_SERVICES.map { "k8s-cd/base/$it/rollout.yaml" })
+    }
+
+    @Test
     fun 쿠버네티스에서는_종료를_시작하기_전에_정한_시간만큼_요청을_더_받는다() {
         assertThat(podSpecs()).allSatisfy { (path, template) ->
             val container = template.map("spec").maps("containers").single()
@@ -111,7 +120,37 @@ class ShutdownLimitManifestTest {
         val webServerStop = Duration.ofMillis(NioEndpoint().executorTerminationTimeoutMillis + StandardContext().unloadDelay)
 
         assertThat(webServerStop).isEqualTo(ShutdownBudget.WEB_SERVER_STOP)
-        assertThat(ShutdownBudget.BEAN_CLOSE).isGreaterThan(TRACE_FLUSH_LIMIT).isGreaterThan(ShutdownBudget.PRODUCER_CLOSE)
+    }
+
+    @Test
+    fun 리스너와_작업은_느린_Kafka_발행_한_번이_끝날_만큼은_기다린다() {
+        val sendTimeouts = listOf(
+            "payment-service/src/main/kotlin/com/hoppingmall/payment/coupon/service/CouponCompensationPublisher.kt"
+                to ShutdownBudget.KAFKA_LISTENERS,
+            "hoppingmall-dlq/src/main/kotlin/com/hoppingmall/dlq/publisher/KafkaDLQMessagePublisher.kt"
+                to ShutdownBudget.BACKGROUND_TASKS
+        )
+
+        assertThat(sendTimeouts).allSatisfy { (path, budget) ->
+            val sendTimeout = SEND_TIMEOUT.findAll(root.resolve(path).readText()).single().groupValues[1].toLong()
+            assertThat(budget).describedAs(path).isGreaterThanOrEqualTo(Duration.ofSeconds(sendTimeout))
+        }
+    }
+
+    @Test
+    fun 빈을_닫는_시간은_차례로_닫히는_프로듀서와_채널과_추적의_합이다() {
+        val factoriesByModule = modules.associate { module ->
+            module.name to module.resolve("src/main/kotlin").walk().filter { it.extension == "kt" }
+                .sumOf { PRODUCER_FACTORY.findAll(it.readText()).count() }
+        }
+        val dlqRetry = 1
+
+        assertThat(factoriesByModule).containsEntry("payment-service", 2)
+        assertThat(factoriesByModule.values.max() + dlqRetry).isEqualTo(ShutdownBudget.BUSY_PRODUCERS)
+        assertThat(ShutdownBudget.BEAN_CLOSE).isEqualTo(
+            ShutdownBudget.PRODUCER_CLOSE.multipliedBy(ShutdownBudget.BUSY_PRODUCERS.toLong()) +
+                ShutdownBudget.GRPC_CHANNELS + ShutdownBudget.TRACE_FLUSH
+        )
     }
 
     @Test
@@ -148,7 +187,9 @@ class ShutdownLimitManifestTest {
 
     private companion object {
         val MARGIN: Duration = Duration.ofSeconds(5)
-        val TRACE_FLUSH_LIMIT: Duration = Duration.ofSeconds(10)
+        val POD_CLOSE_SETTING = Regex("terminationGracePeriodSeconds|preStop")
+        val SEND_TIMEOUT = Regex("""SEND_TIMEOUT_SECONDS = (\d+)L""")
+        val PRODUCER_FACTORY = Regex("""\bDefaultKafkaProducerFactory(<[^>]*>)?\(""")
         val GRPC_DEADLINE_SECONDS = Regex("""DEADLINE_SECONDS = (\d+)L""")
         val GRPC_DEADLINE_MILLIS = Regex("""withDeadlineAfter\((\d+), TimeUnit.MILLISECONDS\)""")
         val GATEWAY_TIMEOUT = Regex("""response-timeout: (\d+\w+)""")

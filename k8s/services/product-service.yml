@@ -34,7 +34,7 @@ spec:
       labels:
         app: product-service
     spec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 70
       containers:
         - name: product-service
           image: product-service:latest

@@ -31,7 +31,7 @@ spec:
       labels:
         app: settlement-service
     spec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 70
       containers:
         - name: settlement-service
           image: settlement-service:latest

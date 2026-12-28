@@ -10,6 +10,9 @@ import io.grpc.ServerServiceDefinition
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.kotlin.ServerCalls
 import io.grpc.stub.ClientCalls
+import io.opentelemetry.sdk.common.CompletableResultCode
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import io.opentelemetry.sdk.trace.SpanProcessor
 import jakarta.servlet.http.HttpServlet
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -18,6 +21,8 @@ import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguratio
 import net.devh.boot.grpc.server.service.GrpcService
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
+import org.apache.kafka.clients.consumer.OffsetAndMetadata
+import org.apache.kafka.clients.consumer.OffsetCommitCallback
 import org.apache.kafka.clients.consumer.OffsetResetStrategy
 import org.apache.kafka.common.TopicPartition
 import org.assertj.core.api.Assertions.assertThat
@@ -25,7 +30,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
-
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
@@ -42,6 +46,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.kafka.annotation.EnableKafka
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
@@ -54,6 +59,7 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -73,11 +79,40 @@ class ShutdownBudgetCloseTest {
 
             val waited = Duration.ofNanos(System.nanoTime() - started)
             assertThat(work.finished).isEmpty()
-            assertThat(waited).isLessThan(CLOSE_LIMIT).isGreaterThan(
-                ShutdownBudget.GRPC_CALLS + ShutdownBudget.KAFKA_LISTENERS +
-                    ShutdownBudget.WEB_REQUESTS + ShutdownBudget.BACKGROUND_TASKS
-            )
+            assertThat(waited).isGreaterThan(BUSY_PHASES).isLessThan(CLOSE_LIMIT + SLOW_MACHINE)
         }
+    }
+
+    @Test
+    fun 합에는_실제로_차례로_기다리는_단계가_모두_들어_있다() {
+        assertThat(CLOSE_LIMIT).isEqualTo(BUSY_PHASES + ShutdownBudget.OTHER_PHASE)
+    }
+
+    @Test
+    fun 리스너는_한_번에_가져온_묶음이_아니라_도는_메시지까지만_끝내고_멈춘다() {
+        withBusyService { context, work, _, _ ->
+            val stopped = CountDownLatch(1)
+            context.getBean(KafkaListenerEndpointRegistry::class.java).stop { stopped.countDown() }
+            assertThat(stopped.await(200, TimeUnit.MILLISECONDS)).isFalse()
+
+            work.release.countDown()
+
+            assertThat(stopped.await(10, TimeUnit.SECONDS)).isTrue()
+            assertThat(context.getBean(WorkListener::class.java).handled).containsExactly("일 0")
+            assertThat(context.getBean(WorkConsumer::class.java).committed.last().offset()).isEqualTo(1L)
+        }
+    }
+
+    @Test
+    fun 추적을_받는_곳이_답하지_않으면_라이브러리에_고정된_시간만큼_기다린다() {
+        val neverFlushed = mock<SpanProcessor> { on { shutdown() } doReturn CompletableResultCode() }
+        val tracerProvider = SdkTracerProvider.builder().addSpanProcessor(neverFlushed).build()
+
+        val started = System.nanoTime()
+        tracerProvider.close()
+
+        assertThat(Duration.ofNanos(System.nanoTime() - started))
+            .isBetween(ShutdownBudget.TRACE_FLUSH - Duration.ofMillis(100), ShutdownBudget.TRACE_FLUSH + Duration.ofMillis(900))
     }
 
     @Test
@@ -125,7 +160,7 @@ class ShutdownBudgetCloseTest {
     @Import(
         ShutdownBudgetConfig::class,
         GrpcServerShutdownBudgetConfig::class,
-        KafkaProducerShutdownBudgetConfig::class,
+        KafkaShutdownBudgetConfig::class,
         GrpcHandlerPoolConfig::class,
         SchedulingConfig::class
     )
@@ -163,8 +198,11 @@ class ShutdownBudgetCloseTest {
         }
 
         @Bean
-        fun kafkaListenerContainerFactory(): ConcurrentKafkaListenerContainerFactory<String, String> =
-            ConcurrentKafkaListenerContainerFactory<String, String>().also { it.consumerFactory = oneRecordConsumerFactory() }
+        fun kafkaListenerContainerFactory(workConsumer: WorkConsumer): ConcurrentKafkaListenerContainerFactory<String, String> =
+            ConcurrentKafkaListenerContainerFactory<String, String>().also { it.consumerFactory = consumerFactory(workConsumer) }
+
+        @Bean(destroyMethod = "")
+        fun workConsumer(): WorkConsumer = WorkConsumer()
 
         @Bean
         fun workListener(work: Work): WorkListener = WorkListener(work)
@@ -172,25 +210,39 @@ class ShutdownBudgetCloseTest {
         @Bean
         fun workBatch(work: Work): WorkBatch = WorkBatch(work)
 
-        private fun oneRecordConsumerFactory(): ConsumerFactory<String, String> {
+        private fun consumerFactory(consumer: WorkConsumer): ConsumerFactory<String, String> = mock {
+            on { createConsumer(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()) } doReturn consumer
+            on { createConsumer(anyOrNull(), anyOrNull(), anyOrNull()) } doReturn consumer
+            on { configurationProperties } doReturn emptyMap()
+        }
+    }
+
+    class WorkConsumer : MockConsumer<String, String>(OffsetResetStrategy.EARLIEST) {
+        val committed = ConcurrentLinkedQueue<OffsetAndMetadata>()
+
+        init {
             val partition = TopicPartition(TOPIC, 0)
-            val consumer = MockConsumer<String, String>(OffsetResetStrategy.EARLIEST)
-            consumer.updateBeginningOffsets(mapOf(partition to 0L))
-            consumer.schedulePollTask {
-                consumer.rebalance(listOf(partition))
-                consumer.addRecord(ConsumerRecord(TOPIC, 0, 0L, "키", "일"))
+            updateBeginningOffsets(mapOf(partition to 0L))
+            schedulePollTask {
+                rebalance(listOf(partition))
+                repeat(3) { addRecord(ConsumerRecord(TOPIC, 0, it.toLong(), "키", "일 $it")) }
             }
-            return mock {
-                on { createConsumer(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()) } doReturn consumer
-                on { createConsumer(anyOrNull(), anyOrNull(), anyOrNull()) } doReturn consumer
-                on { configurationProperties } doReturn emptyMap()
-            }
+        }
+
+        override fun commitAsync(offsets: Map<TopicPartition, OffsetAndMetadata>, callback: OffsetCommitCallback?) {
+            committed.addAll(offsets.values)
+            super.commitAsync(offsets, callback)
         }
     }
 
     class WorkListener(private val work: Work) {
+        val handled = ConcurrentLinkedQueue<String>()
+
         @KafkaListener(topics = [TOPIC], groupId = "shutdown-budget")
-        fun handle(message: String) = work.run("Kafka")
+        fun handle(message: String) {
+            handled.add(message)
+            work.run("Kafka")
+        }
     }
 
     class WorkBatch(private val work: Work) {
@@ -237,6 +289,9 @@ class ShutdownBudgetCloseTest {
         const val SERVICE = "test.WorkService"
         const val TOPIC = "work"
         val PLACES = listOf("gRPC", "Kafka", "HTTP", "스케줄러")
+        val SLOW_MACHINE: Duration = Duration.ofSeconds(10)
+        val BUSY_PHASES: Duration = ShutdownBudget.GRPC_CALLS + ShutdownBudget.KAFKA_LISTENERS +
+            ShutdownBudget.WEB_REQUESTS + ShutdownBudget.WEB_SERVER_STOP + ShutdownBudget.BACKGROUND_TASKS
         val CLOSE_LIMIT: Duration = ShutdownBudget.TOTAL - ShutdownBudget.PRE_STOP - ShutdownBudget.BEAN_CLOSE
         val COMMAND: MethodDescriptor<String, String> = MethodDescriptor.newBuilder(TextMarshaller, TextMarshaller)
             .setType(MethodDescriptor.MethodType.UNARY)

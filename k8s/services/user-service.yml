@@ -34,7 +34,7 @@ spec:
       labels:
         app: user-service
     spec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 70
       containers:
         - name: user-service
           image: user-service:latest

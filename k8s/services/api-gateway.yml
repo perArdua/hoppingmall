@@ -31,7 +31,7 @@ spec:
       labels:
         app: api-gateway
     spec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 70
       containers:
         - name: api-gateway
           image: api-gateway:latest
