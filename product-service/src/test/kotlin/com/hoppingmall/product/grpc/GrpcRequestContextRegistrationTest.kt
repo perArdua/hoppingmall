@@ -1,6 +1,10 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.GrpcHandlerPools
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
+import com.hoppingmall.product.inventory.service.InventoryCommandService
+import com.hoppingmall.product.inventory.service.ReserveDeadline
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.service.ProductStockReader
@@ -13,6 +17,8 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
@@ -54,6 +60,13 @@ class GrpcRequestContextRegistrationTest {
     private val traceIdsInDriverScope = ConcurrentLinkedQueue<String>()
     private val sampledInRepository = ConcurrentLinkedQueue<Boolean>()
     private val threadsInRepository = ConcurrentLinkedQueue<String>()
+    private val reserves = ConcurrentLinkedQueue<Pair<String, Long?>>()
+    private val inventoryCommandService = mock<InventoryCommandService> {
+        on { batchReserveStock(any(), any()) } doAnswer {
+            reserves.add(Thread.currentThread().name to ReserveDeadline.current())
+            mapOf(7L to "rsv-1")
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
@@ -147,6 +160,23 @@ class GrpcRequestContextRegistrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 예약은_크기가_48인_예약_풀에서_돌고_기한이_없는_호출은_인터셉터를_모두_거쳐도_기한이_없다(profile: String) {
+        startedWith(profile).use { context ->
+            assertThat(reservedOver(context, CallOptions.DEFAULT)).isEqualTo("rsv-1")
+            assertThat(reservedOver(context, CallOptions.DEFAULT.withDeadlineAfter(10, TimeUnit.SECONDS))).isEqualTo("rsv-1")
+
+            assertThat(reserves.map { it.first }).hasSize(2).allSatisfy { assertThat(it).startsWith("grpc-handler-inventory-reserve-") }
+            assertThat(reserves.map { it.second == null }).containsExactly(true, false)
+            assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("inventory-reserve").maximumPoolSize).isEqualTo(48)
+            assertThat(
+                context.getBean(MeterRegistry::class.java).find("inventory.command.rejected").counters()
+                    .associate { it.id.getTag("reason") to it.count() }
+            ).isEqualTo(mapOf("sold_out" to 0.0, "busy" to 0.0, "budget_exceeded" to 0.0, "key_conflict" to 0.0))
+        }
+    }
+
     private fun startedWith(profile: String, tracing: Boolean? = null): ConfigurableApplicationContext =
         SpringApplicationBuilder(TestConfig::class.java)
             .web(WebApplicationType.NONE)
@@ -174,6 +204,8 @@ class GrpcRequestContextRegistrationTest {
         context.registerBean(ProductRepository::class.java, Supplier { repository })
         context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
         context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
+        context.registerBean(InventoryCommandService::class.java, Supplier { inventoryCommandService })
+        context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         val scanned = ProductServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
@@ -185,6 +217,24 @@ class GrpcRequestContextRegistrationTest {
 
     private fun clientInterceptors(context: ConfigurableApplicationContext): List<String> =
         context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }
+
+    private fun reservedOver(context: ConfigurableApplicationContext, options: CallOptions): String {
+        val channel = NettyChannelBuilder
+            .forAddress("127.0.0.1", context.getBean(GrpcServerProperties::class.java).port)
+            .usePlaintext()
+            .build()
+        val headers = Metadata().apply { put(InternalTokenServerInterceptor.INTERNAL_TOKEN_KEY, TOKEN) }
+        try {
+            return ClientCalls.blockingUnaryCall(
+                ClientInterceptors.intercept(channel, MetadataUtils.newAttachHeadersInterceptor(headers)),
+                InventoryCommandServiceGrpc.getBatchReserveStockMethod(),
+                options,
+                InventoryCommandTestServer.reserveRequest("key-1", 7L to 1)
+            ).reserved.reservationsList.single().reservationId
+        } finally {
+            channel.shutdownNow()
+        }
+    }
 
     private fun statusOf(context: ConfigurableApplicationContext, token: String = TOKEN): Status.Code {
         val headers = Metadata()
