@@ -242,11 +242,14 @@ class GrpcHandlerPoolServerInterceptorTest {
         fillCommandPool()
         val context = Context.current().withCancellation()
         val cancelled = context.call { send("취소") }
-        val expired = CallOptions.DEFAULT.withDeadlineAfter(200, TimeUnit.MILLISECONDS)
-        assertThat(statusOf { call(COMMAND, "늦음", expired) }).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
+        val deadline = CallOptions.DEFAULT.withDeadlineAfter(1, TimeUnit.SECONDS)
+        val expired = ClientCalls.futureUnaryCall(channel.newCall(COMMAND, deadline), "늦음")
+        awaitQueued(commandPool, 2)
+        assertThat(statusOf { expired.get(10, TimeUnit.SECONDS) }).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
         context.cancel(null)
         assertThat(statusOf { cancelled.get(10, TimeUnit.SECONDS) }).isEqualTo(Status.Code.CANCELLED)
         awaitCancelledOnServer(2)
+        Thread.sleep(300)
         assertThat(queueTimes).hasSize(COMMAND_THREADS)
 
         release.countDown()
@@ -254,7 +257,7 @@ class GrpcHandlerPoolServerInterceptorTest {
 
         assertThat(started.toList()).hasSize(COMMAND_THREADS)
         assertThat(queueTimes).hasSize(COMMAND_THREADS + 2)
-        assertThat(queueTimes.map { TimeUnit.NANOSECONDS.toMillis(it.second) }.filter { it >= 200 }).hasSize(2)
+        assertThat(queueTimes.map { TimeUnit.NANOSECONDS.toMillis(it.second) }.filter { it >= 300 }).hasSize(2)
     }
 
     @Test
