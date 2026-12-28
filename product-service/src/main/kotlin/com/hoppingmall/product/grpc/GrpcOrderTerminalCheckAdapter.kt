@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort

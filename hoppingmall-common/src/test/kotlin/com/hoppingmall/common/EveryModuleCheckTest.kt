@@ -31,7 +31,7 @@ class EveryModuleCheckTest {
     }
 
     private companion object {
-        val PATH_OUTSIDE_MODULE = Regex("\"\\.\\.[/\"]")
+        val PATH_OUTSIDE_MODULE = Regex("\"\\.\\.[/\"]|parent[F]ile|user[.]dir|toAbsolute[P]ath")
         val TAG = Regex("^@Tag\\(\"every-module\"\\)", RegexOption.MULTILINE)
     }
 }

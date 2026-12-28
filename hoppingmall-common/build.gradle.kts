@@ -46,7 +46,9 @@ dependencies {
 	compileOnly("org.springframework.kafka:spring-kafka")
 	compileOnly("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 	compileOnly("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
-	compileOnly("org.springframework.boot:spring-boot-actuator")
+	compileOnly("org.springframework.boot:spring-boot-actuator-autoconfigure")
+	compileOnly("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
+	compileOnly("io.github.resilience4j:resilience4j-retry:2.2.0")
 	compileOnly("io.grpc:grpc-kotlin-stub:1.4.1")
 	compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 
@@ -56,6 +58,7 @@ dependencies {
 	testImplementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 	testImplementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
 	testImplementation("io.grpc:grpc-kotlin-stub:1.4.1")
+	testImplementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
 	testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 	testImplementation("org.springframework.boot:spring-boot-starter-validation")

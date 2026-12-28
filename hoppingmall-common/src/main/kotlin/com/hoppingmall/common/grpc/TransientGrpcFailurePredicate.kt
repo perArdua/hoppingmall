@@ -1,4 +1,4 @@
-package com.hoppingmall.order.grpc
+package com.hoppingmall.common.grpc
 
 import io.grpc.Status
 import io.grpc.StatusRuntimeException

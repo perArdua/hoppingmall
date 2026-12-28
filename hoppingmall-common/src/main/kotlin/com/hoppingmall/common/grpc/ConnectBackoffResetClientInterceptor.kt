@@ -1,4 +1,4 @@
-package com.hoppingmall.product.grpc
+package com.hoppingmall.common.grpc
 
 import io.grpc.CallOptions
 import io.grpc.Channel

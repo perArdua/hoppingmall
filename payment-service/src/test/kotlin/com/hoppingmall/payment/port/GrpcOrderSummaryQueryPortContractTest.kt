@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.port
 
+import com.hoppingmall.common.grpc.GrpcClientCallConfig
 import com.hoppingmall.common.grpc.GrpcClientRequestContextConfig
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
@@ -244,6 +245,7 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
         private fun registerGrpcBeans(context: GenericApplicationContext) {
             context.registerBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
             context.registerBean(GrpcClientRequestContextConfig::class.java, Supplier { GrpcClientRequestContextConfig() })
+            context.registerBean(GrpcClientCallConfig::class.java, Supplier { GrpcClientCallConfig() })
             context.registerBean(PaymentRepository::class.java, Supplier { mock<PaymentRepository>() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))

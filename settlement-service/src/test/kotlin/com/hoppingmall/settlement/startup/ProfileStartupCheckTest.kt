@@ -6,6 +6,7 @@ import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
 import com.github.dockerjava.api.model.Ports
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -47,6 +48,18 @@ class ProfileStartupCheckTest {
                         "hikaricp_connections_max{",
                         "hikaricp_connections_acquire_seconds_count{"
                     )
+                assertThat(context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+                    .describedAs("%s 프로필에서 보내는 gRPC 호출이 거치는 순서", profile)
+                    .containsExactly(
+                        "MetricCollectingClientInterceptor",
+                        "MetricsClientInterceptor",
+                        "ObservationGrpcClientInterceptor",
+                        "TracingClientInterceptor",
+                        "GrpcRequestContextClientInterceptor",
+                        "DeadlineClientInterceptor",
+                        "InternalTokenClientInterceptor"
+                    )
+                assertThat(context.containsBean("grpcRetry")).isFalse()
             }
     }
 

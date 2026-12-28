@@ -230,7 +230,9 @@ class GrpcHandlerPoolConfigTest {
         }
     }
 
-    private fun channel(): ManagedChannel = InProcessChannelBuilder.forName(SERVER_NAME).build()
+    private fun channel(): ManagedChannel = InProcessChannelBuilder.forName(SERVER_NAME)
+        .intercept(InternalTokenClientInterceptor(COMMON_SCAN_TOKEN))
+        .build()
 
     private fun gauge(registry: SimpleMeterRegistry, name: String, pool: String): Double =
         registry.get(name).tag("name", pool).gauge().value()

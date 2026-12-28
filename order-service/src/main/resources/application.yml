@@ -151,7 +151,7 @@ resilience4j:
         waitDuration: 500ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
-        retryExceptionPredicate: com.hoppingmall.order.grpc.TransientGrpcFailurePredicate
+        retryExceptionPredicate: com.hoppingmall.common.grpc.TransientGrpcFailurePredicate
     instances:
       product-query-grpc:
         baseConfig: grpc
