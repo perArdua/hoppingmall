@@ -74,4 +74,20 @@ tasks.withType<Test> {
 	inputs.files(listOf("../k8s", "../k8s-cd", "../docker-compose.yml").map { file(it) }.filter { it.exists() })
 		.withPropertyName("deploymentManifests")
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.file("build.gradle.kts")
+		.withPropertyName("everyModuleCheckDefinition")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+tasks.register<Test>("everyModuleCheck") {
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("every-module")
+	}
+	filter {
+		includeTestsMatching("*")
+		isFailOnNoMatchingTests = true
+	}
 }
