@@ -71,4 +71,20 @@ tasks.withType<Test> {
 	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
 		.withPropertyName("mainSourcesOfEveryModule")
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.file("build.gradle.kts")
+		.withPropertyName("everyModuleCheckDefinition")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+tasks.register<Test>("everyModuleCheck") {
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("every-module")
+	}
+	filter {
+		includeTestsMatching("*")
+		isFailOnNoMatchingTests = true
+	}
 }
