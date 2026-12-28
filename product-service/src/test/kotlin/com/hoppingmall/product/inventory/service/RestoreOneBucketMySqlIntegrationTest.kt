@@ -20,6 +20,7 @@ import java.sql.Connection
 import java.time.LocalDateTime
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @DisplayName("재고 복원이 버킷 하나만 잠그는지 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -210,6 +211,42 @@ class RestoreOneBucketMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(stocks(PRODUCT)).isEqualTo(listOf(5, 8, 4))
     }
 
+    @Test
+    fun 같은_페이지에_쓰기가_몰려_LOCK_DATA가_비는_순간이_있어도_잠긴_버킷을_빠짐없이_읽는다() {
+        seed(PRODUCT, List(8) { 10 })
+        seed(LATER_PRODUCT, List(8) { 10 })
+        val stopped = AtomicBoolean(false)
+
+        withConnectionOutsidePool { holder ->
+            lockBuckets(holder, PRODUCT, (0..7).toList())
+            val holderThread = holder.createStatement().use { statement ->
+                statement.executeQuery("SELECT PS_CURRENT_THREAD_ID()").use { it.next(); it.getLong(1) }
+            }
+            val writers = (0..2).map { bucketNo ->
+                inBackground {
+                    while (!stopped.get()) {
+                        jdbcTemplate.update(
+                            "UPDATE inventory_buckets SET stock_quantity = stock_quantity + 1 WHERE product_id = ? AND bucket_no = ?",
+                            LATER_PRODUCT, bucketNo
+                        )
+                    }
+                }
+            }
+            try {
+                repeat(300) {
+                    assertThat(
+                        bucketLocks(
+                            "SELECT LOCK_DATA FROM performance_schema.data_locks WHERE $BUCKET_ROWS AND THREAD_ID = $holderThread"
+                        )
+                    ).containsExactlyInAnyOrderElementsOf((0..7).map { it to PRODUCT })
+                }
+            } finally {
+                stopped.set(true)
+            }
+            writers.forEach { it.get(10, TimeUnit.SECONDS) }
+        }
+    }
+
     private fun restoreInTransaction(productId: Long, quantity: Int) {
         transactionTemplate.executeWithoutResult { bucketStockService.restore(productId, quantity) }
     }
@@ -254,8 +291,8 @@ class RestoreOneBucketMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         )
 
     private fun bucketLocks(sql: String): List<Pair<Int, Long>> =
-        jdbcTemplate.queryForList(sql, String::class.java).map { data ->
-            val (bucketNo, productId) = data.split(",").map { it.trim().toLong() }
+        locksWithData(sql).map { lock ->
+            val (bucketNo, productId) = lock["LOCK_DATA"].toString().split(",").map { it.trim().toLong() }
             bucketNo.toInt() to productId
         }
 

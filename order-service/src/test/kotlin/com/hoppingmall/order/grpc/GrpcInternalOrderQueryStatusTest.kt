@@ -1,6 +1,7 @@
 package com.hoppingmall.order.grpc
 
 import com.hoppingmall.common.grpc.GrpcServerExceptionMappingInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository

@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import io.grpc.ManagedChannel

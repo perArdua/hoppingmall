@@ -8,7 +8,12 @@ import com.hoppingmall.product.ProductServiceApplication
 import com.github.dockerjava.api.model.ExposedPort
 import com.github.dockerjava.api.model.PortBinding
 import com.github.dockerjava.api.model.Ports
+import io.github.resilience4j.retry.Retry
+import io.github.resilience4j.retry.RetryRegistry
+import io.grpc.Status
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
+import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -57,6 +62,35 @@ class ProfileStartupCheckTest {
                     .describedAs("%s 프로필에 등록된 DLQMetrics 빈", profile)
                     .singleElement()
                     .isInstanceOf(DefaultDLQMetrics::class.java)
+                assertThat(context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+                    .describedAs("%s 프로필에서 보내는 gRPC 호출이 거치는 순서", profile)
+                    .containsExactly(
+                        "MetricCollectingClientInterceptor",
+                        "MetricsClientInterceptor",
+                        "ObservationGrpcClientInterceptor",
+                        "TracingClientInterceptor",
+                        "GrpcRequestContextClientInterceptor",
+                        "DeadlineClientInterceptor",
+                        "InternalTokenClientInterceptor"
+                    )
+                assertThat(context.getBean(GlobalServerInterceptorRegistry::class.java).serverInterceptors.map { it.javaClass.simpleName })
+                    .describedAs("%s 프로필에서 받는 gRPC 호출이 거치는 순서", profile)
+                    .containsExactly(
+                        "GrpcServerErrorLogInterceptor",
+                        "GrpcRequestScope",
+                        "MetricCollectingServerInterceptor",
+                        "ObservationGrpcServerInterceptor",
+                        "InternalTokenServerInterceptor",
+                        "TracingServerInterceptor",
+                        "GrpcRequestContextServerInterceptor",
+                        "GrpcServerExceptionMappingInterceptor",
+                        "GrpcHandlerPoolServerInterceptor"
+                    )
+                val retry = context.getBean("grpcRetry", Retry::class.java)
+                assertThat(context.getBean(RetryRegistry::class.java).retry("grpc")).isSameAs(retry)
+                assertThat(listOf(Status.UNAVAILABLE, Status.INVALID_ARGUMENT).map { retry.retryConfig.exceptionPredicate.test(it.asRuntimeException()) })
+                    .describedAs("%s 프로필에서 gRPC 조회가 UNAVAILABLE과 INVALID_ARGUMENT를 다시 시도하는지", profile)
+                    .containsExactly(true, false)
             }
     }
 

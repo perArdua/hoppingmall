@@ -1,4 +1,4 @@
-package com.hoppingmall.user.grpc
+package com.hoppingmall.common.grpc
 
 import io.grpc.Metadata
 import io.grpc.ServerCall

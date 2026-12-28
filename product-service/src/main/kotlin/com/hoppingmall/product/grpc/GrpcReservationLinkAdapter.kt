@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.product.inventory.service.ReservationLinkPort
 import com.hoppingmall.reservation.grpc.ReservationLinkRequest
 import com.hoppingmall.reservation.grpc.ReservationLinkServiceGrpc

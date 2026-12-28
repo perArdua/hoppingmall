@@ -1,5 +1,7 @@
 package com.hoppingmall.settlement.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
+import com.hoppingmall.common.grpc.DeadlineClientInterceptor
 import com.hoppingmall.user.grpc.SellerByUserIdRequest
 import com.hoppingmall.user.grpc.SellerQueryServiceGrpc
 import com.hoppingmall.user.grpc.SellerResponse

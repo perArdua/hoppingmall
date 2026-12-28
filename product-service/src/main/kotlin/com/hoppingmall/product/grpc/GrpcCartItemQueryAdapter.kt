@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.grpc.CartItemQueryServiceGrpc
 import com.hoppingmall.order.grpc.Empty
 import com.hoppingmall.product.statistics.port.CartAggregation

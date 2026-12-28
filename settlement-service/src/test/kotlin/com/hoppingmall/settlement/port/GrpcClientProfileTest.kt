@@ -3,6 +3,8 @@ package com.hoppingmall.settlement.port
 import com.google.protobuf.ByteString
 import com.hoppingmall.common.grpc.GrpcServerErrorLogConfig
 import com.hoppingmall.common.grpc.GrpcServerHealthConfig
+import com.hoppingmall.common.grpc.GrpcServerInternalTokenConfig
+import com.hoppingmall.common.grpc.GrpcServerTelemetryConfig
 import com.hoppingmall.order.grpc.CompletedRefundListResponse
 import com.hoppingmall.order.grpc.CompletedRefundResponse
 import com.hoppingmall.order.grpc.OrderItemListResponse
@@ -94,6 +96,21 @@ class GrpcClientProfileTest {
 
     @ParameterizedTest
     @ValueSource(strings = [DOCKER, K8S])
+    fun 추적을_꺼_둔_운영_설정에서도_보내는_쪽은_추적까지_이_순서로_한_번씩_거친다(profile: String) {
+        val beans = startedWith(profile).beans
+
+        assertThat(beans.environment.getProperty("management.tracing.enabled")).isEqualTo("false")
+        assertThat(beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+            .containsExactly(
+                "TracingClientInterceptor",
+                "GrpcRequestContextClientInterceptor",
+                "DeadlineClientInterceptor",
+                "InternalTokenClientInterceptor"
+            )
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [DOCKER, K8S])
     fun 사용자_id가_없으면_머리말을_비워_둔다(profile: String) {
         val context = startedWith(profile)
         context.callee.answers(SettlementQuery.SELLER.bytes)
@@ -156,6 +173,8 @@ class GrpcClientProfileTest {
 
         assertThat(beans.getBeansOfType(GrpcServerErrorLogConfig::class.java)).isEmpty()
         assertThat(beans.getBeansOfType(GrpcServerHealthConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerInternalTokenConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerTelemetryConfig::class.java)).isEmpty()
     }
 
     @Test

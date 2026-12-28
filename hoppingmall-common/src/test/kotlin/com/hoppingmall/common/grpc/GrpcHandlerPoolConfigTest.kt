@@ -253,7 +253,9 @@ class GrpcHandlerPoolConfigTest {
         }
     }
 
-    private fun channel(): ManagedChannel = InProcessChannelBuilder.forName(SERVER_NAME).build()
+    private fun channel(): ManagedChannel = InProcessChannelBuilder.forName(SERVER_NAME)
+        .intercept(InternalTokenClientInterceptor(COMMON_SCAN_TOKEN))
+        .build()
 
     private fun queueTimer(registry: SimpleMeterRegistry, pool: String): Timer =
         registry.get("executor.idle").tag("name", pool).timer()
