@@ -4,6 +4,7 @@ import com.hoppingmall.common.grpc.GrpcHandlerPools
 import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
+import com.hoppingmall.payment.payment.exception.PaymentNotFoundException
 import com.hoppingmall.payment.payment.service.PaymentCommandService
 import io.grpc.CallOptions
 import io.grpc.ClientInterceptors
@@ -60,8 +61,12 @@ class GrpcRequestContextRegistrationTest {
     private val cancelThreads = ConcurrentLinkedQueue<String>()
     private val paymentCommandService = mock<PaymentCommandService> {
         on { findPaymentIdByOrderId(any()) } doAnswer {
-            cancelThreads.add(Thread.currentThread().name)
-            null
+            cancelThreads.add("조회 " + Thread.currentThread().name)
+            1L
+        }
+        on { cancelOrConfirmCancelled(any()) } doAnswer {
+            cancelThreads.add("취소 " + Thread.currentThread().name)
+            throw PaymentNotFoundException()
         }
     }
 
@@ -163,7 +168,10 @@ class GrpcRequestContextRegistrationTest {
         startedWith(profile).use { context ->
             assertThat(cancelledOver(context).hasNoPayment()).isTrue()
 
-            assertThat(cancelThreads.toList()).hasSize(1).allSatisfy { assertThat(it).startsWith("grpc-handler-payment-cancel-") }
+            assertThat(cancelThreads.toList()).satisfiesExactly(
+                { assertThat(it).startsWith("조회 grpc-handler-payment-cancel-") },
+                { assertThat(it).startsWith("취소 grpc-handler-payment-cancel-") }
+            )
             assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("payment-cancel").maximumPoolSize).isEqualTo(24)
             assertThat(
                 context.getBean(MeterRegistry::class.java).find("payment.command.rejected").counters()
