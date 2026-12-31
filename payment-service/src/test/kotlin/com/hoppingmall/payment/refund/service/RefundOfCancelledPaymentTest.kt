@@ -17,6 +17,7 @@ import com.hoppingmall.payment.refund.domain.repository.RefundEventLogRepository
 import com.hoppingmall.payment.refund.dto.event.RefundCompletedEvent
 import com.hoppingmall.payment.refund.dto.event.RefundItemEvent
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -123,6 +124,25 @@ class RefundOfCancelledPaymentTest {
         verify(couponCommandService, times(1)).restoreCouponByOrder(ORDER_ID)
         assertRestDoneOnce(isFullRefund = true)
         assertThat(payment.status).isEqualTo(PaymentStatus.REFUNDED)
+    }
+
+    @Test
+    fun 성공한_결제의_전체_환불이_재고_호출에서_한_번_실패해도_다시_오면_재고를_돌리고_주문을_닫는다() {
+        val payment = givenPayment(PaymentStatus.SUCCESS)
+        whenever(inventoryCommandPort.increaseStock(PRODUCT_ID, 3, REQUEST_KEY))
+            .thenThrow(RuntimeException("재고 호출 실패"))
+            .thenAnswer { }
+
+        assertThatThrownBy { consumer.processRefundCompletion(refundEvent(isFullRefund = true)) }
+            .isInstanceOf(RuntimeException::class.java)
+        assertThat(payment.status).isEqualTo(PaymentStatus.REFUNDED)
+        verifyNoInteractions(orderCommandPort)
+
+        consumer.processRefundCompletion(refundEvent(isFullRefund = true))
+
+        verify(inventoryCommandPort, times(2)).increaseStock(PRODUCT_ID, 3, REQUEST_KEY)
+        verify(orderCommandPort, times(1)).cancelOrder(ORDER_ID)
+        assertRestDoneOnce(isFullRefund = true)
     }
 
     @Test
