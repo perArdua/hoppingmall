@@ -66,7 +66,9 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
             true
         }
         whenever(kafkaEventMapper.readValue(eq(MESSAGE), eq(PaymentCompletedEvent::class.java))).thenAnswer {
-            PaymentCompletedEvent(PAYMENT_ID, orderId(), BUYER_ID, BigDecimal("30000"), TRANSACTION_ID)
+            PaymentCompletedEvent(
+                paymentId = PAYMENT_ID, orderId = orderId(), userId = BUYER_ID, amount = BigDecimal("30000"), transactionId = TRANSACTION_ID
+            )
         }
         val transactionTemplate = TransactionTemplate(transactionManager)
         consumer = OrderSagaConsumer(
