@@ -71,7 +71,6 @@ dependencies {
 }
 
 tasks.withType<Test> {
-	testLogging.showStandardStreams = true
 	useJUnitPlatform()
 	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
 		.withPropertyName("mainSourcesOfEveryModule")

@@ -40,6 +40,7 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
+import org.testcontainers.utility.MountableFile
 import org.yaml.snakeyaml.Yaml
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -117,17 +118,6 @@ class GrpcAlertRuleTest {
         }
     }
 
-    @Test
-    fun 임시_확인_규칙마다_평가_결과를_찍는다() {
-        val old = ALERTS.readText().replace("\r\n", "\n").replace("              instant: true\n              range: false\n", "")
-        Monitoring(::scrape, old).use { monitoring ->
-            Traffic().use {
-                Thread.sleep(150_000)
-                monitoring.printEvery()
-            }
-        }
-    }
-
     private fun scrape(): String = context.getBean(PrometheusMeterRegistry::class.java).scrape()
 
     private fun seriesOf(scrape: String, method: MethodDescriptor<*, *>): List<String> =
@@ -162,7 +152,7 @@ class GrpcAlertRuleTest {
         }
     }
 
-    private class Monitoring(scrape: () -> String, alerts: String = ALERTS.readText()) : AutoCloseable {
+    private class Monitoring(scrape: () -> String) : AutoCloseable {
         private val metrics = HttpServer.create(InetSocketAddress(0), 0).apply {
             createContext("/metrics") { exchange ->
                 val body = scrape().toByteArray()
@@ -188,7 +178,7 @@ class GrpcAlertRuleTest {
             grafana = GenericContainer(GRAFANA)
                 .withNetwork(network)
                 .withExposedPorts(3000)
-                .withCopyToContainer(Transferable.of(alerts), "/etc/grafana/provisioning/alerting/alerts.yml")
+                .withCopyFileToContainer(MountableFile.forHostPath(ALERTS.absolutePath), "/etc/grafana/provisioning/alerting/alerts.yml")
                 .withCopyToContainer(Transferable.of(DATASOURCE), "/etc/grafana/provisioning/datasources/datasources.yml")
                 .withEnv("GF_AUTH_ANONYMOUS_ENABLED", "true")
                 .withEnv("GF_AUTH_ANONYMOUS_ORG_ROLE", "Admin")
@@ -209,14 +199,6 @@ class GrpcAlertRuleTest {
                 Thread.sleep(2_000)
             }
             error("경보가 되지 않았습니다: $last")
-        }
-
-        fun printEvery() {
-            val url = "http://${grafana.host}:${grafana.getMappedPort(3000)}/api/prometheus/grafana/api/v1/rules"
-            val body = http.send(HttpRequest.newBuilder(URI(url)).build(), HttpResponse.BodyHandlers.ofString()).body()
-            ObjectMapper().readTree(body).path("data").path("groups").flatMap { it.path("rules") }.forEach {
-                println("PROBE ${it.path("name").asText()} | ${it.path("health").asText()} | ${it.path("lastError").asText("")} | ${it.path("alerts").map { a -> a.path("state").asText() }}")
-            }
         }
 
         private fun rules(): List<JsonNode> {
