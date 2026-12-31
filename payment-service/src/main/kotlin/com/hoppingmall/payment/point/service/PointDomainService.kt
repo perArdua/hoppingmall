@@ -23,7 +23,7 @@ class PointDomainService(
     }
 
     private fun ensurePointExists(userId: Long) {
-        if (pointRepository.findByUserId(userId) != null) return
+        if (pointRepository.existsByUserId(userId)) return
 
         val newTx = TransactionTemplate(txManager).apply {
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
