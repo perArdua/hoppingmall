@@ -130,7 +130,7 @@ resilience4j:
           - org.springframework.web.client.HttpClientErrorException$NotFound
           - org.springframework.web.client.HttpClientErrorException$BadRequest
           - org.springframework.web.client.HttpClientErrorException$TooManyRequests
-        ignoreExceptionPredicate: com.hoppingmall.order.port.ReservationKeyConflictPredicate
+        ignoreExceptionPredicate: com.hoppingmall.order.port.InventoryRefusalPredicate
       payment-command:
         baseConfig: default
         ignoreExceptionPredicate: com.hoppingmall.order.port.PaymentCancelInProgressPredicate
