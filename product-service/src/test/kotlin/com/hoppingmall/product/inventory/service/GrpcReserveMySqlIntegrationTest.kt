@@ -243,15 +243,8 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     fun 허가보다_많이_몰려도_거절하지_않고_먼저_온_예약이_재고를_얻으며_늦게_온_예약만_재고_부족을_받는다() {
         seed(PRODUCT)
         reserveThreads = 12
-        val arrivals = withConnectionOutsidePool { holder ->
-            lockBuckets(holder, PRODUCT)
-            val first = List(PERMITS) { arrive(it) }
-            await().atMost(Duration.ofSeconds(10)).until { lockWaitCount(BUCKETS) >= PERMITS }
-            first + List(BUYERS - PERMITS) { index ->
-                arrive(PERMITS + index).also {
-                    await().pollInterval(Duration.ofMillis(2)).atMost(Duration.ofSeconds(10)).until { gate.waiting() == index + 1 }
-                }
-            }
+        val arrivals = whileAllPermitsAreTaken {
+            arriveInOrder(List(BUYERS) { QUANTITY })
         }
 
         val outcomes = arrivals.map { it.get(20, TimeUnit.SECONDS).outcomeCase }
@@ -267,23 +260,29 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     fun 남은_재고보다_많이_원하는_예약만_줄에서_재고_부족을_듣고_살_수_있는_예약은_차례를_기다려_산다() {
         seed(PRODUCT)
         reserveThreads = 12
-        val (small, large) = withConnectionOutsidePool { holder ->
-            lockBuckets(holder, PRODUCT)
-            repeat(PERMITS) { arrive(it, quantity = 1) }
-            await().atMost(Duration.ofSeconds(10)).until { lockWaitCount(BUCKETS) >= PERMITS }
-            val large = List(3) { arrive(PERMITS + it, quantity = TOTAL) }
-            val small = List(3) { arrive(PERMITS + 3 + it, quantity = 1) }
-            await().atMost(Duration.ofSeconds(10)).until { gate.waiting() == 6 }
-            small to large
-        }
+        val quantities = List(PERMITS) { 1 } + listOf(TOTAL, TOTAL, 1, TOTAL, 1)
+        val arrivals = whileAllPermitsAreTaken { arriveInOrder(quantities) }
+        val outcomes = quantities.zip(arrivals.map { it.get(20, TimeUnit.SECONDS).outcomeCase })
 
-        assertThat(small.map { it.get(20, TimeUnit.SECONDS).outcomeCase }).containsOnly(OutcomeCase.RESERVED)
-        assertThat(large.map { it.get(20, TimeUnit.SECONDS).outcomeCase }).containsOnly(OutcomeCase.SOLD_OUT)
-        assertThat(stock(PRODUCT)).isEqualTo(TOTAL - PERMITS - 3)
+        assertThat(outcomes.filter { it.first == 1 }.map { it.second }).containsOnly(OutcomeCase.RESERVED)
+        assertThat(outcomes.filter { it.first == TOTAL }.map { it.second }).containsOnly(OutcomeCase.SOLD_OUT)
+        assertThat(stock(PRODUCT)).isEqualTo(TOTAL - PERMITS - 2)
     }
 
-    private fun arrive(order: Int, quantity: Int = QUANTITY): Future<BatchReserveStockResponse> =
-        executor.submit<BatchReserveStockResponse> { reserve("arrival-$order", PRODUCT to quantity) }
+    private fun <T> whileAllPermitsAreTaken(block: () -> T): T {
+        val holders = List(gate.permits) { gate.lineUp(mapOf(PRODUCT to 1)) }
+        return try {
+            block()
+        } finally {
+            holders.forEach(gate::leave)
+        }
+    }
+
+    private fun arriveInOrder(quantities: List<Int>): List<Future<BatchReserveStockResponse>> = quantities.mapIndexed { index, quantity ->
+        executor.submit<BatchReserveStockResponse> { reserve("arrival-$index", PRODUCT to quantity) }.also {
+            await().pollInterval(Duration.ofMillis(2)).atMost(Duration.ofSeconds(10)).until { gate.waiting() == index + 1 }
+        }
+    }
 
     private fun reserve(
         key: String,
