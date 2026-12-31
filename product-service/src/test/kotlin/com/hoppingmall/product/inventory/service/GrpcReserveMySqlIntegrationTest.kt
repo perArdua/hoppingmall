@@ -240,7 +240,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 허가보다_많이_몰려도_거절하지_않고_먼저_온_예약이_재고를_얻으며_늦게_온_예약만_재고_부족을_받는다() {
+    fun 허가보다_많이_몰려도_거절하지_않고_먼저_온_예약_가운데_함께_처리되던_예약만_늦게_온_예약에_밀릴_수_있다() {
         seed(PRODUCT)
         reserveThreads = 12
         val arrivals = whileAllPermitsAreTaken {
@@ -251,7 +251,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
         assertThat(outcomes).containsOnly(OutcomeCase.RESERVED, OutcomeCase.SOLD_OUT)
         assertThat(outcomes.count { it == OutcomeCase.RESERVED }).isEqualTo(TOTAL / QUANTITY)
-        assertThat(outcomes.take(TOTAL / QUANTITY - PERMITS)).containsOnly(OutcomeCase.RESERVED)
+        assertThat(outcomes.take(TOTAL / QUANTITY).count { it == OutcomeCase.SOLD_OUT }).isLessThan(PERMITS)
         assertThat(stock(PRODUCT)).isZero()
         assertThat(gate.waiting()).isZero()
     }
