@@ -25,7 +25,6 @@ import org.springframework.core.env.MapPropertySource
     GrpcClientCallConfig::class,
     GrpcClientKeepAliveConfig::class,
     GrpcClientRequestContextConfig::class,
-    HttpInventoryCommandAdapter::class,
     GrpcInventoryCommandAdapter::class
 )
 class GrpcCommandTransport {
@@ -48,10 +47,7 @@ class GrpcCommandTransport {
                 environment.propertySources.addFirst(
                     MapPropertySource(
                         "inventoryCalleeAddress",
-                        mapOf(
-                            "grpc.client.product-service.address" to inventoryCallee.grpcAddress,
-                            "services.product-service.url" to inventoryCallee.httpUrl
-                        )
+                        mapOf("grpc.client.product-service.address" to inventoryCallee.grpcAddress)
                     )
                 )
             }

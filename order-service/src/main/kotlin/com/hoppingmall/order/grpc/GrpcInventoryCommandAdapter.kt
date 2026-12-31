@@ -3,60 +3,95 @@ package com.hoppingmall.order.grpc
 import com.hoppingmall.common.CommonErrorCode
 import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.common.grpc.GrpcErrorTrailers
+import com.hoppingmall.common.grpc.TransientGrpcFailurePredicate
 import com.hoppingmall.idempotency.IdempotencyRequestContext
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.InventoryBusyException
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.InventoryRefusalStatus
 import com.hoppingmall.order.port.InventoryRequestRefusedException
 import com.hoppingmall.order.port.InventorySoldOutException
 import com.hoppingmall.order.port.ReservationKeyConflictException
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsResponse
+import com.hoppingmall.product.grpc.BatchCancelReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelReservationsResponse
+import com.hoppingmall.product.grpc.BatchConfirmReservationsRequest
+import com.hoppingmall.product.grpc.BatchConfirmReservationsResponse
 import com.hoppingmall.product.grpc.BatchReserveStockRequest
 import com.hoppingmall.product.grpc.BatchReserveStockResponse
+import com.hoppingmall.product.grpc.IncreaseStockRequest
 import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
+import io.github.resilience4j.retry.annotation.Retry
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import net.devh.boot.grpc.client.inject.GrpcClient
 import org.slf4j.LoggerFactory
-import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-@Primary
 @Component
 class GrpcInventoryCommandAdapter(
-    @GrpcClient("product-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub,
-    private val httpAdapter: HttpInventoryCommandAdapter
+    @GrpcClient("product-service", interceptors = [ConnectBackoffResetClientInterceptor::class]) private val stub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub
 ) : InventoryCommandPort {
 
     private val log = LoggerFactory.getLogger(GrpcInventoryCommandAdapter::class.java)
 
+    private val noAnswer = TransientGrpcFailurePredicate()
+
     @CircuitBreaker(name = "inventory-command")
     override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> {
         val request = reserveRequest(items)
-        val response = try {
-            reserveResendingOnce(request)
-        } catch (e: StatusRuntimeException) {
-            throw refusalIn(e) ?: e
-        }
-        return reservationIdsIn(response)
+        return reservationIdsIn(readingRefusals { reserveResendingOnce(request) })
     }
 
-    override fun decreaseStock(productId: Long, quantity: Int) = httpAdapter.decreaseStock(productId, quantity)
+    @CircuitBreaker(name = "inventory-command")
+    @Retry(name = "inventory-confirm")
+    override fun confirmReservations(reservationIds: List<String>): Boolean {
+        val request = BatchConfirmReservationsRequest.newBuilder().addAllReservationIds(reservationIds).build()
+        val response = readingRefusals { stubForOneAttempt().batchConfirmReservations(request) }
+        return when (response.outcomeCase) {
+            BatchConfirmReservationsResponse.OutcomeCase.CONFIRMED -> true
+            BatchConfirmReservationsResponse.OutcomeCase.NOT_CONFIRMABLE -> false
+            BatchConfirmReservationsResponse.OutcomeCase.OUTCOME_NOT_SET, null ->
+                throw RuntimeException("재고 확정 응답 없음: reservationIds=$reservationIds")
+        }
+    }
 
-    override fun increaseStock(productId: Long, quantity: Int, requestKey: String) =
-        httpAdapter.increaseStock(productId, quantity, requestKey)
+    @CircuitBreaker(name = "inventory-command")
+    override fun cancelReservations(reservationIds: List<String>) {
+        val request = BatchCancelReservationsRequest.newBuilder().addAllReservationIds(reservationIds).build()
+        val response = readingRefusals { stubForOneAttempt().batchCancelReservations(request) }
+        when (response.outcomeCase) {
+            BatchCancelReservationsResponse.OutcomeCase.DONE -> return
+            BatchCancelReservationsResponse.OutcomeCase.BUSY -> throw InventoryBusyException(INVENTORY_BUSY)
+            BatchCancelReservationsResponse.OutcomeCase.OUTCOME_NOT_SET, null ->
+                throw RuntimeException("예약 취소 응답 없음: reservationIds=$reservationIds")
+        }
+    }
 
-    override fun reserveStock(productId: Long, quantity: Int): String = httpAdapter.reserveStock(productId, quantity)
+    @CircuitBreaker(name = "inventory-command")
+    override fun cancelConfirmedReservations(reservationIds: List<String>) {
+        val request = BatchCancelConfirmedReservationsRequest.newBuilder().addAllReservationIds(reservationIds).build()
+        val response = readingRefusals { stubForOneAttempt().batchCancelConfirmedReservations(request) }
+        when (response.outcomeCase) {
+            BatchCancelConfirmedReservationsResponse.OutcomeCase.DONE -> return
+            BatchCancelConfirmedReservationsResponse.OutcomeCase.BUSY -> throw InventoryBusyException(INVENTORY_BUSY)
+            BatchCancelConfirmedReservationsResponse.OutcomeCase.OUTCOME_NOT_SET, null ->
+                throw RuntimeException("확정된 예약 취소 응답 없음: reservationIds=$reservationIds")
+        }
+    }
 
-    override fun confirmReservations(reservationIds: List<String>): Boolean = httpAdapter.confirmReservations(reservationIds)
-
-    override fun cancelReservations(reservationIds: List<String>) = httpAdapter.cancelReservations(reservationIds)
-
-    override fun cancelConfirmedReservations(reservationIds: List<String>) =
-        httpAdapter.cancelConfirmedReservations(reservationIds)
+    @CircuitBreaker(name = "inventory-command")
+    override fun increaseStock(productId: Long, quantity: Int, requestKey: String) {
+        val request = IncreaseStockRequest.newBuilder()
+            .setProductId(productId)
+            .setQuantity(quantity)
+            .setRequestKey(requestKey)
+            .build()
+        readingRefusals { stubForOneAttempt().increaseStock(request) }
+    }
 
     private fun reserveRequest(items: List<Pair<Long, Int>>): BatchReserveStockRequest =
         BatchReserveStockRequest.newBuilder()
@@ -72,13 +107,23 @@ class GrpcInventoryCommandAdapter(
         try {
             reserve(request)
         } catch (e: StatusRuntimeException) {
-            if (e.status.code !in RESENT_ON) throw e
+            if (!noAnswer.test(e)) throw e
             log.warn("배치 재고 예약 답을 받지 못함, 같은 요청 키로 한 번 다시 보냄: requestKey={}, status={}", request.requestKey, e.status)
             reserve(request)
         }
 
     private fun reserve(request: BatchReserveStockRequest): BatchReserveStockResponse =
-        stub.withDeadlineAfter(RESERVE_DEADLINE_SECONDS, TimeUnit.SECONDS).batchReserveStock(request)
+        stubForOneAttempt().batchReserveStock(request)
+
+    private fun stubForOneAttempt(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub =
+        stub.withDeadlineAfter(ATTEMPT_DEADLINE_SECONDS, TimeUnit.SECONDS)
+
+    private fun <T> readingRefusals(call: () -> T): T =
+        try {
+            call()
+        } catch (e: StatusRuntimeException) {
+            throw refusalIn(e) ?: e
+        }
 
     private fun reservationIdsIn(response: BatchReserveStockResponse): Map<Long, String> =
         when (response.outcomeCase) {
@@ -106,10 +151,9 @@ class GrpcInventoryCommandAdapter(
     }
 
     companion object {
-        private const val RESERVE_DEADLINE_SECONDS = 6L
+        private const val ATTEMPT_DEADLINE_SECONDS = 6L
         private const val INVENTORY_BUSY = "INV005"
         private const val INVENTORY_BUDGET_EXCEEDED = "INV006"
-        private val RESENT_ON = setOf(Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED)
         private val STORAGE_CONFLICTS = setOf(CommonErrorCode.INVALID_STATE.code, CommonErrorCode.DUPLICATE_RESOURCE.code)
     }
 }

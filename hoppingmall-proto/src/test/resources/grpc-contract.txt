@@ -151,6 +151,10 @@ field hoppingmall.product.ImageUrlResponse.found = 2 singular bool
 
 service hoppingmall.product.InventoryCommandService
 rpc hoppingmall.product.InventoryCommandService/BatchReserveStock(hoppingmall.product.BatchReserveStockRequest) returns (hoppingmall.product.BatchReserveStockResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchConfirmReservations(hoppingmall.product.BatchConfirmReservationsRequest) returns (hoppingmall.product.BatchConfirmReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchCancelReservations(hoppingmall.product.BatchCancelReservationsRequest) returns (hoppingmall.product.BatchCancelReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchCancelConfirmedReservations(hoppingmall.product.BatchCancelConfirmedReservationsRequest) returns (hoppingmall.product.BatchCancelConfirmedReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/IncreaseStock(hoppingmall.product.IncreaseStockRequest) returns (hoppingmall.product.IncreaseStockResponse)
 
 message hoppingmall.product.BatchReserveStockRequest
 field hoppingmall.product.BatchReserveStockRequest.request_key = 1 singular string
@@ -181,6 +185,46 @@ message hoppingmall.product.BatchReserveStockResponse.Busy
 message hoppingmall.product.BatchReserveStockResponse.BudgetExceeded
 
 message hoppingmall.product.BatchReserveStockResponse.KeyConflict
+
+message hoppingmall.product.BatchConfirmReservationsRequest
+field hoppingmall.product.BatchConfirmReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchConfirmReservationsResponse
+field hoppingmall.product.BatchConfirmReservationsResponse.confirmed = 1 singular hoppingmall.product.BatchConfirmReservationsResponse.Confirmed oneof outcome
+field hoppingmall.product.BatchConfirmReservationsResponse.not_confirmable = 2 singular hoppingmall.product.BatchConfirmReservationsResponse.NotConfirmable oneof outcome
+
+message hoppingmall.product.BatchConfirmReservationsResponse.Confirmed
+
+message hoppingmall.product.BatchConfirmReservationsResponse.NotConfirmable
+
+message hoppingmall.product.BatchCancelReservationsRequest
+field hoppingmall.product.BatchCancelReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchCancelReservationsResponse
+field hoppingmall.product.BatchCancelReservationsResponse.done = 1 singular hoppingmall.product.BatchCancelReservationsResponse.Done oneof outcome
+field hoppingmall.product.BatchCancelReservationsResponse.busy = 2 singular hoppingmall.product.BatchCancelReservationsResponse.Busy oneof outcome
+
+message hoppingmall.product.BatchCancelReservationsResponse.Done
+
+message hoppingmall.product.BatchCancelReservationsResponse.Busy
+
+message hoppingmall.product.BatchCancelConfirmedReservationsRequest
+field hoppingmall.product.BatchCancelConfirmedReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse
+field hoppingmall.product.BatchCancelConfirmedReservationsResponse.done = 1 singular hoppingmall.product.BatchCancelConfirmedReservationsResponse.Done oneof outcome
+field hoppingmall.product.BatchCancelConfirmedReservationsResponse.busy = 2 singular hoppingmall.product.BatchCancelConfirmedReservationsResponse.Busy oneof outcome
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse.Done
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse.Busy
+
+message hoppingmall.product.IncreaseStockRequest
+field hoppingmall.product.IncreaseStockRequest.product_id = 1 singular int64
+field hoppingmall.product.IncreaseStockRequest.quantity = 2 singular int32
+field hoppingmall.product.IncreaseStockRequest.request_key = 3 singular string
+
+message hoppingmall.product.IncreaseStockResponse
 
 service hoppingmall.reservation.ReservationLinkService
 rpc hoppingmall.reservation.ReservationLinkService/CheckReservationLinks(hoppingmall.reservation.ReservationLinkRequest) returns (hoppingmall.reservation.ReservationLinkResponse)

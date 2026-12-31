@@ -3,6 +3,7 @@ package com.hoppingmall.product.grpc
 import com.hoppingmall.common.grpc.GrpcHandlerPools
 import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
+import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
@@ -61,11 +62,22 @@ class GrpcRequestContextRegistrationTest {
     private val sampledInRepository = ConcurrentLinkedQueue<Boolean>()
     private val threadsInRepository = ConcurrentLinkedQueue<String>()
     private val reserves = ConcurrentLinkedQueue<Pair<String, Long?>>()
+    private val stockCommandThreads = ConcurrentLinkedQueue<Pair<String, String>>()
     private val inventoryCommandService = mock<InventoryCommandService> {
         on { batchReserveStock(any(), any()) } doAnswer {
             reserves.add(Thread.currentThread().name to ReserveDeadline.current())
             mapOf(7L to "rsv-1")
         }
+        on { confirmReservations(any()) } doAnswer {
+            record("confirm")
+            true
+        }
+        on { cancelReservations(any()) } doAnswer { record("cancel") }
+        on { cancelConfirmedReservations(any()) } doAnswer { record("cancelConfirmed") }
+        on { increaseStock(any(), any()) } doAnswer { record("increase") }
+    }
+    private val appliedRequestKeyGuard = mock<AppliedRequestKeyGuard> {
+        on { applyOnce(any(), any(), any()) } doAnswer { it.getArgument<() -> Unit>(2).invoke() }
     }
 
     @ParameterizedTest
@@ -171,9 +183,41 @@ class GrpcRequestContextRegistrationTest {
             assertThat(reserves.map { it.second == null }).containsExactly(true, false)
             assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("inventory-reserve").maximumPoolSize).isEqualTo(48)
             assertThat(
-                context.getBean(MeterRegistry::class.java).find("inventory.command.rejected").counters()
+                context.getBean(MeterRegistry::class.java).find("inventory.command.rejected").tag("command", "reserve").counters()
                     .associate { it.id.getTag("reason") to it.count() }
             ).isEqualTo(mapOf("sold_out" to 0.0, "busy" to 0.0, "budget_exceeded" to 0.0, "key_conflict" to 0.0))
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 두_취소는_크기가_112인_취소_풀에서_확정과_증가는_24인_명령_풀에서_일하고_거절_지표가_0으로_있다(profile: String) {
+        startedWith(profile).use { context ->
+            over(context) { it.batchCancelReservations(InventoryCommandTestServer.cancelRequest("rsv-1")) }
+            over(context) { it.batchCancelConfirmedReservations(InventoryCommandTestServer.cancelConfirmedRequest("rsv-1")) }
+            over(context) { it.batchConfirmReservations(InventoryCommandTestServer.confirmRequest("rsv-1")) }
+            over(context) { it.increaseStock(InventoryCommandTestServer.increaseRequest(7L, 1, "key-1")) }
+
+            assertThat(stockCommandThreads.map { it.first to it.second.substringBeforeLast("-") }).containsExactly(
+                "cancel" to "grpc-handler-inventory-cancel",
+                "cancelConfirmed" to "grpc-handler-inventory-cancel",
+                "confirm" to "grpc-handler-product-command",
+                "increase" to "grpc-handler-product-command"
+            )
+            val pools = context.getBean(GrpcHandlerPools::class.java).executors
+            assertThat(pools.getValue("inventory-cancel").maximumPoolSize).isEqualTo(112)
+            assertThat(pools.getValue("product-command").maximumPoolSize).isEqualTo(24)
+            assertThat(
+                context.getBean(MeterRegistry::class.java).find("inventory.command.rejected").counters()
+                    .filter { it.id.getTag("command") != "reserve" }
+                    .associate { it.id.getTag("command") to it.id.getTag("reason") to it.count() }
+            ).isEqualTo(
+                mapOf(
+                    ("confirm" to "not_confirmable") to 0.0,
+                    ("cancel" to "busy") to 0.0,
+                    ("cancel_confirmed" to "busy") to 0.0
+                )
+            )
         }
     }
 
@@ -205,6 +249,7 @@ class GrpcRequestContextRegistrationTest {
         context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
         context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
         context.registerBean(InventoryCommandService::class.java, Supplier { inventoryCommandService })
+        context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { appliedRequestKeyGuard })
         context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         val scanned = ProductServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
@@ -217,6 +262,30 @@ class GrpcRequestContextRegistrationTest {
 
     private fun clientInterceptors(context: ConfigurableApplicationContext): List<String> =
         context.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }
+
+    private fun record(command: String) {
+        stockCommandThreads.add(command to Thread.currentThread().name)
+    }
+
+    private fun over(
+        context: ConfigurableApplicationContext,
+        call: (InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub) -> Any
+    ) {
+        val channel = NettyChannelBuilder
+            .forAddress("127.0.0.1", context.getBean(GrpcServerProperties::class.java).port)
+            .usePlaintext()
+            .build()
+        val headers = Metadata().apply { put(InternalTokenServerInterceptor.INTERNAL_TOKEN_KEY, TOKEN) }
+        try {
+            call(
+                InventoryCommandServiceGrpc.newBlockingStub(channel)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                    .withDeadlineAfter(10, TimeUnit.SECONDS)
+            )
+        } finally {
+            channel.shutdownNow()
+        }
+    }
 
     private fun reservedOver(context: ConfigurableApplicationContext, options: CallOptions): String {
         val channel = NettyChannelBuilder

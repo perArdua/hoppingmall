@@ -324,11 +324,7 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             }
         }
 
-        override fun decreaseStock(productId: Long, quantity: Int) = throw UnsupportedOperationException()
-
         override fun increaseStock(productId: Long, quantity: Int, requestKey: String) = throw UnsupportedOperationException()
-
-        override fun reserveStock(productId: Long, quantity: Int): String = throw UnsupportedOperationException()
 
         override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> = throw UnsupportedOperationException()
     }

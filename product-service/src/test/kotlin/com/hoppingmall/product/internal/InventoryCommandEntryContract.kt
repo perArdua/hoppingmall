@@ -27,7 +27,6 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
-import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.dao.DataIntegrityViolationException
 import java.sql.SQLIntegrityConstraintViolationException
@@ -147,20 +146,12 @@ abstract class InventoryCommandEntryContract {
     }
 
     @Test
-    fun 재고_증가는_요청_키가_있으면_그_키로_한_번만_적용하는_길로_없으면_바로_늘린다() {
+    fun 재고_증가는_요청_키가_있으면_그_키로_한_번만_적용하는_길로_늘린다() {
         doAnswer { it.getArgument<() -> Unit>(2).invoke() }.whenever(appliedRequestKeyGuard).applyOnce(any(), any(), any())
 
         assertThat(caller.increase(1L, 3, "key-1")).isEqualTo(CallerAnswer.Done)
         verify(appliedRequestKeyGuard).applyOnce(eq(AppliedRequestOperation.INVENTORY_INCREASE), eq("key-1"), any())
         verify(inventoryCommandService).increaseStock(1L, 3)
-    }
-
-    @Test
-    fun 요청_키_없는_재고_증가는_바로_늘린다() {
-        assertThat(caller.increase(1L, 3, null)).isEqualTo(CallerAnswer.Done)
-
-        verify(inventoryCommandService).increaseStock(1L, 3)
-        verifyNoInteractions(appliedRequestKeyGuard)
     }
 
     private fun allCommands(): List<CallerAnswer> = listOf(

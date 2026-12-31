@@ -2,7 +2,6 @@ package com.hoppingmall.order.grpc
 
 import com.hoppingmall.common.grpc.GrpcKeepAlive
 import com.hoppingmall.order.OrderServiceApplication
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.channelfactory.GrpcChannelFactory
 import org.assertj.core.api.Assertions.assertThat
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.mockito.kotlin.mock
 import org.springframework.beans.factory.support.BeanDefinitionRegistry
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -28,7 +26,6 @@ class GrpcClientKeepAliveRegistrationTest {
     private val contextRunner = ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(GrpcClientAutoConfiguration::class.java))
         .withPropertyValues("internal.service.token=test-internal-token", "management.tracing.enabled=false")
-        .withBean(HttpInventoryCommandAdapter::class.java, { mock() })
         .withInitializer { context -> scanGrpcClients(context as BeanDefinitionRegistry) }
 
     private val sources = File("src/main").walk().filter { it.extension in setOf("kt", "java") }.map { it.readText() }.toList()

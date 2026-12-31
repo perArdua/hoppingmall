@@ -1,8 +1,16 @@
 package com.hoppingmall.order.port
 
 import com.hoppingmall.common.grpc.GrpcErrorTrailers
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsResponse
+import com.hoppingmall.product.grpc.BatchCancelReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelReservationsResponse
+import com.hoppingmall.product.grpc.BatchConfirmReservationsRequest
+import com.hoppingmall.product.grpc.BatchConfirmReservationsResponse
 import com.hoppingmall.product.grpc.BatchReserveStockRequest
 import com.hoppingmall.product.grpc.BatchReserveStockResponse
+import com.hoppingmall.product.grpc.IncreaseStockRequest
+import com.hoppingmall.product.grpc.IncreaseStockResponse
 import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
 import io.grpc.Channel
 import io.grpc.Context
@@ -17,6 +25,7 @@ import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
 import io.grpc.stub.StreamObserver
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -24,10 +33,9 @@ import java.util.concurrent.TimeUnit
 class GrpcCommandCallee(private val channel: () -> Channel) : CommandCallee, AutoCloseable {
 
     private val requests = CopyOnWriteArrayList<ReceivedCommand>()
-    private val http = HttpCommandCallee(requests)
-    private val planned = ArrayDeque<CalleeOutcome>()
+    private val planned = ConcurrentHashMap<CommandKind, ArrayDeque<CalleeOutcome>>()
     private val server: Server = NettyServerBuilder.forAddress(InetSocketAddress("127.0.0.1", 0))
-        .addService(ReserveService())
+        .addService(CommandService())
         .intercept(TokenReader())
         .build()
         .start()
@@ -37,38 +45,31 @@ class GrpcCommandCallee(private val channel: () -> Channel) : CommandCallee, Aut
     private var released = CountDownLatch(1)
 
     val grpcAddress: String = "static://127.0.0.1:${relay.port}"
-    val httpUrl: String = http.url
 
     override val received: List<ReceivedCommand>
         get() = requests.toList()
 
     override fun willAnswer(kind: CommandKind, vararg outcomes: CalleeOutcome) {
-        if (kind != CommandKind.RESERVE) return http.willAnswer(kind, *outcomes)
-        synchronized(planned) {
-            planned.clear()
-            planned.addAll(outcomes)
-        }
+        planned[kind] = ArrayDeque(outcomes.toList())
     }
 
     override fun refusesConnections() {
-        http.refusesConnections()
         relay.close()
     }
 
     override fun forgetEverything() {
         released.countDown()
         released = CountDownLatch(1)
-        synchronized(planned) { planned.clear() }
+        planned.clear()
         relay.open()
         waitUntilReachable()
-        http.forgetEverything()
+        requests.clear()
     }
 
     override fun close() {
         released.countDown()
         relay.close()
         server.shutdownNow()
-        http.close()
     }
 
     private fun waitUntilReachable() {
@@ -78,51 +79,100 @@ class GrpcCommandCallee(private val channel: () -> Channel) : CommandCallee, Aut
             .batchReserveStock(BatchReserveStockRequest.getDefaultInstance())
     }
 
-    private fun nextOutcome(request: BatchReserveStockRequest): CalleeOutcome = synchronized(planned) {
-        if (planned.size > 1) planned.removeFirst() else planned.firstOrNull()
-    } ?: CalleeOutcome.Reserved(request.itemsList.associate { it.productId to "rsv-${it.productId}-${request.requestKey.take(8)}" })
+    private fun nextOutcome(kind: CommandKind): CalleeOutcome? {
+        val outcomes = planned[kind] ?: return null
+        return synchronized(outcomes) { if (outcomes.size > 1) outcomes.removeFirst() else outcomes.first() }
+    }
 
-    private fun answer(observer: StreamObserver<BatchReserveStockResponse>, outcome: CalleeOutcome) {
+    private fun <T> take(command: ReceivedCommand, observer: StreamObserver<T>, usual: CalleeOutcome, valueOf: (CalleeOutcome) -> T?) {
+        requests.add(command.copy(internalToken = INTERNAL_TOKEN.get()))
+        answer(observer, nextOutcome(command.kind) ?: usual, valueOf)
+    }
+
+    private fun <T> answer(observer: StreamObserver<T>, outcome: CalleeOutcome, valueOf: (CalleeOutcome) -> T?) {
+        val value = valueOf(outcome)
+        if (value != null) {
+            observer.onNext(value)
+            observer.onCompleted()
+            return
+        }
         when (outcome) {
-            is CalleeOutcome.Reserved -> respond(observer) { reserved = reservedOf(outcome.reservationIds) }
             is CalleeOutcome.Refused -> refuse(observer, outcome.refusal)
             CalleeOutcome.Failed -> fail(observer, Status.INTERNAL, "S001")
             CalleeOutcome.TemporarilyUnavailable -> fail(observer, Status.INTERNAL, "UNAVAILABLE")
-            CalleeOutcome.NoContent -> respond(observer) {}
             CalleeOutcome.ConnectionLost -> relay.cut()
             CalleeOutcome.NoAnswer -> released.await(LONGER_THAN_ANY_CALLER_WAITS_SECONDS, TimeUnit.SECONDS)
             is CalleeOutcome.After -> {
                 outcome.action()
-                answer(observer, outcome.outcome)
+                answer(observer, outcome.outcome, valueOf)
             }
-            is CalleeOutcome.Confirmed, CalleeOutcome.Done -> error("예약의 답이 아니다: $outcome")
+            is CalleeOutcome.Reserved, is CalleeOutcome.Confirmed, CalleeOutcome.Done, CalleeOutcome.NoContent ->
+                error("이 명령의 답이 아니다: $outcome")
         }
     }
 
-    private fun refuse(observer: StreamObserver<BatchReserveStockResponse>, refusal: Refusal) = when (refusal) {
-        Refusal.SOLD_OUT -> respond(observer) { soldOut = BatchReserveStockResponse.SoldOut.getDefaultInstance() }
-        Refusal.BUSY -> respond(observer) { busy = BatchReserveStockResponse.Busy.getDefaultInstance() }
-        Refusal.BUDGET_EXCEEDED -> respond(observer) { budgetExceeded = BatchReserveStockResponse.BudgetExceeded.getDefaultInstance() }
-        Refusal.REQUEST_KEY_REUSED -> respond(observer) { keyConflict = BatchReserveStockResponse.KeyConflict.getDefaultInstance() }
-        Refusal.INVALID_QUANTITY, Refusal.MALFORMED_REQUEST_KEY, Refusal.MALFORMED_REQUEST ->
+    private fun refuse(observer: StreamObserver<*>, refusal: Refusal) = when (refusal) {
+        Refusal.BUSY -> fail(observer, Status.ABORTED, refusal.code)
+        Refusal.INVALID_QUANTITY, Refusal.MALFORMED_REQUEST_KEY, Refusal.MALFORMED_REQUEST, Refusal.MISSING_INCREASE_KEY ->
             fail(observer, Status.INVALID_ARGUMENT, refusal.code)
         Refusal.INVENTORY_NOT_FOUND -> fail(observer, Status.NOT_FOUND, refusal.code)
         Refusal.INVALID_STATE, Refusal.DUPLICATE_RESOURCE -> fail(observer, Status.INTERNAL, refusal.code)
         Refusal.CALLER_NOT_TRUSTED -> observer.onError(Status.UNAUTHENTICATED.asRuntimeException())
-        Refusal.MISSING_INCREASE_KEY, Refusal.PAYMENT_NOT_FOUND, Refusal.PAYMENT_IN_PROGRESS, Refusal.PAYMENT_NOT_CANCELLABLE ->
-            error("예약의 거절이 아니다: $refusal")
+        Refusal.SOLD_OUT, Refusal.BUDGET_EXCEEDED, Refusal.REQUEST_KEY_REUSED,
+        Refusal.PAYMENT_NOT_FOUND, Refusal.PAYMENT_IN_PROGRESS, Refusal.PAYMENT_NOT_CANCELLABLE ->
+            error("이 명령의 거절이 아니다: $refusal")
     }
 
-    private fun respond(
-        observer: StreamObserver<BatchReserveStockResponse>,
-        outcome: BatchReserveStockResponse.Builder.() -> Unit
-    ) {
-        observer.onNext(BatchReserveStockResponse.newBuilder().apply(outcome).build())
-        observer.onCompleted()
-    }
-
-    private fun fail(observer: StreamObserver<BatchReserveStockResponse>, status: Status, errorCode: String) =
+    private fun fail(observer: StreamObserver<*>, status: Status, errorCode: String) =
         observer.onError(status.asRuntimeException(Metadata().apply { put(GrpcErrorTrailers.ERROR_CODE, errorCode) }))
+
+    private fun reserveValue(outcome: CalleeOutcome): BatchReserveStockResponse? {
+        val answer = BatchReserveStockResponse.newBuilder()
+        return when (outcome) {
+            is CalleeOutcome.Reserved -> answer.setReserved(reservedOf(outcome.reservationIds))
+            CalleeOutcome.NoContent -> answer
+            is CalleeOutcome.Refused -> when (outcome.refusal) {
+                Refusal.SOLD_OUT -> answer.setSoldOut(BatchReserveStockResponse.SoldOut.getDefaultInstance())
+                Refusal.BUSY -> answer.setBusy(BatchReserveStockResponse.Busy.getDefaultInstance())
+                Refusal.BUDGET_EXCEEDED -> answer.setBudgetExceeded(BatchReserveStockResponse.BudgetExceeded.getDefaultInstance())
+                Refusal.REQUEST_KEY_REUSED -> answer.setKeyConflict(BatchReserveStockResponse.KeyConflict.getDefaultInstance())
+                else -> null
+            }
+            else -> null
+        }?.build()
+    }
+
+    private fun confirmValue(outcome: CalleeOutcome): BatchConfirmReservationsResponse? {
+        val answer = BatchConfirmReservationsResponse.newBuilder()
+        return when (outcome) {
+            is CalleeOutcome.Confirmed ->
+                if (outcome.confirmed) answer.setConfirmed(BatchConfirmReservationsResponse.Confirmed.getDefaultInstance())
+                else answer.setNotConfirmable(BatchConfirmReservationsResponse.NotConfirmable.getDefaultInstance())
+            CalleeOutcome.NoContent -> answer
+            else -> null
+        }?.build()
+    }
+
+    private fun cancelValue(outcome: CalleeOutcome): BatchCancelReservationsResponse? {
+        val answer = BatchCancelReservationsResponse.newBuilder()
+        return when (outcome) {
+            CalleeOutcome.Done -> answer.setDone(BatchCancelReservationsResponse.Done.getDefaultInstance())
+            CalleeOutcome.Refused(Refusal.BUSY) -> answer.setBusy(BatchCancelReservationsResponse.Busy.getDefaultInstance())
+            CalleeOutcome.NoContent -> answer
+            else -> null
+        }?.build()
+    }
+
+    private fun cancelConfirmedValue(outcome: CalleeOutcome): BatchCancelConfirmedReservationsResponse? {
+        val answer = BatchCancelConfirmedReservationsResponse.newBuilder()
+        return when (outcome) {
+            CalleeOutcome.Done -> answer.setDone(BatchCancelConfirmedReservationsResponse.Done.getDefaultInstance())
+            CalleeOutcome.Refused(Refusal.BUSY) ->
+                answer.setBusy(BatchCancelConfirmedReservationsResponse.Busy.getDefaultInstance())
+            CalleeOutcome.NoContent -> answer
+            else -> null
+        }?.build()
+    }
 
     private fun reservedOf(reservationIds: Map<Long, String>): BatchReserveStockResponse.Reserved =
         BatchReserveStockResponse.Reserved.newBuilder()
@@ -133,21 +183,52 @@ class GrpcCommandCallee(private val channel: () -> Channel) : CommandCallee, Aut
             )
             .build()
 
-    private inner class ReserveService : InventoryCommandServiceGrpc.InventoryCommandServiceImplBase() {
+    private inner class CommandService : InventoryCommandServiceGrpc.InventoryCommandServiceImplBase() {
         override fun batchReserveStock(request: BatchReserveStockRequest, observer: StreamObserver<BatchReserveStockResponse>) {
-            requests.add(
-                ReceivedCommand(
-                    CommandKind.RESERVE,
-                    items = request.itemsList.map { it.productId to it.quantity },
-                    requestKey = request.requestKey,
-                    budget = Context.current().deadline?.let {
-                        Duration.ofMillis(it.timeRemaining(TimeUnit.MILLISECONDS)) - PRODUCT_RESPONSE_MARGIN
-                    },
-                    internalToken = INTERNAL_TOKEN.get()
-                )
+            val command = ReceivedCommand(
+                CommandKind.RESERVE,
+                items = request.itemsList.map { it.productId to it.quantity },
+                requestKey = request.requestKey,
+                budget = Context.current().deadline?.let {
+                    Duration.ofMillis(it.timeRemaining(TimeUnit.MILLISECONDS)) - PRODUCT_RESPONSE_MARGIN
+                }
             )
-            answer(observer, nextOutcome(request))
+            val usual = CalleeOutcome.Reserved(
+                request.itemsList.associate { it.productId to "rsv-${it.productId}-${request.requestKey.take(8)}" }
+            )
+            take(command, observer, usual, ::reserveValue)
         }
+
+        override fun batchConfirmReservations(
+            request: BatchConfirmReservationsRequest,
+            observer: StreamObserver<BatchConfirmReservationsResponse>
+        ) = take(
+            ReceivedCommand(CommandKind.CONFIRM, reservationIds = request.reservationIdsList.toList()),
+            observer, CalleeOutcome.Confirmed(true), ::confirmValue
+        )
+
+        override fun batchCancelReservations(
+            request: BatchCancelReservationsRequest,
+            observer: StreamObserver<BatchCancelReservationsResponse>
+        ) = take(
+            ReceivedCommand(CommandKind.CANCEL, reservationIds = request.reservationIdsList.toList()),
+            observer, CalleeOutcome.Done, ::cancelValue
+        )
+
+        override fun batchCancelConfirmedReservations(
+            request: BatchCancelConfirmedReservationsRequest,
+            observer: StreamObserver<BatchCancelConfirmedReservationsResponse>
+        ) = take(
+            ReceivedCommand(CommandKind.CANCEL_CONFIRMED, reservationIds = request.reservationIdsList.toList()),
+            observer, CalleeOutcome.Done, ::cancelConfirmedValue
+        )
+
+        override fun increaseStock(request: IncreaseStockRequest, observer: StreamObserver<IncreaseStockResponse>) = take(
+            ReceivedCommand(
+                CommandKind.INCREASE, items = listOf(request.productId to request.quantity), requestKey = request.requestKey
+            ),
+            observer, CalleeOutcome.Done
+        ) { outcome -> if (outcome == CalleeOutcome.Done) IncreaseStockResponse.getDefaultInstance() else null }
     }
 
     private class TokenReader : ServerInterceptor {

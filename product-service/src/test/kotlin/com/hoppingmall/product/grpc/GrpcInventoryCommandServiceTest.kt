@@ -48,7 +48,7 @@ class GrpcInventoryCommandServiceTest {
 
     private val inventoryCommandService: InventoryCommandService = mock()
     private val meterRegistry = SimpleMeterRegistry()
-    private val service = GrpcInventoryCommandService(inventoryCommandService, InventoryCommandRejections(meterRegistry))
+    private val service = GrpcInventoryCommandService(inventoryCommandService, mock(), InventoryCommandRejections(meterRegistry))
     private val server = InventoryCommandTestServer(service, reserveThreads = 1)
     private val callers = Executors.newCachedThreadPool()
 

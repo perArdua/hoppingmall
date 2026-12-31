@@ -1,7 +1,6 @@
 package com.hoppingmall.order.order.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.hoppingmall.common.ApiResponse
 import com.hoppingmall.common.BusinessException
 import com.hoppingmall.common.UserPrincipal
@@ -18,7 +17,6 @@ import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.controller.OrderController
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.order.dto.response.OrderResponse
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
@@ -26,6 +24,10 @@ import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.shipping.service.ShippingCommandService
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.product.grpc.BatchCancelReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelReservationsResponse
+import com.hoppingmall.product.grpc.BatchConfirmReservationsRequest
+import com.hoppingmall.product.grpc.BatchConfirmReservationsResponse
 import com.hoppingmall.product.grpc.BatchReserveStockRequest
 import com.hoppingmall.product.grpc.BatchReserveStockResponse
 import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
@@ -46,22 +48,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer
-import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.http.HttpMethod
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.mock.http.client.MockClientHttpRequest
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.web.client.ExpectedCount
-import org.springframework.test.web.client.ResponseCreator
-import org.springframework.test.web.client.UnorderedRequestExpectationManager
-import org.springframework.test.web.client.match.MockRestRequestMatchers.method
-import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
-import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import java.math.BigDecimal
@@ -86,7 +77,6 @@ import java.util.concurrent.atomic.AtomicBoolean
     ReservationFence::class,
     IdempotencyService::class,
     IdempotencyTxRecorder::class,
-    HttpInventoryCommandAdapter::class,
     GrpcInventoryCommandAdapter::class,
     ConfirmedReservationReplayMySqlIntegrationTest.TestConfig::class
 )
@@ -109,10 +99,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     private lateinit var objectMapper: ObjectMapper
 
     @Autowired
-    private lateinit var productServer: MockServerRestTemplateCustomizer
-
-    @Autowired
-    private lateinit var reserveStub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub
+    private lateinit var inventoryStub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub
 
     @MockitoBean
     private lateinit var productQueryPort: ProductQueryPort
@@ -140,10 +127,8 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         whenever(productQueryPort.findProductsByIds(listOf(PRODUCT_ID))).thenReturn(
             listOf(ProductInfo(id = PRODUCT_ID, name = "상품-$PRODUCT_ID", price = PRICE, sellerId = SELLER_ID))
         )
-        product = FakeProductInventory(objectMapper, mapOf(PRODUCT_ID to INITIAL_STOCK))
-        productServer.server.reset()
-        product.bind(productServer)
-        product.bind(reserveStub)
+        product = FakeProductInventory(mapOf(PRODUCT_ID to INITIAL_STOCK))
+        product.bind(inventoryStub)
     }
 
     @Test
@@ -329,7 +314,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         val secondConfirmResults: List<Boolean>
     )
 
-    class FakeProductInventory(private val objectMapper: ObjectMapper, initialStock: Map<Long, Int>) {
+    class FakeProductInventory(initialStock: Map<Long, Int>) {
 
         private data class Reservation(val id: String, var requestKey: String?, val productId: Long, val quantity: Int, var status: String)
 
@@ -345,20 +330,16 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
         @Synchronized
         fun statuses(): Map<String, String> = reservations.associate { it.id to it.status }
 
-        fun bind(customizer: MockServerRestTemplateCustomizer) {
-            val server = customizer.server
-            server.expect(ExpectedCount.manyTimes(), requestTo("$PRODUCT_URL/internal/api/v1/inventory/reservations/batch-confirm"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(ResponseCreator { request -> confirm(request as MockClientHttpRequest).createResponse(request) })
-            server.expect(ExpectedCount.manyTimes(), requestTo("$PRODUCT_URL/internal/api/v1/inventory/reservations/batch-cancel"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(ResponseCreator { request -> cancel(request as MockClientHttpRequest).createResponse(request) })
-        }
-
-        fun bind(reserveStub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub) {
-            whenever(reserveStub.withDeadlineAfter(any(), any())).thenReturn(reserveStub)
-            whenever(reserveStub.batchReserveStock(any())).thenAnswer { call ->
+        fun bind(inventoryStub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub) {
+            whenever(inventoryStub.withDeadlineAfter(any(), any())).thenReturn(inventoryStub)
+            whenever(inventoryStub.batchReserveStock(any())).thenAnswer { call ->
                 onBatchReserve { batchReserve(call.getArgument(0)) }
+            }
+            whenever(inventoryStub.batchConfirmReservations(any())).thenAnswer { call ->
+                confirm(call.getArgument<BatchConfirmReservationsRequest>(0).reservationIdsList)
+            }
+            whenever(inventoryStub.batchCancelReservations(any())).thenAnswer { call ->
+                cancel(call.getArgument<BatchCancelReservationsRequest>(0).reservationIdsList)
             }
         }
 
@@ -393,29 +374,31 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
             }
 
         @Synchronized
-        private fun confirm(request: MockClientHttpRequest): ResponseCreator {
-            val ids: List<String> = objectMapper.readValue(request.bodyAsString)
+        private fun confirm(ids: List<String>): BatchConfirmReservationsResponse {
             val rows = reservations.filter { it.id in ids }
             rows.filter { it.status in CONFIRMABLE }.forEach { it.status = "CONFIRMED" }
             val confirmed = rows.size == ids.size && rows.all { it.status == "CONFIRMED" }
             confirmResults.add(confirmed)
-            return json(mapOf("confirmed" to confirmed))
+            val answer = BatchConfirmReservationsResponse.newBuilder()
+            return if (confirmed) {
+                answer.setConfirmed(BatchConfirmReservationsResponse.Confirmed.getDefaultInstance()).build()
+            } else {
+                answer.setNotConfirmable(BatchConfirmReservationsResponse.NotConfirmable.getDefaultInstance()).build()
+            }
         }
 
         @Synchronized
-        private fun cancel(request: MockClientHttpRequest): ResponseCreator {
-            val ids: List<String> = objectMapper.readValue(request.bodyAsString)
+        private fun cancel(ids: List<String>): BatchCancelReservationsResponse {
             reservations.filter { it.id in ids && it.status in CONFIRMABLE }.forEach {
                 it.status = "CANCELLED"
                 stock[it.productId] = stock.getValue(it.productId) + it.quantity
             }
-            return withSuccess()
+            return BatchCancelReservationsResponse.newBuilder()
+                .setDone(BatchCancelReservationsResponse.Done.getDefaultInstance())
+                .build()
         }
 
-        private fun json(body: Any): ResponseCreator = withSuccess(objectMapper.writeValueAsString(body), MediaType.APPLICATION_JSON)
-
         companion object {
-            private const val PRODUCT_URL = "http://localhost:8083"
             private val KEY_CONFLICT = BatchReserveStockResponse.newBuilder()
                 .setKeyConflict(BatchReserveStockResponse.KeyConflict.getDefaultInstance())
                 .build()
@@ -428,15 +411,7 @@ class ConfirmedReservationReplayMySqlIntegrationTest : MySqlJpaTestSupport() {
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
         @Bean
-        fun reserveStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
-
-        @Bean
-        fun mockServerRestTemplateCustomizer(): MockServerRestTemplateCustomizer =
-            MockServerRestTemplateCustomizer(UnorderedRequestExpectationManager::class.java)
-
-        @Bean
-        fun restTemplateBuilder(customizer: MockServerRestTemplateCustomizer): RestTemplateBuilder =
-            RestTemplateBuilder(customizer)
+        fun inventoryStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
 
         @Bean
         fun kafkaEventMapper(objectMapper: ObjectMapper): KafkaEventMapper = KafkaEventMapper(objectMapper)

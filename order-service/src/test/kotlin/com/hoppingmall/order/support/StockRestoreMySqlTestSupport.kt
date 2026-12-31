@@ -2,7 +2,6 @@ package com.hoppingmall.order.support
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.hoppingmall.common.config.HttpReadTimeoutConfig
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
@@ -29,7 +28,6 @@ import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.grpc.GrpcInventoryCommandAdapter
 import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancelAnswerServer
@@ -47,17 +45,13 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -74,7 +68,6 @@ import java.time.LocalDateTime
     OrderCancellationResultConsumer::class,
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
-    HttpInventoryCommandAdapter::class,
     GrpcInventoryCommandAdapter::class,
     GrpcPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
@@ -265,7 +258,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
         @Bean
-        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
+        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = PRODUCT_SERVER.stub
 
         @Bean
         fun paymentCommandStub(): PaymentCommandServiceGrpc.PaymentCommandServiceBlockingStub = PAYMENT_SERVER.stub
@@ -273,10 +266,6 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         @Bean
         fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
             TransactionTemplate(transactionManager)
-
-        @Bean
-        fun restTemplateBuilder(): RestTemplateBuilder =
-            RestTemplateBuilder(HttpReadTimeoutConfig().readTimeoutRestTemplateCustomizer())
 
         @Bean
         fun objectMapper(): ObjectMapper = jacksonObjectMapper()
@@ -309,11 +298,5 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
                 OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED, OrderStatus.CANCEL_FAILED
             )
         )
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun serviceUrls(registry: DynamicPropertyRegistry) {
-            registry.add("services.product-service.url") { PRODUCT_SERVER.url }
-        }
     }
 }

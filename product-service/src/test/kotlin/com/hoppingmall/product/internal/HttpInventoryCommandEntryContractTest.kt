@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 @DisplayName("HTTP로 받는 재고 명령이 지키는 약속")
@@ -18,6 +20,14 @@ class HttpInventoryCommandEntryContractTest : InventoryCommandEntryContract() {
         whenever(inventoryCommandService.batchReserveStock(ITEMS)).thenReturn(mapOf(1L to "rsv-3"))
 
         assertThat(caller.reserve(ITEMS)).isEqualTo(CallerAnswer.Reserved(mapOf(1L to "rsv-3")))
+    }
+
+    @Test
+    fun 요청_키_없는_재고_증가는_바로_늘린다() {
+        assertThat(caller.increase(1L, 3, null)).isEqualTo(CallerAnswer.Done)
+
+        verify(inventoryCommandService).increaseStock(1L, 3)
+        verifyNoInteractions(appliedRequestKeyGuard)
     }
 
     @ParameterizedTest

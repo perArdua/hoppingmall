@@ -7,6 +7,7 @@ import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.grpc.TerminalCheckResponse
 import com.hoppingmall.product.grpc.GrpcOrderTerminalCheckAdapter
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort.TerminalCheck
+import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
@@ -249,6 +250,7 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
             context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
             context.registerBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+            context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
             context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))

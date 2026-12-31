@@ -19,11 +19,16 @@ import java.util.concurrent.TimeUnit
 class InventoryCommandTestServer(
     vararg services: BindableService,
     reserveThreads: Int = InventoryCommandHandlerPoolConfig.RESERVE_THREADS,
+    cancelThreads: Int = InventoryCommandHandlerPoolConfig.CANCEL_THREADS,
+    commandThreads: Int = InventoryCommandHandlerPoolConfig.COMMAND_THREADS,
     outerInterceptors: List<ServerInterceptor> = emptyList()
 ) : AutoCloseable {
 
-    val pools = GrpcHandlerPools(listOf(InventoryCommandHandlerPoolConfig().inventoryReserveHandlerPool())) { name, defaultSize ->
-        if (name == RESERVE_POOL) reserveThreads else defaultSize
+    val pools = InventoryCommandHandlerPoolConfig().run {
+        val sizes = mapOf(RESERVE_POOL to reserveThreads, CANCEL_POOL to cancelThreads, COMMAND_POOL to commandThreads)
+        GrpcHandlerPools(
+            listOf(inventoryReserveHandlerPool(), inventoryCancelHandlerPool(), productCommandHandlerPool())
+        ) { name, defaultSize -> sizes[name] ?: defaultSize }
     }
 
     private val interceptors = outerInterceptors + listOf(
@@ -53,6 +58,8 @@ class InventoryCommandTestServer(
 
     companion object {
         const val RESERVE_POOL = "inventory-reserve"
+        const val CANCEL_POOL = "inventory-cancel"
+        const val COMMAND_POOL = "product-command"
         private const val LOOPBACK = "127.0.0.1"
 
         fun reserveRequest(requestKey: String, vararg items: Pair<Long, Int>): BatchReserveStockRequest = batchReserveStockRequest {
@@ -65,6 +72,21 @@ class InventoryCommandTestServer(
                     }
                 }
             )
+        }
+
+        fun confirmRequest(vararg reservationIds: String): BatchConfirmReservationsRequest =
+            batchConfirmReservationsRequest { this.reservationIds.addAll(reservationIds.asList()) }
+
+        fun cancelRequest(vararg reservationIds: String): BatchCancelReservationsRequest =
+            batchCancelReservationsRequest { this.reservationIds.addAll(reservationIds.asList()) }
+
+        fun cancelConfirmedRequest(vararg reservationIds: String): BatchCancelConfirmedReservationsRequest =
+            batchCancelConfirmedReservationsRequest { this.reservationIds.addAll(reservationIds.asList()) }
+
+        fun increaseRequest(productId: Long, quantity: Int, requestKey: String): IncreaseStockRequest = increaseStockRequest {
+            this.productId = productId
+            this.quantity = quantity
+            this.requestKey = requestKey
         }
     }
 }

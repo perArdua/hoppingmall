@@ -1,15 +1,26 @@
 package com.hoppingmall.order.support
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
+import com.hoppingmall.common.grpc.GrpcErrorTrailers
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsResponse
+import com.hoppingmall.product.grpc.BatchCancelReservationsRequest
+import com.hoppingmall.product.grpc.BatchCancelReservationsResponse
+import com.hoppingmall.product.grpc.BatchConfirmReservationsRequest
+import com.hoppingmall.product.grpc.BatchConfirmReservationsResponse
+import com.hoppingmall.product.grpc.IncreaseStockRequest
+import com.hoppingmall.product.grpc.IncreaseStockResponse
+import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
+import io.grpc.ConnectivityState
+import io.grpc.ManagedChannel
+import io.grpc.Metadata
+import io.grpc.Server
+import io.grpc.Status
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+import io.grpc.stub.StreamObserver
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -50,7 +61,11 @@ class ProductStockServer {
     private val appliedKeys = mutableSetOf<String>()
     private val lostAnswers = CopyOnWriteArrayList<CountDownLatch>()
 
-    private var server: HttpServer? = null
+    private val channel: ManagedChannel by lazy {
+        NettyChannelBuilder.forAddress(address.address.hostAddress, address.port).usePlaintext().build()
+    }
+
+    private var server: Server? = null
     private var executor: ExecutorService? = null
 
     @Volatile
@@ -58,22 +73,21 @@ class ProductStockServer {
 
     val received = CopyOnWriteArrayList<String>()
 
-    val url: String get() = "http://127.0.0.1:${address.port}"
+    val stub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub by lazy {
+        InventoryCommandServiceGrpc.newBlockingStub(channel)
+    }
 
     fun start() {
         if (server != null) return
         val threads = Executors.newCachedThreadPool()
-        server = HttpServer.create(address, 0).also {
-            it.executor = threads
-            it.createContext(INVENTORY_PATH) { exchange -> handle(exchange) }
-            it.start()
-        }
+        server = NettyServerBuilder.forAddress(address).executor(threads).addService(InventoryService()).build().start()
         executor = threads
+        connect()
     }
 
     fun stop() {
         releaseLostAnswers()
-        server?.stop(0)
+        server?.shutdownNow()?.awaitTermination(STOP_LIMIT_SECONDS, TimeUnit.SECONDS)
         executor?.shutdownNow()
         server = null
         executor = null
@@ -122,69 +136,56 @@ class ProductStockServer {
     fun reservationStatus(reservationId: String): String = reservations.getValue(reservationId).status
 
     fun increaseAsPaymentService(productId: Long, quantity: Int, requestKey: String) {
-        val request = HttpRequest.newBuilder(URI.create("$url$INVENTORY_PATH/$productId/increase?quantity=$quantity"))
-            .header(REQUEST_KEY_HEADER, requestKey)
-            .POST(HttpRequest.BodyPublishers.noBody())
-            .build()
-        val status = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
-        check(status == 200) { "환불 재고 증가 응답 $status" }
+        stub.withDeadlineAfter(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS).increaseStock(
+            IncreaseStockRequest.newBuilder().setProductId(productId).setQuantity(quantity).setRequestKey(requestKey).build()
+        )
     }
 
-    private fun handle(exchange: HttpExchange) {
-        val body = exchange.requestBody.readAllBytes()
-        val path = exchange.requestURI.path.removePrefix(INVENTORY_PATH)
-        val query = exchange.requestURI.query
-        val requestKey = exchange.requestHeaders.getFirst(REQUEST_KEY_HEADER)
-        received.add(listOfNotNull(path, query, requestKey?.let { "key=$it" }, body.decodeToString().ifEmpty { null }).joinToString(" "))
+    private fun connect() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(CONNECT_LIMIT_SECONDS)
+        while (channel.getState(true) != ConnectivityState.READY) {
+            check(System.nanoTime() < deadline) { "재고 서버에 연결하지 못했다" }
+            channel.resetConnectBackoff()
+            Thread.sleep(CONNECT_CHECK_MS)
+        }
+    }
+
+    private fun <T> handle(command: String, observer: StreamObserver<T>, notConfirmed: T, apply: () -> T) {
+        received.add(command)
         val held = plannedHolds.poll()
         if (held?.beforeApply == true) held.hold()
         when (plannedAnswers.poll() ?: defaultAnswer) {
             Answer.APPLY -> {
-                val applied = apply(path, query, requestKey, body)
+                val applied = applyAlone(apply)
                 if (held?.beforeApply == false) held.hold()
-                answer(exchange, 200, applied)
+                answer(observer, applied)
             }
             Answer.NOT_CONFIRMED -> {
                 if (held?.beforeApply == false) held.hold()
-                answer(exchange, 200, """{"confirmed":false}""")
+                answer(observer, notConfirmed)
             }
-            Answer.REFUSE -> answer(exchange, 503, "")
+            Answer.REFUSE -> fail(observer)
             Answer.APPLY_AND_FAIL -> {
-                apply(path, query, requestKey, body)
-                answer(exchange, 504, "")
+                applyAlone(apply)
+                fail(observer)
             }
             Answer.APPLY_AND_LOSE_ANSWER -> {
-                apply(path, query, requestKey, body)
+                applyAlone(apply)
                 val lost = CountDownLatch(1).also { lostAnswers.add(it) }
                 runCatching { lost.await(LOST_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS) }
-                exchange.close()
+                observer.onError(Status.UNAVAILABLE.asRuntimeException())
             }
         }
     }
 
     @Synchronized
-    private fun apply(path: String, query: String?, requestKey: String?, body: ByteArray): String {
-        if (requestKey != null && !appliedKeys.add(requestKey)) return ""
-        when {
-            path == "/reservations/batch-confirm" -> return confirm(readIds(body))
-            path == "/reservations/batch-cancel" -> cancel(readIds(body), CANCELLABLE)
-            path == "/reservations/batch-cancel-confirmed" -> cancel(readIds(body), setOf("CONFIRMED"))
-            path.endsWith("/cancel") -> cancel(listOf(path.removePrefix("/reservations/").removeSuffix("/cancel")), CANCELLABLE)
-            path.endsWith("/increase") -> {
-                val productId = path.removePrefix("/").substringBefore("/").toLong()
-                val quantity = query!!.substringAfter("quantity=").substringBefore("&").toInt()
-                stocks[productId] = stocks.getValue(productId) + quantity
-            }
-            else -> error("정해 두지 않은 재고 요청: $path")
-        }
-        return ""
-    }
+    private fun <T> applyAlone(apply: () -> T): T = apply()
 
-    private fun confirm(reservationIds: List<String>): String {
+    private fun confirm(reservationIds: List<String>): BatchConfirmReservationsResponse {
         val held = reservationIds.map { reservations[it] }
         val confirmed = held.all { it != null && (it.status in CANCELLABLE || it.status == "CONFIRMED") }
         if (confirmed) held.forEach { it!!.status = "CONFIRMED" }
-        return """{"confirmed":$confirmed}"""
+        return if (confirmed) CONFIRMED else NOT_CONFIRMABLE
     }
 
     private fun cancel(reservationIds: List<String>, statuses: Set<String>) {
@@ -194,15 +195,19 @@ class ProductStockServer {
         }
     }
 
-    private fun readIds(body: ByteArray): List<String> = objectMapper.readTree(body).map { it.asText() }
-
-    private fun answer(exchange: HttpExchange, status: Int, body: String) {
-        val bytes = body.toByteArray()
-        if (bytes.isNotEmpty()) exchange.responseHeaders.add("Content-Type", "application/json")
-        exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
-        if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
-        exchange.close()
+    private fun increase(productId: Long, quantity: Int, requestKey: String) {
+        if (appliedKeys.add(requestKey)) stocks[productId] = stocks.getValue(productId) + quantity
     }
+
+    private fun <T> answer(observer: StreamObserver<T>, message: T) {
+        observer.onNext(message)
+        observer.onCompleted()
+    }
+
+    private fun fail(observer: StreamObserver<*>) =
+        observer.onError(Status.INTERNAL.asRuntimeException(Metadata().apply { put(GrpcErrorTrailers.ERROR_CODE, "S001") }))
+
+    private fun listed(reservationIds: List<String>): String = reservationIds.joinToString(",", "[", "]") { "\"$it\"" }
 
     private fun releaseLostAnswers() {
         lostAnswers.forEach { it.countDown() }
@@ -211,12 +216,60 @@ class ProductStockServer {
         heldRequests.clear()
     }
 
+    private inner class InventoryService : InventoryCommandServiceGrpc.InventoryCommandServiceImplBase() {
+        override fun batchConfirmReservations(
+            request: BatchConfirmReservationsRequest,
+            observer: StreamObserver<BatchConfirmReservationsResponse>
+        ) {
+            val ids = request.reservationIdsList.toList()
+            handle("/reservations/batch-confirm ${listed(ids)}", observer, NOT_CONFIRMABLE) { confirm(ids) }
+        }
+
+        override fun batchCancelReservations(
+            request: BatchCancelReservationsRequest,
+            observer: StreamObserver<BatchCancelReservationsResponse>
+        ) {
+            val ids = request.reservationIdsList.toList()
+            handle("/reservations/batch-cancel ${listed(ids)}", observer, CANCELLED) {
+                cancel(ids, CANCELLABLE)
+                CANCELLED
+            }
+        }
+
+        override fun batchCancelConfirmedReservations(
+            request: BatchCancelConfirmedReservationsRequest,
+            observer: StreamObserver<BatchCancelConfirmedReservationsResponse>
+        ) {
+            val ids = request.reservationIdsList.toList()
+            handle("/reservations/batch-cancel-confirmed ${listed(ids)}", observer, CONFIRMED_CANCELLED) {
+                cancel(ids, setOf("CONFIRMED"))
+                CONFIRMED_CANCELLED
+            }
+        }
+
+        override fun increaseStock(request: IncreaseStockRequest, observer: StreamObserver<IncreaseStockResponse>) {
+            val command = "/${request.productId}/increase quantity=${request.quantity} key=${request.requestKey}"
+            handle(command, observer, IncreaseStockResponse.getDefaultInstance()) {
+                increase(request.productId, request.quantity, request.requestKey)
+                IncreaseStockResponse.getDefaultInstance()
+            }
+        }
+    }
+
     companion object {
-        private const val INVENTORY_PATH = "/internal/api/v1/inventory"
-        private const val REQUEST_KEY_HEADER = "X-Request-Key"
         private const val LOST_ANSWER_LIMIT_SECONDS = 20L
         private const val HOLD_LIMIT_SECONDS = 20L
         private val CANCELLABLE = setOf("RESERVED", "CLAIMED")
-        private val objectMapper = ObjectMapper()
+        private const val STOP_LIMIT_SECONDS = 10L
+        private const val CONNECT_LIMIT_SECONDS = 20L
+        private const val CONNECT_CHECK_MS = 20L
+        private val CONFIRMED = BatchConfirmReservationsResponse.newBuilder()
+            .setConfirmed(BatchConfirmReservationsResponse.Confirmed.getDefaultInstance()).build()
+        private val NOT_CONFIRMABLE = BatchConfirmReservationsResponse.newBuilder()
+            .setNotConfirmable(BatchConfirmReservationsResponse.NotConfirmable.getDefaultInstance()).build()
+        private val CANCELLED = BatchCancelReservationsResponse.newBuilder()
+            .setDone(BatchCancelReservationsResponse.Done.getDefaultInstance()).build()
+        private val CONFIRMED_CANCELLED = BatchCancelConfirmedReservationsResponse.newBuilder()
+            .setDone(BatchCancelConfirmedReservationsResponse.Done.getDefaultInstance()).build()
     }
 }

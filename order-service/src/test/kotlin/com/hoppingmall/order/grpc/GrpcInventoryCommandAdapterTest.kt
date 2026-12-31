@@ -2,7 +2,6 @@ package com.hoppingmall.order.grpc
 
 import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.idempotency.PendingIdempotency
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.InventoryBusyException
 import com.hoppingmall.order.port.InventoryRefusalStatus
 import com.hoppingmall.order.port.InventoryRequestRefusedException
@@ -28,11 +27,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
-import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.mock
-import org.mockito.kotlin.verify
-import org.mockito.kotlin.verifyNoInteractions
-import org.mockito.kotlin.verifyNoMoreInteractions
 import java.time.Duration
 
 @DisplayName("재고 예약을 gRPC로 보내는 어댑터")
@@ -40,8 +34,7 @@ import java.time.Duration
 class GrpcInventoryCommandAdapterTest {
 
     private val product = ReserveAnswerServer()
-    private val httpAdapter = mock<HttpInventoryCommandAdapter>()
-    private val adapter = GrpcInventoryCommandAdapter(product.stub, httpAdapter)
+    private val adapter = GrpcInventoryCommandAdapter(product.stub)
 
     @AfterEach
     fun close() {
@@ -50,13 +43,12 @@ class GrpcInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 상품과_수량을_보내고_상품마다_예약_id를_돌려주며_HTTP로는_보내지_않는다() {
+    fun 상품과_수량을_보내고_상품마다_예약_id를_돌려준다() {
         product.answers(reserved(100L to "rsv-1", 200L to "rsv-2"))
 
         assertThat(adapter.batchReserveStock(ITEMS)).isEqualTo(mapOf(100L to "rsv-1", 200L to "rsv-2"))
 
         assertThat(product.received.single().itemsList.map { it.productId to it.quantity }).isEqualTo(ITEMS)
-        verifyNoInteractions(httpAdapter)
     }
 
     @Test
@@ -165,31 +157,6 @@ class GrpcInventoryCommandAdapterTest {
         product.answers(failure(code, errorCode))
 
         assertThat(refusal()).isInstanceOfSatisfying(StatusRuntimeException::class.java) { assertThat(it.status.code).isEqualTo(code) }
-    }
-
-    @Test
-    fun 예약이_아닌_명령은_받은_값_그대로_HTTP_어댑터에_한_번씩_넘긴다() {
-        val http = mock<HttpInventoryCommandAdapter> {
-            on { reserveStock(1L, 2) } doReturn "rsv-1"
-            on { confirmReservations(listOf("rsv-1")) } doReturn true
-        }
-        val adapter = GrpcInventoryCommandAdapter(product.stub, http)
-
-        adapter.decreaseStock(1L, 2)
-        adapter.increaseStock(1L, 3, "key-1")
-        assertThat(adapter.reserveStock(1L, 2)).isEqualTo("rsv-1")
-        assertThat(adapter.confirmReservations(listOf("rsv-1"))).isTrue()
-        adapter.cancelReservations(listOf("rsv-2"))
-        adapter.cancelConfirmedReservations(listOf("rsv-3"))
-
-        verify(http).decreaseStock(1L, 2)
-        verify(http).increaseStock(1L, 3, "key-1")
-        verify(http).reserveStock(1L, 2)
-        verify(http).confirmReservations(listOf("rsv-1"))
-        verify(http).cancelReservations(listOf("rsv-2"))
-        verify(http).cancelConfirmedReservations(listOf("rsv-3"))
-        verifyNoMoreInteractions(http)
-        assertThat(product.received).isEmpty()
     }
 
     private fun refusal(): Throwable {

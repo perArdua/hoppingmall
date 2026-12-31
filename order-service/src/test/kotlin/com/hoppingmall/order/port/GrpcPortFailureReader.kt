@@ -2,6 +2,7 @@ package com.hoppingmall.order.port
 
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
+import java.io.IOException
 
 class GrpcPortFailureReader(private val httpReader: PortFailureReader) : PortFailureReader {
 
@@ -11,8 +12,12 @@ class GrpcPortFailureReader(private val httpReader: PortFailureReader) : PortFai
         is ReservationKeyConflictException -> PortFailure(FailureKind.REFUSED, "INV009")
         is InventoryRequestRefusedException -> PortFailure(FailureKind.REFUSED, thrown.errorCode)
         is StatusRuntimeException ->
-            if (thrown.status.code in setOf(Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED)) PortFailure(FailureKind.UNREACHABLE)
+            if (thrown.status.code in NO_ANSWER || thrown.cause is IOException) PortFailure(FailureKind.UNREACHABLE)
             else PortFailure(FailureKind.FAILED)
         else -> httpReader.read(thrown)
+    }
+
+    private companion object {
+        val NO_ANSWER = setOf(Status.Code.UNAVAILABLE, Status.Code.DEADLINE_EXCEEDED)
     }
 }

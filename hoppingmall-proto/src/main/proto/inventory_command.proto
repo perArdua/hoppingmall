@@ -5,6 +5,10 @@ option java_multiple_files = true;
 
 service InventoryCommandService {
   rpc BatchReserveStock (BatchReserveStockRequest) returns (BatchReserveStockResponse);
+  rpc BatchConfirmReservations (BatchConfirmReservationsRequest) returns (BatchConfirmReservationsResponse);
+  rpc BatchCancelReservations (BatchCancelReservationsRequest) returns (BatchCancelReservationsResponse);
+  rpc BatchCancelConfirmedReservations (BatchCancelConfirmedReservationsRequest) returns (BatchCancelConfirmedReservationsResponse);
+  rpc IncreaseStock (IncreaseStockRequest) returns (IncreaseStockResponse);
 }
 
 message BatchReserveStockRequest {
@@ -33,3 +37,40 @@ message BatchReserveStockResponse {
     KeyConflict key_conflict = 5;
   }
 }
+
+message BatchConfirmReservationsRequest { repeated string reservation_ids = 1; }
+message BatchConfirmReservationsResponse {
+  message Confirmed {}
+  message NotConfirmable {}
+  oneof outcome {
+    Confirmed confirmed = 1;
+    NotConfirmable not_confirmable = 2;
+  }
+}
+
+message BatchCancelReservationsRequest { repeated string reservation_ids = 1; }
+message BatchCancelReservationsResponse {
+  message Done {}
+  message Busy {}
+  oneof outcome {
+    Done done = 1;
+    Busy busy = 2;
+  }
+}
+
+message BatchCancelConfirmedReservationsRequest { repeated string reservation_ids = 1; }
+message BatchCancelConfirmedReservationsResponse {
+  message Done {}
+  message Busy {}
+  oneof outcome {
+    Done done = 1;
+    Busy busy = 2;
+  }
+}
+
+message IncreaseStockRequest {
+  int64 product_id = 1;
+  int32 quantity = 2;
+  string request_key = 3;
+}
+message IncreaseStockResponse {}

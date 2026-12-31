@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.common.grpc.TransientGrpcFailurePredicate
 import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.domain.StockRestoration
 import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
@@ -8,7 +9,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
-import org.springframework.web.client.ResourceAccessException
 import java.time.Duration
 import java.time.LocalDateTime
 
@@ -26,6 +26,8 @@ class StockRestorationScheduler(
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
+
+    private val noAnswer = TransientGrpcFailurePredicate()
 
     @Scheduled(fixedDelayString = "\${order.stock-restoration.scan-interval-ms:10000}")
     fun run() {
@@ -76,7 +78,7 @@ class StockRestorationScheduler(
     }
 
     private fun isProductUnreachable(cause: Exception): Boolean =
-        cause is ResourceAccessException || cause is CallNotPermittedException
+        noAnswer.test(cause) || cause is CallNotPermittedException
 
     private fun refreshMetrics() {
         val oldest = stockRestorationRepository.findFirstByStatusInOrderByCreatedAtAsc(StockRestoration.UNFINISHED)?.createdAt

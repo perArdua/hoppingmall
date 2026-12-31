@@ -32,10 +32,10 @@ class ReserveRefusalLogTest {
     private val inventoryCommandService: InventoryCommandService = mock()
     private val guard: AppliedRequestKeyGuard = mock()
     private val server = InventoryCommandTestServer(
-        GrpcInventoryCommandService(inventoryCommandService, InventoryCommandRejections(SimpleMeterRegistry()))
+        GrpcInventoryCommandService(inventoryCommandService, guard, InventoryCommandRejections(SimpleMeterRegistry()))
     )
     private val http = HttpInventoryCommandCaller(inventoryCommandService, guard)
-    private val grpc = GrpcInventoryCommandCaller(server, http)
+    private val grpc = GrpcInventoryCommandCaller(server)
     private val appLogger = LoggerFactory.getLogger("com.hoppingmall") as Logger
     private val levelBefore: Level? = appLogger.level
     private val appender = ListAppender<ILoggingEvent>()
