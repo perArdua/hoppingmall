@@ -16,7 +16,6 @@ import java.time.LocalDateTime
 @RestController
 @RequestMapping("/internal/api/v1")
 class InternalOrderController(
-    private val internalOrderCloseService: InternalOrderCloseService,
     private val internalOrderQueryService: InternalOrderQueryService
 ) {
 
@@ -30,14 +29,6 @@ class InternalOrderController(
             status = order.status
         )))
     }
-
-    @PostMapping("/orders/{orderId}/cancel")
-    fun cancelOrder(@PathVariable orderId: Long): ResponseEntity<Void> =
-        when (internalOrderCloseService.close(orderId)) {
-            InternalOrderCloseService.OrderClosing.CLOSED,
-            InternalOrderCloseService.OrderClosing.ALREADY_CLOSED -> ResponseEntity.ok().build()
-            InternalOrderCloseService.OrderClosing.NO_ORDER -> ResponseEntity.notFound().build()
-        }
 
     /**
      * 정산용 배송 완료 주문 항목. 기간의 뜻은 [SettlementPeriod]를 따른다:

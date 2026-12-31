@@ -42,7 +42,7 @@ class InternalOrderGrpcEquivalenceTest {
     private val orderItemRepository: OrderItemRepository = mock()
     private val refundItemRepository: RefundItemRepository = mock()
     private val queryService = InternalOrderQueryService(orderRepository, orderItemRepository, refundItemRepository)
-    private val http = InternalOrderController(mock(), queryService)
+    private val http = InternalOrderController(queryService)
     private val grpc = GrpcOrderQueryService(orderRepository, orderItemRepository, mock(), queryService)
 
     @Test

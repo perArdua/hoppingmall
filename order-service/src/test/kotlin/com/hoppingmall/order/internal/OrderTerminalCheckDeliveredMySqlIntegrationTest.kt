@@ -78,7 +78,7 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
     private fun queryService() = InternalOrderQueryService(orderRepository, orderItemRepository, mock())
 
     private fun controller(queryService: InternalOrderQueryService = queryService()) =
-        InternalOrderController(mock(), queryService)
+        InternalOrderController(queryService)
 
     private fun terminalCheck(controller: InternalOrderController, reservationIds: List<String>): List<String> =
         controller.terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
