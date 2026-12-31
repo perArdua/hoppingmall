@@ -5,6 +5,7 @@ import com.hoppingmall.payment.point.domain.PointHistory
 import com.hoppingmall.payment.point.domain.PointHistoryRepository
 import com.hoppingmall.payment.point.domain.PointRepository
 import com.hoppingmall.payment.point.enum.PointType
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -14,6 +15,8 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -84,4 +87,55 @@ class RefundPointsServiceTest {
         verify(pointRepository, never()).save(any())
         verify(pointHistoryRepository, never()).save(any())
     }
+
+    @Test
+    fun 포인트_행을_잠근_뒤에_이력을_읽어_이미_회수한_만큼을_빼고_회수한다() {
+        val point = givenEarned(BigDecimal("500"))
+        givenLockedHistories(
+            history(PointType.EARN, "500", "earn-10"),
+            history(PointType.RECLAIM, "-200", "refund-10-1"),
+            history(PointType.REFUND, "-100", "refund-10-2"),
+            history(PointType.REFUND, "70", "refund-point-3")
+        )
+
+        service.refundPoints(1L, 10L)
+
+        inOrder(pointRepository, pointHistoryRepository) {
+            verify(pointRepository).findByUserIdForUpdate(1L)
+            verify(pointHistoryRepository).findAllByUserIdAndPaymentIdForUpdate(1L, 10L)
+            verify(pointHistoryRepository).save(argThat<PointHistory> { amount.compareTo(BigDecimal("-200")) == 0 })
+        }
+        assertThat(point.balance).isEqualByComparingTo("800")
+    }
+
+    @Test
+    fun 같은_취소나_환불로_이미_회수했으면_다시_회수하지_않는다() {
+        val point = givenEarned(BigDecimal("500"))
+        givenLockedHistories(
+            history(PointType.EARN, "500", "earn-10"),
+            history(PointType.RECLAIM, "-100", "refund-10"),
+            history(PointType.RECLAIM, "-100", "refund-10-1")
+        )
+
+        service.refundPoints(1L, 10L)
+        service.reclaimForRefund(1L, 10L, 1L, BigDecimal("50000"), true)
+
+        verify(pointHistoryRepository, never()).save(any())
+        assertThat(point.balance).isEqualByComparingTo("1000")
+    }
+
+    private fun givenEarned(amount: BigDecimal): Point {
+        val point = Point(userId = 1L, balance = BigDecimal("1000"))
+        whenever(pointHistoryRepository.findByPaymentIdAndType(10L, PointType.EARN))
+            .thenReturn(history(PointType.EARN, amount.toPlainString(), "earn-10"))
+        whenever(pointRepository.findByUserIdForUpdate(1L)).thenReturn(point)
+        return point
+    }
+
+    private fun givenLockedHistories(vararg histories: PointHistory) {
+        whenever(pointHistoryRepository.findAllByUserIdAndPaymentIdForUpdate(1L, 10L)).thenReturn(histories.toList())
+    }
+
+    private fun history(type: PointType, amount: String, eventId: String) =
+        PointHistory(userId = 1L, amount = BigDecimal(amount), type = type, paymentId = 10L, eventId = eventId)
 }
