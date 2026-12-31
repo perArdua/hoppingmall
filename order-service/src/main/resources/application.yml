@@ -78,8 +78,6 @@ management:
       enabled: true
 
 services:
-  payment-service:
-    url: http://localhost:8085
   product-service:
     url: http://localhost:8083
 
@@ -133,7 +131,7 @@ resilience4j:
         ignoreExceptionPredicate: com.hoppingmall.order.port.InventoryRefusalPredicate
       payment-command:
         baseConfig: default
-        ignoreExceptionPredicate: com.hoppingmall.order.port.PaymentCancelInProgressPredicate
+        ignoreExceptionPredicate: com.hoppingmall.order.port.PaymentCancelRefusalPredicate
   retry:
     retryAspectOrder: 1
     configs:
