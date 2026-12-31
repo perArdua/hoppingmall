@@ -104,6 +104,16 @@ class AlertRuleTest {
     }
 
     @Test
+    fun 발행_막힘_규칙의_시간_범위는_오래_이어진_장애에서_실패가_기록되는_간격보다_길다() {
+        val expression = ((rules().single { it["uid"] == "outbox-publish-blocked" }["data"] as List<*>)
+            .map { it as Map<*, *> }.single { it["refId"] == "A" }["model"] as Map<*, *>)["expr"].toString()
+
+        val windows = Regex("\\[(\\d+)m]").findAll(expression).map { Duration.ofMinutes(it.groupValues[1].toLong()) }.toList()
+
+        assertThat(windows).hasSize(2).allSatisfy { assertThat(it).isGreaterThan(LONGEST_GAP_BETWEEN_BROKER_FAILURES) }
+    }
+
+    @Test
     fun 모든_규칙은_실제_Grafana에서_문제가_있는_대상에만_경보가_된다() {
         assertThat(EXPECTED.keys).containsExactlyInAnyOrderElementsOf(rules().map { it["uid"].toString() })
         val started = System.nanoTime()
@@ -168,8 +178,8 @@ class AlertRuleTest {
             "hikaricp_connections_pending{pool=\"main\"} ${if (broken) 3 else 0}",
             "dlq_message_saved_count_total ${if (broken) seconds else 7}",
             "payment_failed_count_total ${if (broken) seconds else 7}",
-            "outbox_event_published_count_total ${if (broken) 1_000_000 + seconds * 10 else if (strained) 1_000 else seconds * 10}",
-            "outbox_broker_failure_count_total ${if (broken) 7 else seconds}",
+            "outbox_event_published_count_total ${if (broken) 1_000_000 else if (strained) 1_000 else seconds * 10}",
+            "outbox_broker_failure_count_total ${if (broken) 7 else seconds / SECONDS_BETWEEN_BROKER_FAILURES}",
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
             "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
         )
@@ -311,6 +321,8 @@ class AlertRuleTest {
         const val STRAINED = "notification-service"
         const val HEALTHY_AGAIN = "user-service"
         const val DOWN = "payment-service"
+        const val SECONDS_BETWEEN_BROKER_FAILURES = 60
+        val LONGEST_GAP_BETWEEN_BROKER_FAILURES: Duration = Duration.ofSeconds(155)
         val TARGET_LABELS = listOf("job", "grpc_method", "consumergroup")
         const val PROMETHEUS = "prom/prometheus:v3.1.0"
         const val GRAFANA = "grafana/grafana:11.6.0"
