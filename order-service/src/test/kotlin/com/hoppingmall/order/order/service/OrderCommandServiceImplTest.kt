@@ -19,7 +19,11 @@ import com.hoppingmall.order.order.exception.OrderBusyException
 import com.hoppingmall.order.order.exception.OrderOutOfStockException
 import com.hoppingmall.order.order.exception.OrderReservationFencedException
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.port.InventoryBusyException
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.port.InventoryRefusalStatus
+import com.hoppingmall.order.port.InventoryRequestRefusedException
+import com.hoppingmall.order.port.InventorySoldOutException
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
@@ -49,10 +53,8 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.test.util.ReflectionTestUtils
-import org.springframework.web.client.HttpClientErrorException
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
@@ -204,10 +206,10 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun 재고_서비스가_재고_부족으로_400을_응답하면_409_ORD007_재고_부족_예외로_바꾼다() {
+    fun 재고_서비스가_재고_부족으로_거절하면_409_ORD007_재고_부족_예외로_바꾼다() {
         stubReservableCart()
         whenever(inventoryCommandPort.batchReserveStock(any()))
-            .thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "INV002", HttpHeaders.EMPTY, """{"code":"INV002"}""".toByteArray(), null))
+            .thenThrow(InventorySoldOutException())
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L))) }
             .isInstanceOf(OrderOutOfStockException::class.java)
@@ -221,10 +223,10 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun 재고_서비스가_429를_응답하면_ORD008_혼잡_예외로_바꾼다() {
+    fun 재고_서비스가_혼잡으로_거절하면_ORD008_혼잡_예외로_바꾼다() {
         stubReservableCart()
         whenever(inventoryCommandPort.batchReserveStock(any()))
-            .thenThrow(HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "INV005", HttpHeaders.EMPTY, ByteArray(0), null))
+            .thenThrow(InventoryBusyException("INV005"))
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L))) }
             .isInstanceOf(OrderBusyException::class.java)
@@ -238,9 +240,9 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun 재고_서비스의_409는_그대로_전파한다() {
+    fun 재고_서비스의_충돌은_그대로_전파한다() {
         stubReservableCart()
-        val conflict = HttpClientErrorException.create(HttpStatus.CONFLICT, "INV004", HttpHeaders.EMPTY, ByteArray(0), null)
+        val conflict = InventoryRequestRefusedException(InventoryRefusalStatus.CONFLICT, "INV004")
         whenever(inventoryCommandPort.batchReserveStock(any())).thenThrow(conflict)
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L))) }
@@ -383,9 +385,9 @@ class OrderCommandServiceImplTest {
     }
 
     @Test
-    fun 재고_서비스의_400이_아닌_클라이언트_오류는_그대로_전파한다() {
+    fun 재고_서비스의_다른_거절은_그대로_전파한다() {
         stubReservableCart()
-        val notFound = HttpClientErrorException.create(HttpStatus.NOT_FOUND, "INV001", HttpHeaders.EMPTY, ByteArray(0), null)
+        val notFound = InventoryRequestRefusedException(InventoryRefusalStatus.NOT_FOUND, "INV001")
         whenever(inventoryCommandPort.batchReserveStock(any())).thenThrow(notFound)
 
         assertThatThrownBy { service.createOrder(10L, OrderCreateRequest(cartItemIds = listOf(1L))) }

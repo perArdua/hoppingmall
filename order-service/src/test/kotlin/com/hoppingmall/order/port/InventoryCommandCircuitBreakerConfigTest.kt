@@ -3,6 +3,8 @@ package com.hoppingmall.order.port
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -70,6 +72,41 @@ class InventoryCommandCircuitBreakerConfigTest {
             }
 
             assertThat(circuitBreaker.state).describedAs("body=%s", body).isEqualTo(CircuitBreaker.State.OPEN)
+        }
+    }
+
+    @Test
+    fun 설정된_서킷은_gRPC로_온_거절을_창_크기만큼_연속으로_받아도_닫혀_있다() {
+        listOf(
+            InventorySoldOutException(),
+            InventoryBusyException("INV005"),
+            InventoryBusyException("INV006"),
+            ReservationKeyConflictException(),
+            InventoryRequestRefusedException(InventoryRefusalStatus.INVALID_REQUEST, "INV007"),
+            InventoryRequestRefusedException(InventoryRefusalStatus.NOT_FOUND, "INV001"),
+            InventoryRequestRefusedException(InventoryRefusalStatus.UNTRUSTED_CALLER, null)
+        ).forEach { refusal ->
+            val circuitBreaker = circuitBreakerFromYaml()
+
+            repeat(windowSize()) { circuitBreaker.onError(100, TimeUnit.MILLISECONDS, refusal) }
+
+            assertThat(circuitBreaker.state).describedAs("%s", refusal).isEqualTo(CircuitBreaker.State.CLOSED)
+            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isZero()
+        }
+    }
+
+    @Test
+    fun 설정된_서킷은_gRPC로_온_저장_충돌과_실패를_창_크기만큼_연속으로_받으면_열린다() {
+        val failures = Status.Code.entries.filter { it != Status.Code.OK }.map { StatusRuntimeException(it.toStatus()) } +
+            listOf("C002", "C003", "INV004").map { InventoryRequestRefusedException(InventoryRefusalStatus.CONFLICT, it) } +
+            RuntimeException("배치 재고 예약 응답 없음")
+
+        failures.forEach { failure ->
+            val circuitBreaker = circuitBreakerFromYaml()
+
+            repeat(windowSize()) { circuitBreaker.onError(100, TimeUnit.MILLISECONDS, failure) }
+
+            assertThat(circuitBreaker.state).describedAs("%s", failure).isEqualTo(CircuitBreaker.State.OPEN)
         }
     }
 

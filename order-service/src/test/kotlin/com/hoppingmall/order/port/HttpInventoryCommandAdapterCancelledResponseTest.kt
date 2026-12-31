@@ -4,7 +4,6 @@ import com.hoppingmall.order.OrderServiceApplication
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -73,25 +72,11 @@ class HttpInventoryCommandAdapterCancelledResponseTest {
         cancelFirstThenAnswer("""{"confirmed":true}""")
 
         contextRunner.run { context ->
-            val confirmed = context.getBean(InventoryCommandPort::class.java).confirmReservations(listOf("rsv-1"))
+            val confirmed = context.getBean(HttpInventoryCommandAdapter::class.java).confirmReservations(listOf("rsv-1"))
 
             assertThat(confirmed).isTrue()
             assertThat(sentRequests(2).map { it.uri().path }.distinct())
                 .containsExactly("/internal/api/v1/inventory/reservations/batch-confirm")
-        }
-    }
-
-    @Test
-    fun 배치_예약은_같은_요청_키로_다시_보내고_그_답을_돌려준다() {
-        cancelFirstThenAnswer("""{"100":"rsv-100"}""")
-
-        contextRunner.run { context ->
-            val reservations = context.getBean(InventoryCommandPort::class.java).batchReserveStock(listOf(100L to 1))
-
-            assertThat(reservations).containsExactly(entry(100L, "rsv-100"))
-            val keys = sentRequests(2).map { it.headers().firstValue("X-Reservation-Request-Key").orElse("") }
-            assertThat(keys[0]).isNotBlank()
-            assertThat(keys[1]).isEqualTo(keys[0])
         }
     }
 

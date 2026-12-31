@@ -14,7 +14,6 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
-import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -128,55 +127,6 @@ class HttpInventoryCommandAdapterTest {
     }
 
     @Test
-    fun 배치_재고_예약을_수행한다() {
-        val responseBody = mapOf(100L to "rsv-100", 200L to "rsv-200")
-        val responseEntity = ResponseEntity.ok(responseBody)
-
-        whenever(restTemplate.exchange(
-            any<String>(),
-            any<org.springframework.http.HttpMethod>(),
-            any<org.springframework.http.HttpEntity<*>>(),
-            any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
-        )).thenReturn(responseEntity)
-
-        val result = adapter.batchReserveStock(listOf(100L to 1, 200L to 2))
-
-        assertThat(result).hasSize(2)
-        assertThat(result[100L]).isEqualTo("rsv-100")
-        assertThat(result[200L]).isEqualTo("rsv-200")
-    }
-
-    @Test
-    fun 배치_재고_예약_응답이_null이면_예외를_발생시킨다() {
-        val responseEntity = ResponseEntity.ok<Map<Long, String>>(null)
-
-        whenever(restTemplate.exchange(
-            any<String>(),
-            any<org.springframework.http.HttpMethod>(),
-            any<org.springframework.http.HttpEntity<*>>(),
-            any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
-        )).thenReturn(responseEntity)
-
-        assertThatThrownBy { adapter.batchReserveStock(listOf(100L to 1)) }
-            .isInstanceOf(RuntimeException::class.java)
-            .hasMessageContaining("배치 재고 예약 응답 없음")
-    }
-
-    @Test
-    fun 배치_재고_예약_요청에_예산_헤더를_붙인다() {
-        stubBatchReserve()
-
-        adapter.batchReserveStock(listOf(100L to 1))
-
-        val request = capturedBatchReserveRequest()
-        val headers = request.headers
-        assertThat(request.body).isEqualTo(listOf(HttpInventoryCommandAdapter.BatchReserveRequest(100L, 1)))
-        assertThat(headers.getFirst("X-Reserve-Budget-Ms")).isEqualTo("5000")
-        assertThat(HttpInventoryCommandAdapter.RESERVE_BUDGET_HEADER).isEqualTo("X-Reserve-Budget-Ms")
-        assertThat(HttpInventoryCommandAdapter.RESERVE_BUDGET_MS).isEqualTo(5000L)
-    }
-
-    @Test
     fun 확정과_취소와_단건_예약_요청에는_예산_헤더를_붙이지_않는다() {
         whenever(restTemplate.postForEntity(any<String>(), any(), eq(HttpInventoryCommandAdapter.ConfirmationResponse::class.java)))
             .thenReturn(ResponseEntity.ok(HttpInventoryCommandAdapter.ConfirmationResponse(true)))
@@ -192,32 +142,6 @@ class HttpInventoryCommandAdapterTest {
         val bodies = argumentCaptor<Any>()
         verify(restTemplate, times(3)).postForEntity(any<String>(), bodies.capture(), any<Class<*>>())
         assertThat(bodies.allValues).noneMatch { it is org.springframework.http.HttpEntity<*> }
-        verify(restTemplate, never()).exchange(
-            any<String>(),
-            any<org.springframework.http.HttpMethod>(),
-            any<org.springframework.http.HttpEntity<*>>(),
-            any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
-        )
-    }
-
-    private fun stubBatchReserve() {
-        whenever(restTemplate.exchange(
-            any<String>(),
-            any<org.springframework.http.HttpMethod>(),
-            any<org.springframework.http.HttpEntity<*>>(),
-            any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
-        )).thenReturn(ResponseEntity.ok(mapOf(100L to "rsv-100")))
-    }
-
-    private fun capturedBatchReserveRequest(): org.springframework.http.HttpEntity<*> {
-        val request = argumentCaptor<org.springframework.http.HttpEntity<*>>()
-        verify(restTemplate).exchange(
-            eq("http://localhost:8083/internal/api/v1/inventory/batch-reserve"),
-            eq(org.springframework.http.HttpMethod.POST),
-            request.capture(),
-            any<org.springframework.core.ParameterizedTypeReference<Map<Long, String>>>()
-        )
-        return request.firstValue
     }
 
     @Test
