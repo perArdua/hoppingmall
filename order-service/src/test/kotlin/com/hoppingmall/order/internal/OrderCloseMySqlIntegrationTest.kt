@@ -1,5 +1,7 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.CloseOrderResponse.OutcomeCase
+import com.hoppingmall.order.grpc.OrderCommandServer
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -7,10 +9,12 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
@@ -25,10 +29,13 @@ import java.util.concurrent.TimeUnit
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class OrderCloseMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
-    enum class Transport { HTTP }
+    enum class Transport { HTTP, GRPC }
 
     @Autowired
     private lateinit var internalOrderController: InternalOrderController
+
+    @Autowired
+    private lateinit var internalOrderCloseService: InternalOrderCloseService
 
     @Autowired
     private lateinit var orderRepository: OrderRepository
@@ -42,10 +49,16 @@ class OrderCloseMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
 
+    private lateinit var server: OrderCommandServer
+
     @BeforeEach
-    fun cleanRefundsAndShippings() {
+    fun setUp() {
         listOf("refund_items", "refunds", "shippings").forEach { jdbcTemplate.update("DELETE FROM $it") }
+        server = OrderCommandServer(internalOrderCloseService)
     }
+
+    @AfterEach
+    fun stopServer() = server.close()
 
     @ParameterizedTest
     @EnumSource(Transport::class)
@@ -122,6 +135,16 @@ class OrderCloseMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
         assertThat(shippingStatus(orderId)).isEqualTo("CANCELLED")
     }
 
+    @Test
+    fun 같은_주문을_동시에_두_번_닫으면_뒤에_온_쪽이_이미_닫힘을_듣는다() {
+        val orderId = saveOrder("PAID", fullRefund = true)
+
+        val answers = whileLocked(orderId, calls = 2, change = {}) { server.close(orderId) }
+
+        assertThat(answers.map { it.outcomeCase }).containsOnly(OutcomeCase.CLOSED)
+        assertThat(answers.map { it.closed.already }).containsExactlyInAnyOrder(false, true)
+    }
+
     private fun closeWhileLocked(transport: Transport, orderId: Long, calls: Int, change: () -> Unit): List<CallerAnswer> {
         val caller = caller(transport)
         return whileLocked(orderId, calls, change) { caller.close(orderId) }
@@ -165,6 +188,7 @@ class OrderCloseMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     private fun caller(transport: Transport): OrderCommandCaller = when (transport) {
         Transport.HTTP -> HttpOrderCommandCaller(internalOrderController)
+        Transport.GRPC -> GrpcOrderCommandCaller(server)
     }
 
     private fun saveOrder(status: String, shipping: String? = null, fullRefund: Boolean = false): Long {

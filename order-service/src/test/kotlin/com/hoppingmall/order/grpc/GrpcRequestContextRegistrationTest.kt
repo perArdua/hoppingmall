@@ -1,7 +1,10 @@
 package com.hoppingmall.order.grpc
 
+import com.hoppingmall.common.grpc.GrpcHandlerPools
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.order.OrderServiceApplication
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
+import com.hoppingmall.order.internal.InternalOrderCloseService
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
@@ -20,6 +23,8 @@ import io.grpc.StatusRuntimeException
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.stub.ClientCalls
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.trace.Span
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
@@ -68,6 +73,13 @@ class GrpcRequestContextRegistrationTest {
     private val seenInNextCall = ConcurrentLinkedQueue<Map<String, String>>()
     private val seenWhileClosing = ConcurrentLinkedQueue<Map<String, String>>()
     private var whileHandling: () -> Unit = {}
+    private val lockThreads = ConcurrentLinkedQueue<String>()
+    private val orderRepository = mock<OrderRepository> {
+        on { lockById(any()) } doAnswer {
+            lockThreads.add(Thread.currentThread().name)
+            null
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = ["docker", "k8s"])
@@ -210,6 +222,34 @@ class GrpcRequestContextRegistrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 주문_닫기는_크기가_24인_닫기_풀에서_주문을_잠그고_거절_지표가_등록된다(profile: String) {
+        startedWith(profile).use { context ->
+            assertThat(closedOver(context).hasNoOrder()).isTrue()
+
+            assertThat(lockThreads.single()).startsWith("grpc-handler-order-close-")
+            assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("order-close").maximumPoolSize).isEqualTo(24)
+            assertThat(
+                context.getBean(MeterRegistry::class.java).find("order.command.rejected").counters()
+                    .associate { it.id.getTag("reason") to it.count() }
+            ).isEqualTo(mapOf("no_order" to 1.0, "refund_incomplete" to 0.0, "not_closable" to 0.0))
+        }
+    }
+
+    private fun closedOver(context: ConfigurableApplicationContext): CloseOrderResponse {
+        val channel = channelTo(context)
+        val headers = Metadata().apply { put(InternalTokenServerInterceptor.INTERNAL_TOKEN_KEY, TOKEN) }
+        try {
+            return OrderCommandServiceGrpc.newBlockingStub(channel)
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                .withDeadlineAfter(10, TimeUnit.SECONDS)
+                .closeOrder(closeOrderRequest { orderId = 7L })
+        } finally {
+            channel.shutdownNow()
+        }
+    }
+
     private fun stubWithRegisteredInterceptors(context: ConfigurableApplicationContext, channel: ManagedChannel) =
         OrderQueryServiceGrpc.newBlockingStub(
             ClientInterceptors.interceptForward(
@@ -243,7 +283,9 @@ class GrpcRequestContextRegistrationTest {
             }
         }
         context.registerBean(OrderItemRepository::class.java, Supplier { repository })
-        context.registerBean(OrderRepository::class.java, Supplier { mock<OrderRepository>() })
+        context.registerBean(OrderRepository::class.java, Supplier { orderRepository })
+        context.registerBean(InternalOrderCloseService::class.java, Supplier { InternalOrderCloseService(orderRepository, mock()) })
+        context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         context.registerBean(ShippingRepository::class.java, Supplier { mock<ShippingRepository>() })
         context.registerBean(CartItemRepository::class.java, Supplier { mock<CartItemRepository>() })
         val nextCallee = mock<InternalOrderQueryService> {
