@@ -184,7 +184,7 @@ abstract class OrderCreationAnswerContract : OrderCommandCallerMySqlTestSupport(
     companion object {
         private val PRICE = BigDecimal("10000.00")
         private val OUT_OF_STOCK = BuyerAnswer(409, "ORD007", "재고가 부족합니다.")
-        private val ORDER_BUSY = BuyerAnswer(429, "ORD008", "주문이 몰려 처리할 수 없습니다. 잠시 후 다시 시도해주세요.", "1")
+        private val ORDER_BUSY = BuyerAnswer(429, "ORD008", "주문이 몰려 처리할 수 없습니다. 잠시 후 다시 시도해주세요.")
         private val ALREADY_IN_PROGRESS = BuyerAnswer(409, "IDEM002", "동일한 요청이 처리 중입니다. 잠시 후 다시 시도해 주세요.")
         private val INTERNAL_ERROR = BuyerAnswer(500, "S001", "서버 내부 오류입니다.")
         private val CART_CHANGED = BuyerAnswer(409, "ORD017", "이미 주문되었거나 바뀐 장바구니입니다. 장바구니를 다시 확인한 뒤 주문해주세요.")

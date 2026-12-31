@@ -13,7 +13,6 @@ import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.controller.OrderController
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
-import com.hoppingmall.order.order.exception.OrderBusyExceptionHandler
 import com.hoppingmall.order.order.service.OrderCancellation
 import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
@@ -71,7 +70,6 @@ import java.nio.charset.StandardCharsets
     OrderCancellation::class,
     OrderCreationCheck::class,
     ReservationFence::class,
-    OrderBusyExceptionHandler::class,
     OrderSagaConsumer::class,
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
@@ -94,9 +92,6 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
 
     @Autowired
     protected lateinit var orderController: OrderController
-
-    @Autowired
-    private lateinit var orderBusyExceptionHandler: OrderBusyExceptionHandler
 
     @Autowired
     protected lateinit var objectMapper: ObjectMapper
@@ -174,7 +169,7 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
         mockMvc = MockMvcBuilders.standaloneSetup(orderController)
             .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver())
             .setMessageConverters(MappingJackson2HttpMessageConverter(objectMapper))
-            .setControllerAdvice(GlobalExceptionHandler(objectMapper), orderBusyExceptionHandler)
+            .setControllerAdvice(GlobalExceptionHandler(objectMapper))
             .build()
         val principal = UserPrincipal.of(BUYER_ID, "BUYER")
         SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(principal, null, principal.authorities)
