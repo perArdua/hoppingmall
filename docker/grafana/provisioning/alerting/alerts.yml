@@ -105,6 +105,76 @@ groups:
         annotations:
           summary: "{{ $labels.job }} P99 응답시간 5초 초과"
 
+      - uid: grpc-error-rate-high
+        title: "gRPC Error Rate > 5%"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "(sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) * 100) and sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS\"}[5m])) >= 3"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} gRPC {{ $labels.grpc_method }} 오류율 5% 초과"
+
+      - uid: grpc-latency-high
+        title: "gRPC Calls Slower Than 2s > 5%"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "((1 - sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_bucket{grpc_method!~\"grpc.health.*\",le=\"2.0\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m]))) * 100) and (sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) - sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_bucket{grpc_method!~\"grpc.health.*\",le=\"2.0\"}[5m]))) >= 3"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} gRPC {{ $labels.grpc_method }} 호출의 5% 이상이 2초 초과"
+
       - uid: dlq-messages-detected
         title: "DLQ Messages Detected"
         condition: C
