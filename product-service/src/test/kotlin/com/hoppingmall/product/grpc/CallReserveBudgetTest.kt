@@ -42,7 +42,7 @@ class CallReserveBudgetTest {
     fun 예산이_끝난_호출은_기한_없는_예약이_되지_않고_확인에_걸린다() {
         val spent = Deadline.after(500, TimeUnit.MILLISECONDS)
 
-        assertThatThrownBy { CallReserveBudget.within(spent) { ReserveDeadline.check() } }
+        assertThatThrownBy { ReserveDeadline.within(CallReserveBudget.endOf(spent)) { ReserveDeadline.check() } }
             .isInstanceOf(InventoryBudgetExceededException::class.java)
     }
 
@@ -51,7 +51,7 @@ class CallReserveBudgetTest {
         val expired = Deadline.after(-1, TimeUnit.MILLISECONDS)
 
         assertThat(expired.isExpired).isTrue()
-        assertThatThrownBy { CallReserveBudget.within(expired) { ReserveDeadline.check() } }
+        assertThatThrownBy { ReserveDeadline.within(CallReserveBudget.endOf(expired)) { ReserveDeadline.check() } }
             .isInstanceOf(InventoryBudgetExceededException::class.java)
     }
 
@@ -59,17 +59,17 @@ class CallReserveBudgetTest {
     fun 일하는_동안에만_기한이_있고_예외로_끝나도_스레드에_남지_않는다() {
         val deadline = Deadline.after(6, TimeUnit.SECONDS)
 
-        assertThat(CallReserveBudget.within(deadline) { ReserveDeadline.current() }).isNotNull()
+        assertThat(ReserveDeadline.within(CallReserveBudget.endOf(deadline)) { ReserveDeadline.current() }).isNotNull()
         assertThat(ReserveDeadline.current()).isNull()
 
-        assertThatThrownBy { CallReserveBudget.within(deadline) { throw InventoryBusyException() } }
+        assertThatThrownBy { ReserveDeadline.within(CallReserveBudget.endOf(deadline)) { throw InventoryBusyException() } }
             .isInstanceOf(InventoryBusyException::class.java)
         assertThat(ReserveDeadline.current()).isNull()
     }
 
     @Test
     fun 기한이_없는_호출에는_예산도_없다() {
-        assertThat(CallReserveBudget.within(null) { ReserveDeadline.current() }).isNull()
+        assertThat(ReserveDeadline.within(CallReserveBudget.ofCurrentCall()) { ReserveDeadline.current() }).isNull()
     }
 
     private class FixedTicker : Deadline.Ticker() {

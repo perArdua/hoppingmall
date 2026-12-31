@@ -3,6 +3,7 @@ package com.hoppingmall.product.internal
 import com.hoppingmall.product.grpc.GrpcInventoryCommandService
 import com.hoppingmall.product.grpc.InventoryCommandRejections
 import com.hoppingmall.product.grpc.InventoryCommandTestServer
+import com.hoppingmall.product.grpc.reservationQueue
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -12,7 +13,7 @@ class GrpcInventoryCommandEntryContractTest : InventoryCommandEntryContract() {
 
     private val server = InventoryCommandTestServer(
         GrpcInventoryCommandService(
-            inventoryCommandService, appliedRequestKeyGuard, InventoryCommandRejections(SimpleMeterRegistry())
+            inventoryCommandService, reservationQueue(), appliedRequestKeyGuard, InventoryCommandRejections(SimpleMeterRegistry())
         )
     )
 

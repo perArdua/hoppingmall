@@ -15,13 +15,14 @@ import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockExc
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
 import com.hoppingmall.product.inventory.service.InventoryCommandService
-import io.grpc.Context
+import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import net.devh.boot.grpc.server.service.GrpcService
 import org.slf4j.LoggerFactory
 
 @GrpcService
 class GrpcInventoryCommandService(
     private val inventoryCommandService: InventoryCommandService,
+    private val reservationQueue: InventoryReservationQueue,
     private val appliedRequestKeyGuard: AppliedRequestKeyGuard,
     private val rejections: InventoryCommandRejections
 ) : InventoryCommandServiceGrpcKt.InventoryCommandServiceCoroutineImplBase() {
@@ -32,7 +33,7 @@ class GrpcInventoryCommandService(
         require(request.itemsCount > 0) { "items must not be empty" }
         val items = request.itemsList.map { it.productId to it.quantity }
         return try {
-            val reservationIds = CallReserveBudget.within(Context.current().deadline) {
+            val reservationIds = reservationQueue.inTurn(items, request.requestKey, CallReserveBudget.ofCurrentCall()) {
                 inventoryCommandService.batchReserveStock(items, request.requestKey)
             }
             batchReserveStockResponse {
