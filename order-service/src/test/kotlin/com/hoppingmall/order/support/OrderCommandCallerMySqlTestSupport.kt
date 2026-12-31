@@ -26,6 +26,7 @@ import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.port.CommandCallee
 import com.hoppingmall.order.port.CommandKind
+import com.hoppingmall.order.port.GrpcPaymentCommandTransport
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -74,6 +75,7 @@ import java.nio.charset.StandardCharsets
     OrderSagaConsumer::class,
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
+    GrpcPaymentCommandTransport::class,
     OrderCommandCallerMySqlTestSupport.TestConfig::class
 )
 @DirtiesContext

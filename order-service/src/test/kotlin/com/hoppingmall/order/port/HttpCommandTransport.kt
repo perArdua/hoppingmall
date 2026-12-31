@@ -14,7 +14,6 @@ import org.springframework.boot.autoconfigure.web.client.RestTemplateAutoConfigu
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.test.context.DynamicPropertyRegistrar
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClientResponseException
 
@@ -29,18 +28,9 @@ import org.springframework.web.client.RestClientResponseException
 )
 @Import(
     HttpReadTimeoutConfig::class,
-    InternalRestTemplateConfig::class,
-    HttpPaymentCommandAdapter::class
+    InternalRestTemplateConfig::class
 )
 class HttpCommandTransport {
-
-    @Bean
-    fun paymentCallee(): HttpCommandCallee = HttpCommandCallee()
-
-    @Bean
-    fun paymentCalleeAddress(paymentCallee: HttpCommandCallee) = DynamicPropertyRegistrar {
-        it.add("services.payment-service.url") { paymentCallee.url }
-    }
 
     @Bean
     fun portFailureReader(): PortFailureReader = PortFailureReader { thrown ->
