@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.hoppingmall.common.GlobalExceptionHandler
 import com.hoppingmall.common.UserPrincipal
 import com.hoppingmall.order.order.exception.OrderBusyException
-import com.hoppingmall.order.order.exception.OrderBusyExceptionHandler
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.shipping.service.ShippingCommandService
@@ -45,7 +44,7 @@ class OrderBusyRetryAfterApiTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(AuthenticationPrincipalArgumentResolver())
             .setMessageConverters(MappingJackson2HttpMessageConverter(snakeCase))
-            .setControllerAdvice(GlobalExceptionHandler(), OrderBusyExceptionHandler(RETRY_AFTER_SECONDS))
+            .setControllerAdvice(GlobalExceptionHandler())
             .build()
         val principal = UserPrincipal.of(BUYER_ID, "BUYER")
         SecurityContextHolder.getContext().authentication =
@@ -58,7 +57,7 @@ class OrderBusyRetryAfterApiTest {
     }
 
     @Test
-    fun 주문이_몰려_거절하면_429_ORD008과_함께_Retry_After를_준다() {
+    fun 주문이_몰려_거절하면_429_ORD008로_답하고_지키지_못할_대기_시간은_알리지_않는다() {
         whenever(orderCommandService.createOrder(eq(BUYER_ID), any())).thenThrow(OrderBusyException())
 
         mockMvc.post("/api/v1/orders") {
@@ -71,14 +70,14 @@ class OrderBusyRetryAfterApiTest {
             """.trimIndent()
         }.andExpect {
             status { isTooManyRequests() }
-            header { string("Retry-After", "1") }
+            header { doesNotExist("Retry-After") }
             jsonPath("$.code") { value("ORD008") }
+            jsonPath("$.message") { value("주문이 몰려 처리할 수 없습니다. 잠시 후 다시 시도해주세요.") }
             jsonPath("$.data") { value(null) }
         }
     }
 
     companion object {
         private const val BUYER_ID = 1L
-        private const val RETRY_AFTER_SECONDS = 1L
     }
 }
