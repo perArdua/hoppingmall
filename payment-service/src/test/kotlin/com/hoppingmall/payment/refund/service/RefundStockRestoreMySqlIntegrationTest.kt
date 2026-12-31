@@ -2,14 +2,12 @@ package com.hoppingmall.payment.refund.service
 
 import com.hoppingmall.payment.support.ProductRefundServer.Answer
 import com.hoppingmall.payment.support.RefundStockRestoreMySqlTestSupport
+import io.grpc.Status
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.springframework.web.client.HttpServerErrorException
-import org.springframework.web.client.ResourceAccessException
 
 @DisplayName("환불 완료 이벤트가 다시 처리될 때 재고 증가와 환불 통계 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -21,7 +19,7 @@ class RefundStockRestoreMySqlIntegrationTest : RefundStockRestoreMySqlTestSuppor
         productServer.answerNext(Answer.APPLY_AND_LOSE_ANSWER, Answer.APPLY, Answer.APPLY, Answer.APPLY_AND_LOSE_ANSWER)
 
         repeat(2) {
-            assertThatThrownBy { consumer.handleRefundCompletionEvent(message) }.isInstanceOf(ResourceAccessException::class.java)
+            assertFailsWith(Status.Code.DEADLINE_EXCEEDED) { consumer.handleRefundCompletionEvent(message) }
         }
         consumer.handleRefundCompletionEvent(message)
 
@@ -33,7 +31,7 @@ class RefundStockRestoreMySqlIntegrationTest : RefundStockRestoreMySqlTestSuppor
         val message = refundMessage(withOrderItemId = false)
         productServer.answerNext(Answer.APPLY, Answer.REFUSE)
 
-        assertThatThrownBy { consumer.handleRefundCompletionEvent(message) }.isInstanceOf(HttpServerErrorException::class.java)
+        assertFailsWith(Status.Code.INTERNAL) { consumer.handleRefundCompletionEvent(message) }
         assertThat(refundSteps()).contains("INVENTORY_RESTORED:0")
         consumer.handleRefundCompletionEvent(message)
 
@@ -45,7 +43,7 @@ class RefundStockRestoreMySqlIntegrationTest : RefundStockRestoreMySqlTestSuppor
         val message = refundMessage(withOrderItemId = true)
         productServer.answerNext(Answer.APPLY, Answer.REFUSE)
 
-        assertThatThrownBy { reprocessFromDeadLetter(message) }.isInstanceOf(HttpServerErrorException::class.java)
+        assertFailsWith(Status.Code.INTERNAL) { reprocessFromDeadLetter(message) }
         reprocessFromDeadLetter(message)
 
         assertRefundAppliedOnce()

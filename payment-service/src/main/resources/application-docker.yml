@@ -50,8 +50,6 @@ management:
 services:
   order-service:
     url: http://order-service:8084
-  product-service:
-    url: http://product-service:8083
 
 springdoc:
   api-docs:
@@ -70,4 +68,7 @@ grpc:
       negotiation-type: plaintext
     user-service:
       address: dns:///user-service:9082
+      negotiation-type: plaintext
+    product-service:
+      address: dns:///product-service:9093
       negotiation-type: plaintext

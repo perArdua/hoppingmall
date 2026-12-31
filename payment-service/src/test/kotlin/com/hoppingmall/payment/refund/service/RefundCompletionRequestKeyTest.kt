@@ -1,14 +1,17 @@
 package com.hoppingmall.payment.refund.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.hoppingmall.payment.port.HttpInventoryCommandAdapter
-import com.hoppingmall.payment.port.HttpProductStatisticsAdapter
+import com.hoppingmall.payment.grpc.GrpcInventoryCommandAdapter
+import com.hoppingmall.payment.grpc.GrpcProductStatisticsAdapter
+import com.hoppingmall.payment.port.CommandKind
 import com.hoppingmall.payment.port.OrderCommandPort
+import com.hoppingmall.payment.port.ProductCommandServer
+import com.hoppingmall.payment.port.ReceivedCommand
 import com.hoppingmall.payment.refund.domain.RefundEventLog
 import com.hoppingmall.payment.refund.domain.repository.RefundEventLogRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.hamcrest.Matchers.startsWith
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -20,20 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.whenever
-import org.springframework.boot.web.client.RestTemplateBuilder
-import org.springframework.http.HttpMethod
-import org.springframework.http.HttpStatus
-import org.springframework.http.client.ClientHttpRequest
-import org.springframework.http.client.ClientHttpResponse
-import org.springframework.mock.http.client.MockClientHttpRequest
-import org.springframework.mock.http.client.MockClientHttpResponse
-import org.springframework.test.util.ReflectionTestUtils
-import org.springframework.test.web.client.ExpectedCount
-import org.springframework.test.web.client.MockRestServiceServer
-import org.springframework.test.web.client.ResponseCreator
-import org.springframework.test.web.client.match.MockRestRequestMatchers.method
-import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
-import org.springframework.web.client.RestTemplate
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 @DisplayName("환불 완료 처리가 재고 증가·환불 통계에 요청 키를 넘겨 다시 처리돼도 product는 한 번만 반영")
@@ -50,31 +40,28 @@ class RefundCompletionRequestKeyTest {
     @Mock
     private lateinit var orderCommandPort: OrderCommandPort
 
-    private val restTemplate = RestTemplate()
-    private val server = MockRestServiceServer.bindTo(restTemplate).ignoreExpectOrder(true).build()
-    private val product = FakeProductServer()
+    private val product = AppliedRequests()
+    private val server = ProductCommandServer(product::receive)
     private lateinit var consumer: RefundCompletionConsumer
 
     @BeforeEach
     fun setUp() {
-        val statisticsAdapter = HttpProductStatisticsAdapter(PRODUCT_URL, RestTemplateBuilder())
-        ReflectionTestUtils.setField(statisticsAdapter, "restTemplate", restTemplate)
         consumer = RefundCompletionConsumer(
             refundEventLogRepository,
             refundLocalOperationService,
-            HttpInventoryCommandAdapter(PRODUCT_URL, restTemplate),
+            GrpcInventoryCommandAdapter(server.inventoryStub),
             orderCommandPort,
-            statisticsAdapter,
+            GrpcProductStatisticsAdapter(server.statisticsStub),
             ObjectMapper()
         )
-        server.expect(ExpectedCount.manyTimes(), requestTo(startsWith("$PRODUCT_URL/internal/api/v1/")))
-            .andExpect(method(HttpMethod.POST))
-            .andRespond(product)
 
         val log = RefundEventLog(eventId = EVENT_ID, eventType = "REFUND_COMPLETED", refundId = 747L, orderId = 100L)
         whenever(refundEventLogRepository.findByEventIdWithSteps(EVENT_ID)).thenReturn(null, log)
         whenever(refundEventLogRepository.save(any<RefundEventLog>())).thenReturn(log)
     }
+
+    @AfterEach
+    fun stopServer() = server.close()
 
     private fun failOnceWhenMarking(step: String) {
         val failed = AtomicBoolean(false)
@@ -159,7 +146,7 @@ class RefundCompletionRequestKeyTest {
 
         assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-item-9001-stat", "refund-747-item-9002-stat")
         assertThat(product.appliedCount(STATS_101)).isEqualTo(2)
-        assertThat(product.bodiesFor(STATS_101)).allMatch { it.contains("20000") }
+        assertThat(server.refunds.map { it.productPrice }).containsExactly("20000", "20000")
     }
 
     @Test
@@ -168,37 +155,25 @@ class RefundCompletionRequestKeyTest {
 
         assertThat(product.keysFor(STATS_101)).containsExactly("refund-747-line-0-stat", "refund-747-line-1-stat")
         assertThat(product.appliedCount(STATS_101)).isEqualTo(2)
-        assertThat(product.bodiesFor(STATS_101)).allMatch { it.contains("20000") }
+        assertThat(server.refunds.map { it.productPrice }).containsExactly("20000", "20000")
     }
 
-    private class FakeProductServer : ResponseCreator {
-        private val requests = mutableListOf<Pair<String, String?>>()
-        private val bodies = mutableListOf<Pair<String, String>>()
-        private val appliedKeys = mutableSetOf<Pair<String, String>>()
-        private val applied = mutableMapOf<String, Int>()
+    private class AppliedRequests {
+        private val requests = CopyOnWriteArrayList<ReceivedCommand>()
 
-        override fun createResponse(request: ClientHttpRequest?): ClientHttpResponse {
-            val path = request!!.uri.path
-            val key = request.headers.getFirst("X-Request-Key")
-            requests += path to key
-            bodies += path to (request as MockClientHttpRequest).bodyAsString
-            if (key == null || appliedKeys.add(path to key)) {
-                applied.merge(path, 1, Int::plus)
-            }
-            return MockClientHttpResponse(ByteArray(0), HttpStatus.OK)
+        fun receive(command: ReceivedCommand) {
+            requests.add(command)
         }
 
-        fun keysFor(path: String): List<String?> = requests.filter { it.first == path }.map { it.second }
+        fun keysFor(target: Pair<CommandKind, Long>): List<String?> =
+            requests.filter { it.kind to it.targetId == target }.map { it.requestKey }
 
-        fun bodiesFor(path: String): List<String> = bodies.filter { it.first == path }.map { it.second }
-
-        fun appliedCount(path: String): Int = applied[path] ?: 0
+        fun appliedCount(target: Pair<CommandKind, Long>): Int = keysFor(target).distinct().size
     }
 
     companion object {
-        private const val PRODUCT_URL = "http://localhost:8083"
         private const val EVENT_ID = "refund-completed-812"
-        private const val INVENTORY_101 = "/internal/api/v1/inventory/101/increase"
-        private const val STATS_101 = "/internal/api/v1/product-statistics/101/refund"
+        private val INVENTORY_101 = CommandKind.INCREASE_STOCK to 101L
+        private val STATS_101 = CommandKind.ADD_REFUND_STATS to 101L
     }
 }

@@ -1,6 +1,5 @@
 package com.hoppingmall.payment.port
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
@@ -14,7 +13,6 @@ import java.util.concurrent.TimeUnit
 
 class HttpCommandCallee : CommandCallee, AutoCloseable {
 
-    private val objectMapper = ObjectMapper()
     private val executor = Executors.newCachedThreadPool()
     private val planned = ConcurrentHashMap<CommandKind, ArrayDeque<CalleeOutcome>>()
     private val requests = CopyOnWriteArrayList<ReceivedCommand>()
@@ -96,24 +94,8 @@ class HttpCommandCallee : CommandCallee, AutoCloseable {
     private fun commandIn(exchange: HttpExchange): ReceivedCommand {
         check(exchange.requestMethod == "POST")
         val path = exchange.requestURI.path
-        val body = exchange.requestBody.readBytes()
-        val query = exchange.requestURI.query.orEmpty().split("&").filter { it.contains("=") }.associate { it.substringBefore("=") to it.substringAfter("=") }
-        val requestKey = exchange.requestHeaders.getFirst("X-Request-Key")
+        exchange.requestBody.readBytes()
         val token = exchange.requestHeaders.getFirst("X-Internal-Token")
-        INCREASE.matchEntire(path)?.let {
-            return ReceivedCommand(
-                CommandKind.INCREASE_STOCK, it.groupValues[1].toLong(),
-                quantity = query.getValue("quantity").toLong(), requestKey = requestKey, internalToken = token
-            )
-        }
-        REFUND_STATS.matchEntire(path)?.let {
-            return ReceivedCommand(
-                CommandKind.ADD_REFUND_STATS, it.groupValues[1].toLong(),
-                quantity = query.getValue("quantity").toLong(), amount = query.getValue("amount").toBigDecimal(),
-                productPrice = objectMapper.readTree(body).path("product_price").takeIf { price -> price.isNumber }?.asText()?.toBigDecimal(),
-                requestKey = requestKey, internalToken = token
-            )
-        }
         val orderId = checkNotNull(CLOSE_ORDER.matchEntire(path)) { path }.groupValues[1].toLong()
         return ReceivedCommand(CommandKind.CLOSE_ORDER, orderId, internalToken = token)
     }
@@ -129,8 +111,6 @@ class HttpCommandCallee : CommandCallee, AutoCloseable {
     private companion object {
         const val LONGER_THAN_ANY_CALLER_WAITS_SECONDS = 60L
         val LOOPBACK: InetAddress = InetAddress.getByName("127.0.0.1")
-        val INCREASE = Regex("/internal/api/v1/inventory/(\\d+)/increase")
-        val REFUND_STATS = Regex("/internal/api/v1/product-statistics/(\\d+)/refund")
         val CLOSE_ORDER = Regex("/internal/api/v1/orders/(\\d+)/cancel")
     }
 }

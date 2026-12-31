@@ -49,8 +49,6 @@ management:
 services:
   order-service:
     url: http://order-service.hoppingmall.svc.cluster.local:8084
-  product-service:
-    url: http://product-service.hoppingmall.svc.cluster.local:8083
 
 springdoc:
   api-docs:
@@ -69,4 +67,7 @@ grpc:
       negotiation-type: plaintext
     user-service:
       address: dns:///user-service.hoppingmall.svc.cluster.local:9082
+      negotiation-type: plaintext
+    product-service:
+      address: dns:///product-service.hoppingmall.svc.cluster.local:9093
       negotiation-type: plaintext
