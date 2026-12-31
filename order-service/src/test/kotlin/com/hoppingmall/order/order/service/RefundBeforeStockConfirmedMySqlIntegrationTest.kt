@@ -31,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -247,12 +248,14 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
     }
 
     @Test
-    fun 확정_전에_배송된_주문은_시간_초과_뒤에_환불을_받는다() {
+    fun 확정_전에_배송된_주문은_시간이_지나도_확정하기_전에는_환불을_받지_않고_확정한_뒤에_받는다() {
         val orderId = savePaidOrder()
         saveOpenSaga(orderId)
         putOrderStatus(orderId, "SHIPPED")
-
         sagaTimeoutScheduler().checkTimedOutSagas()
+        assertThat(errorCodeOf { requestRefund(orderId) }).isEqualTo("RFD020")
+
+        liveOrderStockConfirmation().confirmOverdue()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
         assertThat(requestRefund(orderId).status).isEqualTo(RefundStatus.COMPLETED)
@@ -632,6 +635,11 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
     private fun completePayment(orderId: Long) {
         orderSagaConsumer.handlePaymentCompleted(paymentCompletedMessage(orderId, TRANSACTION_ID))
     }
+
+    private fun liveOrderStockConfirmation() = LiveOrderStockConfirmation(
+        sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+        TransactionTemplate(transactionManager), mock(), 300_000
+    )
 
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository,

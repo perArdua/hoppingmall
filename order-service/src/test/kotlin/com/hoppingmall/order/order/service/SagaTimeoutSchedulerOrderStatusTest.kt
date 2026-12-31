@@ -96,12 +96,23 @@ class SagaTimeoutSchedulerOrderStatusTest {
     }
 
     @Test
-    fun 결제_완료_상태가_아닌_주문의_saga는_재고와_결제를_건드리지_않고_타임아웃으로만_표시한다() {
-        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED)
+    fun 이미_취소된_주문의_saga는_재고와_결제를_건드리지_않고_타임아웃으로만_표시한다() {
+        givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED, OrderStatus.CANCELLED)
 
         scheduler.checkTimedOutSagas()
 
         assertThat(saga.isTimedOut()).isTrue()
+        verify(inventoryCommandPort, never()).cancelReservations(any())
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun 조회한_뒤_배송이_시작된_주문의_saga는_닫지_않고_재고_확정에_맡긴다() {
+        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.SHIPPED)
+
+        scheduler.checkTimedOutSagas()
+
+        assertThat(saga.isStockConfirmationOpen()).isTrue()
         assertThat(saga.isTimeoutClaimed()).isFalse()
         assertThat(order.status).isEqualTo(OrderStatus.SHIPPED)
         verify(inventoryCommandPort, never()).cancelReservations(any())
@@ -136,6 +147,21 @@ class SagaTimeoutSchedulerOrderStatusTest {
     }
 
     @Test
+    fun 결제를_조회하는_사이에_사용자가_취소를_요청하면_saga를_닫지_않는다() {
+        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
+        whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenAnswer {
+            order.updateStatus(OrderStatus.CANCEL_REQUESTED)
+            null
+        }
+
+        scheduler.checkTimedOutSagas()
+
+        assertThat(order.status).isEqualTo(OrderStatus.CANCEL_REQUESTED)
+        assertThat(saga.isStockConfirmationOpen()).isTrue()
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
     fun 선점한_사이에_사용자가_취소를_요청했으면_재고와_결제를_건드리지_않는다() {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED)
         saga.claimTimeout()
@@ -145,7 +171,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
         verify(inventoryCommandPort, never()).cancelReservations(any())
         verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
         assertThat(order.status).isEqualTo(OrderStatus.CANCEL_REQUESTED)
-        assertThat(saga.isTimedOut()).isTrue()
+        assertThat(saga.isStockConfirmationOpen()).isTrue()
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
         verify(sagaCompensationMetrics, never()).recordTimeoutTriggered()
     }

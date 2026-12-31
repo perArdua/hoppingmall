@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.PlatformTransactionManager
@@ -57,6 +59,8 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private lateinit var timeoutScheduler: SagaTimeoutScheduler
 
+    private lateinit var confirmation: LiveOrderStockConfirmation
+
     @BeforeEach
     fun setUp() {
         listOf("saga_event_log_steps", "saga_event_logs", "order_items", "orders").forEach { jdbcTemplate.update("DELETE FROM $it") }
@@ -77,6 +81,9 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         )
         timeoutScheduler = SagaTimeoutScheduler(
             sagaEventLogRepository, orderRepository, mock(), mock(), transactionTemplate, mock(), mock(), mock()
+        )
+        confirmation = LiveOrderStockConfirmation(
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, transactionTemplate, mock(), 300_000
         )
     }
 
@@ -113,8 +120,40 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(confirmed).containsExactly(RESERVATION_ID)
     }
 
+    @Test
+    fun 확정한_주문과_시간이_지나지_않은_주문은_다시_보내지_않는다() {
+        savePaidOrder()
+        moveTo(OrderStatus.DELIVERED)
+        runSchedulers()
+        runSchedulers()
+        verify(inventoryCommandPort, times(1)).confirmReservations(listOf(RESERVATION_ID))
+
+        jdbcTemplate.update("DELETE FROM saga_event_log_steps")
+        jdbcTemplate.update("UPDATE saga_event_logs SET remote_completed = false, created_at = ?", LocalDateTime.now().minusMinutes(4))
+        runSchedulers()
+
+        verify(inventoryCommandPort, times(1)).confirmReservations(listOf(RESERVATION_ID))
+    }
+
+    @Test
+    fun product에_닿지_않아_밀린_주문이_상한보다_많아도_취소할_주문의_시간_초과_처리를_막지_않는다() {
+        savePaidOrder()
+        val liveOrderIds = orderRepository.saveAll(List(LIVE_ORDERS) { Order.create(BUYER_ID, BigDecimal("1000")) }).map { it.id!! }
+        jdbcTemplate.update("UPDATE orders SET status = 'SHIPPED' WHERE total_amount = 1000")
+        sagaEventLogRepository.saveAll(liveOrderIds.map {
+            SagaEventLog(
+                eventId = "live-$it", eventType = "PAYMENT_COMPLETED", orderId = it, createdAt = LocalDateTime.now().minusHours(1)
+            ).apply { markStepCompleted(SagaEventLog.LOCAL_COMPLETED) }
+        })
+
+        assertThat(sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5)).map { it.eventId })
+            .containsExactly("payment-completed-$TRANSACTION_ID")
+        assertThat(sagaEventLogRepository.findOverdueConfirmationsOfLiveOrders(LocalDateTime.now().minusMinutes(5))).hasSize(100)
+    }
+
     private fun runSchedulers() {
         timeoutScheduler.checkTimedOutSagas()
+        confirmation.confirmOverdue()
     }
 
     private fun savePaidOrder(change: (SagaEventLog) -> Unit = {}) {
@@ -145,6 +184,7 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
     private fun orderStatus(): String = jdbcTemplate.queryForObject("SELECT status FROM orders", String::class.java)!!
 
     companion object {
+        private const val LIVE_ORDERS = 101
         private const val BUYER_ID = 10L
         private const val PAYMENT_ID = 100L
         private const val TRANSACTION_ID = "txn-1424"
