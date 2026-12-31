@@ -3,8 +3,10 @@ package com.hoppingmall.product.inventory.service
 import com.hoppingmall.dlq.service.DLQScheduler
 import com.hoppingmall.product.ProductServiceApplication
 import com.hoppingmall.product.config.CacheConfig
-import com.hoppingmall.product.internal.InternalInventoryController
-import com.hoppingmall.product.internal.InternalInventoryController.ReserveRequest
+import com.hoppingmall.product.grpc.GrpcInventoryCommandService
+import com.hoppingmall.product.grpc.InventoryCommandTestServer
+import com.hoppingmall.product.internal.CallerAnswer
+import com.hoppingmall.product.internal.GrpcInventoryCommandCaller
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.InventoryReservation
@@ -91,7 +93,8 @@ class BucketModeStartupMySqlIntegrationTest {
 
         boot(inventorySwitches("application-docker.yml") + FAST_LINK_CHECK).use { context ->
             val jdbc = context.getBean(JdbcTemplate::class.java)
-            val controller = context.getBean(InternalInventoryController::class.java)
+            val server = InventoryCommandTestServer(context.getBean(GrpcInventoryCommandService::class.java))
+            val caller = GrpcInventoryCommandCaller(server)
 
             assertThat(context.getBeansOfType(ReservationLinkCheckJob::class.java)).hasSize(1)
             assertThat(bucketStocks(jdbc, FIRST)).hasSize(8)
@@ -100,14 +103,12 @@ class BucketModeStartupMySqlIntegrationTest {
             assertThat(bucketStocks(jdbc, SECOND).sum()).isEqualTo(5)
 
             val reserveStartedAt = LocalDateTime.now()
-            val paid = controller.batchReserveStock(
-                listOf(ReserveRequest(FIRST, 3), ReserveRequest(SECOND, 1)), BUDGET_MS, null
-            ).body!!
-            val abandoned = controller.batchReserveStock(listOf(ReserveRequest(FIRST, 1)), BUDGET_MS, null).body!!.getValue(FIRST)
+            val paid = caller.reservationIds("paid", FIRST to 3, SECOND to 1)
+            val abandoned = caller.reservationIds("abandoned", FIRST to 1).getValue(FIRST)
             assertThat(Duration.between(reserveStartedAt, expiresAt(jdbc, paid.getValue(FIRST))))
                 .isLessThan(Duration.ofMillis(BUDGET_MS + ReserveDeadline.EXPIRY_GRACE_MS + 1_000))
 
-            controller.cancelReservation(paid.getValue(SECOND))
+            assertThat(caller.cancel(listOf(paid.getValue(SECOND)))).isEqualTo(CallerAnswer.Done)
             assertThat(status(jdbc, paid.getValue(SECOND))).isEqualTo("CANCELLED")
             assertThat(bucketStocks(jdbc, SECOND).sum()).isEqualTo(5)
 
@@ -121,10 +122,11 @@ class BucketModeStartupMySqlIntegrationTest {
             assertThat(orderLinks.askedIds()).contains(paid.getValue(FIRST), abandoned, pendingFromSingleMode)
             assertThat(Duration.between(LocalDateTime.now(), expiresAt(jdbc, paid.getValue(FIRST))))
                 .isBetween(Duration.ofHours(23), Duration.ofHours(25))
-            assertThat(controller.confirmReservations(listOf(paid.getValue(FIRST))).body!!.confirmed).isTrue()
+            assertThat(caller.confirm(listOf(paid.getValue(FIRST)))).isEqualTo(CallerAnswer.Confirmed(true))
             assertThat(status(jdbc, paid.getValue(FIRST))).isEqualTo("CONFIRMED")
             assertThat(bucketStocks(jdbc, FIRST).sum()).isEqualTo(7)
             assertThat(inventoryRowStock(jdbc, FIRST)).isEqualTo(8)
+            server.close()
         }
     }
 
@@ -179,6 +181,9 @@ class BucketModeStartupMySqlIntegrationTest {
 
         assertThat(queryForString("SELECT CONCAT(mode, '/', bucket_count) FROM inventory_runtime_mode WHERE id = 1")).isEqualTo("bucket/8")
     }
+
+    private fun GrpcInventoryCommandCaller.reservationIds(requestKey: String, vararg items: Pair<Long, Int>): Map<Long, String> =
+        (reserve(items.toList(), requestKey, Duration.ofMillis(BUDGET_MS)) as CallerAnswer.Reserved).reservationIds
 
     private fun <T> seedAsUsedBySingleMode(seed: (ConfigurableApplicationContext) -> T): T {
         val seeded = boot(inventorySwitches("application-docker.yml")).use(seed)

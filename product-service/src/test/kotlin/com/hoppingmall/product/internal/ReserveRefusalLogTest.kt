@@ -25,7 +25,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 
-@DisplayName("예약을 거절했을 때 두 전송 방식이 남기는 로그")
+@DisplayName("예약을 거절했을 때 남기는 로그")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class ReserveRefusalLogTest {
 
@@ -34,7 +34,6 @@ class ReserveRefusalLogTest {
     private val server = InventoryCommandTestServer(
         GrpcInventoryCommandService(inventoryCommandService, guard, InventoryCommandRejections(SimpleMeterRegistry()))
     )
-    private val http = HttpInventoryCommandCaller(inventoryCommandService, guard)
     private val grpc = GrpcInventoryCommandCaller(server)
     private val appLogger = LoggerFactory.getLogger("com.hoppingmall") as Logger
     private val levelBefore: Level? = appLogger.level
@@ -56,21 +55,17 @@ class ReserveRefusalLogTest {
 
     @ParameterizedTest
     @EnumSource(Refusal::class)
-    fun 거절의_로그는_수와_수준이_HTTP와_같고_ERROR가_없다(refusal: Refusal) {
+    fun 거절은_한_번만_남기고_혼잡은_DEBUG_나머지는_WARN이다(refusal: Refusal) {
         whenever(inventoryCommandService.batchReserveStock(any(), any())).thenAnswer { throw refusal.exception() }
 
-        val overHttp = levelsWhile { http.reserve(ITEMS, "key-1") }
-        val overGrpc = levelsWhile { grpc.reserve(ITEMS, "key-1") }
-
-        assertThat(overGrpc).isEqualTo(overHttp)
-        assertThat(overGrpc).containsExactly(if (refusal == Refusal.BUSY) Level.DEBUG else Level.WARN)
+        assertThat(levelsWhile { grpc.reserve(ITEMS, "key-1") })
+            .containsExactly(if (refusal == Refusal.BUSY) Level.DEBUG else Level.WARN)
     }
 
     @Test
-    fun 예상하지_못한_오류는_두_방식_모두_ERROR로_한_번_남는다() {
+    fun 예상하지_못한_오류는_ERROR로_한_번_남는다() {
         whenever(inventoryCommandService.batchReserveStock(any(), any())).thenAnswer { throw RuntimeException("고장") }
 
-        assertThat(levelsWhile { http.reserve(ITEMS, "key-1") }).containsExactly(Level.ERROR)
         assertThat(levelsWhile { grpc.reserve(ITEMS, "key-1") }).containsExactly(Level.ERROR)
     }
 

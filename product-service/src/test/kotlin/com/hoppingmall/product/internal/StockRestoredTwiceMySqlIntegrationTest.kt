@@ -1,30 +1,28 @@
 package com.hoppingmall.product.internal
 
+import com.hoppingmall.product.grpc.GrpcInventoryCommandService
+import com.hoppingmall.product.grpc.InventoryCommandServerPerClass
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.http.MediaType
 import org.springframework.test.context.TestPropertySource
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.post
 
-@AutoConfigureMockMvc
 @DisplayName("한 주문 항목의 재고 복원 요청이 두 번 올 때 product의 지금 동작 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=2", "inventory.semaphore.permits=64"])
 class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var mockMvc: MockMvc
+    private lateinit var grpcInventoryCommandService: GrpcInventoryCommandService
 
     @Autowired
     private lateinit var inventoryRepository: InventoryRepository
@@ -32,17 +30,11 @@ class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     @Autowired
     private lateinit var inventoryCommandService: InventoryCommandService
 
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
+    private lateinit var caller: GrpcInventoryCommandCaller
 
-    @Test
-    fun 요청_키_없는_재고_증가가_두_번_오면_지금은_두_번_모두_더해_주문_전보다_많아진다() {
-        seedInventory()
-        reserve()
-
-        repeat(2) { increase(requestKey = null) }
-
-        assertThat(stock()).isEqualTo(STOCK_BEFORE_ORDER + QUANTITY)
+    @BeforeEach
+    fun connect() {
+        caller = GrpcInventoryCommandCaller(server.serving(grpcInventoryCommandService))
     }
 
     @Test
@@ -51,8 +43,7 @@ class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         val reservationId = reserve()
 
         increase(requestKey = "refund-reserved-item-1")
-        cancel("batch-cancel", reservationId)
-        cancel("batch-cancel-confirmed", reservationId)
+        cancelBothWays(reservationId)
 
         assertThat(stock()).isEqualTo(STOCK_BEFORE_ORDER + QUANTITY)
     }
@@ -64,8 +55,7 @@ class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         inventoryCommandService.confirmReservations(listOf(reservationId))
 
         increase(requestKey = "refund-confirmed-item-1")
-        cancel("batch-cancel", reservationId)
-        cancel("batch-cancel-confirmed", reservationId)
+        cancelBothWays(reservationId)
 
         assertThat(stock()).isEqualTo(STOCK_BEFORE_ORDER + QUANTITY)
     }
@@ -86,20 +76,13 @@ class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         return reservationId
     }
 
-    private fun increase(requestKey: String?) {
-        mockMvc.post("/internal/api/v1/inventory/$PRODUCT_ID/increase") {
-            param("quantity", QUANTITY.toString())
-            header("X-Internal-Token", internalToken)
-            if (requestKey != null) header("X-Request-Key", requestKey)
-        }.andExpect { status { isOk() } }
+    private fun increase(requestKey: String) {
+        assertThat(caller.increase(PRODUCT_ID, QUANTITY, requestKey)).isEqualTo(CallerAnswer.Done)
     }
 
-    private fun cancel(path: String, reservationId: String) {
-        mockMvc.post("/internal/api/v1/inventory/reservations/$path") {
-            header("X-Internal-Token", internalToken)
-            contentType = MediaType.APPLICATION_JSON
-            content = """["$reservationId"]"""
-        }.andExpect { status { isOk() } }
+    private fun cancelBothWays(reservationId: String) {
+        assertThat(caller.cancel(listOf(reservationId))).isEqualTo(CallerAnswer.Done)
+        assertThat(caller.cancelConfirmed(listOf(reservationId))).isEqualTo(CallerAnswer.Done)
     }
 
     private fun stock(): Int = jdbcTemplate.queryForObject(
@@ -107,6 +90,10 @@ class StockRestoredTwiceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     )!!
 
     companion object {
+        @JvmField
+        @RegisterExtension
+        val server = InventoryCommandServerPerClass()
+
         private const val PRODUCT_ID = 7201L
         private const val STOCK_BEFORE_ORDER = 10
         private const val QUANTITY = 3

@@ -80,8 +80,7 @@ class ReserveDeadlineTest {
     }
 
     @Test
-    fun 헤더_이름과_여유_시간은_정해진_값이다() {
-        assertThat(ReserveDeadline.HEADER).isEqualTo("X-Reserve-Budget-Ms")
+    fun 여유_시간은_정해진_값이다() {
         assertThat(ReserveDeadline.MARGIN_MS).isEqualTo(200L)
         assertThat(ReserveDeadline.EXPIRY_GRACE_MS).isEqualTo(10_000L)
     }
