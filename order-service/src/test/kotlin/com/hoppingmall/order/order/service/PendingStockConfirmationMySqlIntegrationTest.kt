@@ -52,6 +52,7 @@ class PendingStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         saveSaga("paid", saveOrder("PAID"), minutesAgo = 2)
         saveSaga("shipped", saveOrder("SHIPPED"), minutesAgo = 4)
         saveSaga("delivered", saveOrder("DELIVERED"), minutesAgo = 3) { it.claimTimeout() }
+        saveSaga("cancel-failed", saveOrder("CANCEL_FAILED"), minutesAgo = 3)
         saveSaga("cancelled", saveOrder("CANCELLED"), minutesAgo = 60)
         saveSaga("timed-out", saveOrder("PAID"), minutesAgo = 60) { it.markAsTimedOut() }
         saveSaga("confirmed", saveOrder("PAID"), minutesAgo = 60) { it.markStepCompleted(SagaEventLog.REMOTE_COMPLETED) }
@@ -63,7 +64,7 @@ class PendingStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         refresher.refresh()
 
-        assertThat(gauge(PENDING_COUNT)).isEqualTo(3.0)
+        assertThat(gauge(PENDING_COUNT)).isEqualTo(4.0)
         assertThat(gauge(OLDEST_AGE)).isBetween(240.0, 270.0)
     }
 

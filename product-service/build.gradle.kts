@@ -96,6 +96,7 @@ dependencies {
 tasks.withType<Test> {
 	useJUnitPlatform()
 	systemProperty("user.timezone", "Asia/Seoul")
+	maxHeapSize = "1g"
 }
 
 tasks.test {

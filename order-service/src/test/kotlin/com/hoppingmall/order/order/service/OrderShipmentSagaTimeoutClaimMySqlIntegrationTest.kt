@@ -143,6 +143,18 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
     }
 
     @Test
+    fun 시간_초과_보상이_선점한_사이에_재고가_확정된_주문은_배송을_시작할_수_있다() {
+        val orderId = savePaidOrder()
+        val eventId = savePaymentCompletedSaga(orderId, claimed = true)
+        saveShipping(orderId)
+        jdbcTemplate.update("UPDATE saga_event_logs SET remote_completed = true WHERE event_id = ?", eventId)
+
+        shippingCommandService.updateStatusByOrder(ADMIN_ID, orderId, OrderStatus.SHIPPED, true)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
+    }
+
+    @Test
     fun 선점하지_않은_결제_완료_saga가_있는_주문은_SHIPPED로_바꾼다() {
         val orderId = savePaidOrder()
         savePaymentCompletedSaga(orderId, claimed = false)

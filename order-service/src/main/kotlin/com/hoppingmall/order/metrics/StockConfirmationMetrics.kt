@@ -1,5 +1,6 @@
 package com.hoppingmall.order.metrics
 
+import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.stereotype.Component
@@ -15,6 +16,10 @@ class StockConfirmationMetrics(meterRegistry: MeterRegistry) {
     @Volatile
     private var oldestCreatedAt: LocalDateTime? = null
 
+    private val refusedForLiveOrder: Counter = Counter.builder("order.stock.confirmation.refused.live")
+        .description("Live orders whose stock could not be confirmed because the reservation was already released")
+        .register(meterRegistry)
+
     init {
         Gauge.builder("order.stock.confirmation.pending.count") { pendingCount }
             .description("Paid orders whose stock has not been confirmed yet")
@@ -28,6 +33,8 @@ class StockConfirmationMetrics(meterRegistry: MeterRegistry) {
         this.oldestCreatedAt = oldestCreatedAt
         this.pendingCount = pendingCount.toDouble()
     }
+
+    fun recordRefusedForLiveOrder() = refusedForLiveOrder.increment()
 
     private fun oldestAgeSeconds(): Double {
         if (pendingCount.isNaN()) return Double.NaN

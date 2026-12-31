@@ -1,6 +1,7 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
@@ -65,12 +66,14 @@ class SagaTimeoutScheduler(
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return@execute false
-            if (saga.isTimedOut()) return@execute false
+            if (!saga.isStockConfirmationOpen()) return@execute false
+
+            val order = orderRepository.findByIdOrNull(orderId)
+            if (order != null && leavesToConfirmation(sagaId, order)) return@execute false
 
             saga.markAsTimedOut()
             sagaEventLogRepository.save(saga)
-
-            val order = orderRepository.findByIdOrNull(orderId) ?: return@execute false
+            if (order == null) return@execute false
             if (order.status != OrderStatus.PAID || !order.isCancellable()) {
                 logger.warn("타임아웃 보상 중 주문 상태가 바뀌어 역보상 생략: sagaId={}, orderId={}, status={}", sagaId, orderId, order.status)
                 return@execute false
@@ -129,9 +132,10 @@ class SagaTimeoutScheduler(
         orderRepository.lockById(orderId)
         val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return false
         if (saga.isTimedOut() || saga.isFullyCompleted()) return false
+        val order = orderRepository.findByIdOrNull(orderId)
+        if (order != null && leavesToConfirmation(sagaId, order)) return false
         if (saga.isTimeoutClaimed()) return true
 
-        val order = orderRepository.findByIdOrNull(orderId)
         if (order == null || order.status != OrderStatus.PAID || !order.isCancellable()) {
             saga.markAsTimedOut()
             sagaEventLogRepository.save(saga)
@@ -141,6 +145,12 @@ class SagaTimeoutScheduler(
 
         saga.claimTimeout()
         sagaEventLogRepository.save(saga)
+        return true
+    }
+
+    private fun leavesToConfirmation(sagaId: Long, order: Order): Boolean {
+        if (order.status !in LiveOrderStockConfirmation.NOT_COMPENSATED_BY_TIMEOUT) return false
+        logger.warn("취소되지 않은 주문의 타임아웃 saga, 재고 확정에 맡김: sagaId={}, orderId={}, status={}", sagaId, order.id, order.status)
         return true
     }
 
