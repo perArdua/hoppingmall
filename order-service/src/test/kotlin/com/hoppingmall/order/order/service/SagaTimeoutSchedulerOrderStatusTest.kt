@@ -147,6 +147,21 @@ class SagaTimeoutSchedulerOrderStatusTest {
     }
 
     @Test
+    fun 결제를_조회하는_사이에_재고가_확정되면_주문을_취소하지_않는다() {
+        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
+        whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenAnswer {
+            saga.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+            null
+        }
+
+        scheduler.checkTimedOutSagas()
+
+        assertThat(order.status).isEqualTo(OrderStatus.PAID)
+        assertThat(saga.isTimedOut()).isFalse()
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
     fun 결제를_조회하는_사이에_사용자가_취소를_요청하면_saga를_닫지_않는다() {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenAnswer {

@@ -66,7 +66,7 @@ class SagaTimeoutScheduler(
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return@execute false
-            if (saga.isTimedOut()) return@execute false
+            if (!saga.isStockConfirmationOpen()) return@execute false
 
             val order = orderRepository.findByIdOrNull(orderId)
             if (order != null && leavesToConfirmation(sagaId, order)) return@execute false

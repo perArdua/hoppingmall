@@ -16,8 +16,11 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -71,9 +74,10 @@ class LiveOrderStockConfirmationTest {
         verify(inventoryCommandPort, never()).confirmReservations(any())
     }
 
-    @Test
-    fun 이미_풀린_예약이라_거절되면_다시_보내지_않게_닫고_수를_센다() {
-        val saga = given(1L, OrderStatus.SHIPPED)
+    @ParameterizedTest
+    @EnumSource(OrderStatus::class, names = ["SHIPPED", "DELIVERED", "CANCEL_FAILED"])
+    fun 이미_풀린_예약이라_거절되면_다시_보내지_않게_닫고_수를_센다(status: OrderStatus) {
+        val saga = given(1L, status)
         whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(false)
 
         confirmation.confirmOverdue()
@@ -106,6 +110,20 @@ class LiveOrderStockConfirmationTest {
 
         assertThat(saga.isTimedOut()).isFalse()
         verify(sagaEventLogRepository, never()).save(any<SagaEventLog>())
+    }
+
+    @Test
+    fun 확정한_결과는_주문을_잠근_뒤_다시_읽은_상태에_남긴다() {
+        given(1L, OrderStatus.SHIPPED)
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(true)
+
+        confirmation.confirmOverdue()
+
+        inOrder(inventoryCommandPort, orderRepository, sagaEventLogRepository) {
+            verify(inventoryCommandPort).confirmReservations(listOf("rsv-1"))
+            verify(orderRepository).lockById(1L)
+            verify(sagaEventLogRepository).findById(1L)
+        }
     }
 
     @Test
