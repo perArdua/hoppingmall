@@ -20,6 +20,10 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.springframework.http.HttpStatus
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -57,6 +61,19 @@ class OrderOutOfStockResponseTest {
     }
 
     @Test
+    fun 공통_예외_처리보다_먼저_받아_컨트롤러의_응답에도_돌아올_수_있는_재고가_담긴다() {
+        val refused = refusedWith(ShortStock(100L, 3, true, null))
+        val mockMvc = MockMvcBuilders.standaloneSetup(RefusingController(refused))
+            .setControllerAdvice(GlobalExceptionHandler(), handler)
+            .build()
+
+        mockMvc.get("/refused").andExpect {
+            status { isConflict() }
+            jsonPath("$.data.items.length()") { value(1) }
+        }
+    }
+
+    @Test
     fun 상품_쪽이_알려_주지_않으면_본문이_예전과_같다() {
         val refused = refusedWith()
 
@@ -64,6 +81,12 @@ class OrderOutOfStockResponseTest {
 
         assertThat(objectMapper.writeValueAsString(body))
             .isEqualTo(objectMapper.writeValueAsString(GlobalExceptionHandler().handleBusinessException(refused).body))
+    }
+
+    @RestController
+    private class RefusingController(private val refused: OrderOutOfStockException) {
+        @GetMapping("/refused")
+        fun refuse(): Unit = throw refused
     }
 
     private fun refusedWith(vararg shortStocks: ShortStock): OrderOutOfStockException {

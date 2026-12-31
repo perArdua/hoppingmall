@@ -15,16 +15,20 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.Duration
 import java.time.LocalDateTime
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 @DisplayName("결제를 기다리는 재고 읽기")
@@ -119,6 +123,56 @@ class HeldStockReaderTest {
         stock(A to 4)
 
         assertThat(reader.shortOf(listOf(A to 5)).single().mayReturn).isTrue()
+    }
+
+    @Test
+    fun 기억하는_상품과_처음_보는_상품을_함께_주문하면_둘_다_알린다() {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+        val reader = reader(maxStalenessMs = 60_000)
+        reader.shortOf(listOf(A to 1))
+        stock(B to 0)
+
+        assertThat(reader.shortOf(listOf(A to 1, B to 1)).map { it.productId to it.mayReturn })
+            .containsExactly(A to true, B to false)
+    }
+
+    @Test
+    fun 재고와_예약을_시간_제한이_있는_읽기_전용_스냅샷_하나에서_읽는다() {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+
+        reader().shortOf(listOf(A to 1))
+
+        inOrder(transactionManager, bucketStockService, reservations) {
+            verify(transactionManager).getTransaction(argThat {
+                isReadOnly && isolationLevel == TransactionDefinition.ISOLATION_REPEATABLE_READ && timeout == 1
+            })
+            verify(bucketStockService).committedStocks(any())
+            verify(reservations).sumHeldByProduct(any())
+            verify(reservations).countHeld()
+            verify(transactionManager).commit(any())
+        }
+        verify(transactionManager, times(1)).getTransaction(any())
+    }
+
+    @Test
+    fun 읽기가_밀리면_정한_수만_기다리고_그보다_많은_품절_답은_기다리지_않는다() {
+        val release = CountDownLatch(1)
+        whenever(bucketStockService.committedStocks(any())).thenAnswer {
+            release.await(20, TimeUnit.SECONDS)
+            mapOf(A to 0L)
+        }
+        val reader = HeldStockReader(bucketStockService, reservations, transactionManager, maxWaitMs = 20_000, maxReads = 1)
+        val callers = Executors.newFixedThreadPool(5)
+        val asked = List(5) { callers.submit(Callable { reader.shortOf(listOf(A to 1)) }) }
+
+        await().atMost(Duration.ofSeconds(10)).until { asked.count { it.isDone } == 1 }
+        assertThat(asked.single { it.isDone }.get()).isEmpty()
+
+        release.countDown()
+        assertThat(asked.map { it.get(10, TimeUnit.SECONDS).size }.sorted()).containsExactly(0, 1, 1, 1, 1)
+        callers.shutdownNow()
     }
 
     @Test

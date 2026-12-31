@@ -7,6 +7,7 @@ import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.LocalDateTime
@@ -32,6 +33,7 @@ class HeldStockReader(
 
     private val snapshot = TransactionTemplate(transactionManager).apply {
         isReadOnly = true
+        isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
         timeout = READ_TIMEOUT_SECONDS
     }
 
@@ -49,7 +51,7 @@ class HeldStockReader(
         require(maxReads > 0) { "inventory.held.max-reads must be positive" }
     }
 
-    private val readers = ThreadPoolExecutor(maxReads, maxReads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(MAX_QUEUED_READS))
+    private val readers = ThreadPoolExecutor(maxReads, maxReads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(maxReads * QUEUED_PER_READ))
 
     fun shortOf(items: List<Pair<Long, Int>>): List<ShortStock> = try {
         val quantities = items.toMap()
@@ -111,6 +113,6 @@ class HeldStockReader(
     private companion object {
         const val READ_TIMEOUT_SECONDS = 1
         const val MAX_REMEMBERED_PRODUCTS = 1_000L
-        const val MAX_QUEUED_READS = 100
+        const val QUEUED_PER_READ = 3
     }
 }
