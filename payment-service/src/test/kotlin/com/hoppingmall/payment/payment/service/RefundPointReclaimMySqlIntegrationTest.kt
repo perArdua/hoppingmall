@@ -26,6 +26,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.mock
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
@@ -33,11 +35,16 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 @DisplayName("환불·결제 취소의 적립 포인트 회수 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @Import(RefundPointsService::class, CompensationEventLogService::class)
 class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
+
+    enum class FirstInLine { CANCEL, REFUND }
 
     @Autowired
     private lateinit var refundPointsService: RefundPointsService
@@ -175,6 +182,85 @@ class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(balance()).isEqualByComparingTo(BigDecimal("1000"))
     }
 
+    @ParameterizedTest
+    @CsvSource("CANCEL, true", "CANCEL, false", "REFUND, true", "REFUND, false")
+    fun 환불과_결제_취소_보상이_동시에_돌아도_적립한_만큼만_회수한다(first: FirstInLine, isFullRefund: Boolean) {
+        val payment = savedSucceededPayment(BigDecimal("30000"), "tx-1492-1")
+        earn(payment, BigDecimal("300"))
+        jdbcTemplate.update("UPDATE points SET balance = balance + 1000 WHERE user_id = ?", USER_ID)
+        cancel(payment)
+        val refunding = {
+            refund(payment, refundId = 1L, refundAmount = BigDecimal(if (isFullRefund) 30000 else 10000), isFullRefund = isFullRefund)
+        }
+        val cancelling = { cancelledHandler().handle(paymentCancelledNode(payment)) }
+
+        lineUpForPoints(if (first == FirstInLine.CANCEL) listOf(cancelling, refunding) else listOf(refunding, cancelling))
+
+        assertThat(totalReclaimed(payment)).isEqualByComparingTo(BigDecimal("300"))
+        assertThat(balance()).isEqualByComparingTo(BigDecimal("1000"))
+        assertThat(compensationStatus("payment-cancelled-${payment.id}")).isEqualTo("COMPLETED")
+    }
+
+    @Test
+    fun 회수까지_하고_완료를_남기지_못한_취소_보상이_다시_와도_더_회수하지_않고_끝난다() {
+        val payment = savedSucceededPayment(BigDecimal("30000"), "tx-1492-2")
+        earn(payment, BigDecimal("300"))
+        jdbcTemplate.update("UPDATE points SET balance = balance + 1000 WHERE user_id = ?", USER_ID)
+        cancel(payment)
+        refundPointsService.refundPoints(USER_ID, payment.id!!)
+
+        val result = runCatching { cancelledHandler().handle(paymentCancelledNode(payment)) }
+
+        assertThat(result.exceptionOrNull()).isNull()
+        assertThat(compensationStatus("payment-cancelled-${payment.id}")).isEqualTo("COMPLETED")
+        assertThat(reclaimHistoryCount(payment)).isEqualTo(1L)
+        assertThat(balance()).isEqualByComparingTo(BigDecimal("1000"))
+    }
+
+    private fun lineUpForPoints(works: List<() -> Unit>) {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = executor.submit {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                jdbcTemplate.queryForList("SELECT id FROM points WHERE user_id = ? FOR UPDATE", USER_ID)
+                held.countDown()
+                release.await(40, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            assertThat(held.await(20, TimeUnit.SECONDS)).isTrue()
+            val working = works.mapIndexed { index, work ->
+                executor.submit(work).also { awaitWaitingForPoints(index + 1, it) }
+            }
+            release.countDown()
+            holder.get(30, TimeUnit.SECONDS)
+            working.forEach { it.get(30, TimeUnit.SECONDS) }
+        } finally {
+            release.countDown()
+        }
+    }
+
+    private fun awaitWaitingForPoints(transactions: Int, latest: Future<*>) {
+        val deadline = System.currentTimeMillis() + 15_000L
+        while (System.currentTimeMillis() < deadline) {
+            if (transactionsWaitingForPoints() >= transactions) return
+            if (latest.isDone) latest.get()
+            assertThat(latest.isDone).isFalse()
+            Thread.sleep(10)
+        }
+        throw AssertionError("${transactions}번째 처리가 15초 안에 포인트 행을 기다리지 않았다")
+    }
+
+    private fun transactionsWaitingForPoints(): Int =
+        jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(DISTINCT w.REQUESTING_ENGINE_TRANSACTION_ID) FROM performance_schema.data_lock_waits w
+            JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+            WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = 'points'
+            """.trimIndent(),
+            Int::class.java
+        )!!
+
     private fun refund(
         payment: Payment,
         refundId: Long,
@@ -274,6 +360,13 @@ class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
             BigDecimal::class.java,
             eventId
         ).firstOrNull()
+
+    private fun totalReclaimed(payment: Payment): BigDecimal =
+        jdbcTemplate.queryForObject(
+            "SELECT COALESCE(SUM(-amount), 0) FROM point_histories WHERE payment_id = ? AND type = 'RECLAIM'",
+            BigDecimal::class.java,
+            payment.id
+        )!!
 
     private fun reclaimReason(eventId: String): String =
         jdbcTemplate.queryForObject("SELECT reason FROM point_histories WHERE event_id = ?", String::class.java, eventId)!!
