@@ -49,12 +49,14 @@ class RefundOfCancelledPaymentTest {
     private val orderCommandPort: OrderCommandPort = mock()
     private val productStatisticsPort: ProductStatisticsPort = mock()
 
+    private val localOperationService = RefundLocalOperationService(
+        paymentRepository, pointCommandService, couponCommandService, refundEventLogRepository,
+        refundPointsService, paymentEventService, paymentNotificationService
+    )
+
     private val consumer = RefundCompletionConsumer(
         refundEventLogRepository,
-        RefundLocalOperationService(
-            paymentRepository, pointCommandService, couponCommandService, refundEventLogRepository,
-            refundPointsService, paymentEventService, paymentNotificationService
-        ),
+        localOperationService,
         inventoryCommandPort,
         orderCommandPort,
         productStatisticsPort,
@@ -126,9 +128,10 @@ class RefundOfCancelledPaymentTest {
     @Test
     fun 포인트가_없는_환불도_처리_기록을_읽기_전에_결제_행을_잠근다() {
         givenPayment(PaymentStatus.SUCCESS)
-        storedLog = RefundEventLog(EVENT_ID, "REFUND_COMPLETED", REFUND_ID, ORDER_ID)
 
-        consumer.processRefundCompletion(refundEvent(isFullRefund = false))
+        localOperationService.execute(
+            refundEvent(isFullRefund = false), RefundEventLog(EVENT_ID, "REFUND_COMPLETED", REFUND_ID, ORDER_ID)
+        )
 
         inOrder(refundEventLogRepository, paymentRepository) {
             verify(refundEventLogRepository).lockIdByEventId(EVENT_ID)
