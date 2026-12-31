@@ -69,11 +69,14 @@ class ConnectBackoffResetClientInterceptorTest {
 
     @Test
     fun 모든_gRPC_클라이언트_주입에_재연결_대기_초기화_인터셉터가_있다() {
-        val clients = listOf(GrpcProductQueryAdapter::class, GrpcPaymentQueryAdapter::class, GrpcInventoryCommandAdapter::class)
+        val clients = listOf(
+            GrpcProductQueryAdapter::class, GrpcPaymentQueryAdapter::class,
+            GrpcInventoryCommandAdapter::class, GrpcPaymentCommandAdapter::class
+        )
             .flatMap { adapter -> adapter.java.declaredConstructors.flatMap { it.parameters.toList() } }
             .mapNotNull { it.getAnnotation(GrpcClient::class.java) }
 
-        assertThat(clients).hasSize(3)
+        assertThat(clients).hasSize(4)
         assertThat(clients).allSatisfy { client ->
             assertThat(client.interceptors.toList()).contains(ConnectBackoffResetClientInterceptor::class)
         }

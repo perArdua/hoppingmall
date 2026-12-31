@@ -5,6 +5,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
@@ -12,15 +13,20 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
-import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
+import com.hoppingmall.order.port.PaymentCancelAnswerServer
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.cancelled
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.failure
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.noPayment
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.payment.grpc.PaymentCommandServiceGrpc
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
+import io.grpc.Status
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -39,19 +45,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer
-import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.http.HttpMethod
-import org.springframework.http.HttpStatus
 import org.springframework.test.context.bean.override.mockito.MockitoBean
-import org.springframework.test.web.client.ExpectedCount
-import org.springframework.test.web.client.match.MockRestRequestMatchers.method
-import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
-import org.springframework.test.web.client.response.MockRestResponseCreators.withServerError
-import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
-import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
 import java.math.BigDecimal
 import java.util.concurrent.Callable
 import java.util.concurrent.Future
@@ -70,7 +66,7 @@ import javax.sql.DataSource
     OrderCreationCheck::class,
     ReservationFence::class,
     OrderSagaConsumer::class,
-    HttpPaymentCommandAdapter::class,
+    GrpcPaymentCommandAdapter::class,
     OrderPayingCancellationMySqlIntegrationTest.TestConfig::class
 )
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
@@ -89,7 +85,7 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
     private lateinit var orderItemRepository: OrderItemRepository
 
     @Autowired
-    private lateinit var paymentServer: MockServerRestTemplateCustomizer
+    private lateinit var paymentServer: PaymentCancelAnswerServer
 
     @Autowired
     private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
@@ -119,41 +115,40 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun setUp() {
         jdbcTemplate.update("DELETE FROM saga_event_log_steps")
         jdbcTemplate.update("DELETE FROM saga_event_logs")
-        paymentServer.server.reset()
+        paymentServer.answers(noPayment())
         circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
     }
 
     @Test
     fun 결제가_없는_PAYING_주문을_취소하면_CANCELLED이고_예약_취소를_한_번_부른다() {
         val orderId = savePayingOrder("rsv-no-payment")
-        expectPaymentCancel(orderId).andRespond(withStatus(HttpStatus.NOT_FOUND))
+        paymentServer.answers(noPayment())
 
         val response = orderCommandService.cancelOrder(BUYER_ID, orderId)
 
         assertThat(response.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-no-payment"))
-        paymentServer.server.verify()
+        assertThat(paymentServer.received).containsExactly(orderId)
     }
 
     @Test
     fun 결제_취소_호출이_실패해도_주문은_CANCELLED이고_예약을_취소한다() {
         val orderId = savePayingOrder("rsv-payment-down")
-        expectPaymentCancel(orderId).andRespond(withServerError())
+        paymentServer.answers(failure(Status.Code.INTERNAL, "S001"))
 
         val response = orderCommandService.cancelOrder(BUYER_ID, orderId)
 
         assertThat(response.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
         verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-payment-down"))
+        assertThat(paymentServer.received).containsExactly(orderId)
     }
 
     @Test
     fun 사용자_취소와_결제_완료가_동시에_오면_주문은_한_결론이고_CANCELLED가_이기면_취소_요청_이벤트가_한_건이다() {
         val orderId = savePayingOrder("rsv-race")
-        paymentServer.server.expect(ExpectedCount.manyTimes(), requestTo(cancelUrl(orderId)))
-            .andExpect(method(HttpMethod.POST))
-            .andRespond(withSuccess())
+        paymentServer.answers(cancelled())
         whenever(inventoryCommandPort.confirmReservations(any())).thenReturn(true)
 
         val enteredAt = AtomicLong()
@@ -239,12 +234,6 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
         return orderId
     }
 
-    private fun expectPaymentCancel(orderId: Long) =
-        paymentServer.server.expect(ExpectedCount.once(), requestTo(cancelUrl(orderId)))
-            .andExpect(method(HttpMethod.POST))
-
-    private fun cancelUrl(orderId: Long) = "$PAYMENT_URL/internal/api/v1/payments/by-order/$orderId/cancel"
-
     private fun paymentCompletedMessage(orderId: Long, transactionId: String): String =
         """{"paymentId":900,"orderId":$orderId,"userId":$BUYER_ID,"amount":50000,"pointAmount":0,"transactionId":"$transactionId"}"""
 
@@ -275,11 +264,10 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
         @Bean
-        fun mockServerRestTemplateCustomizer(): MockServerRestTemplateCustomizer = MockServerRestTemplateCustomizer()
+        fun paymentCancelAnswerServer(): PaymentCancelAnswerServer = PaymentCancelAnswerServer()
 
         @Bean
-        fun restTemplateBuilder(customizer: MockServerRestTemplateCustomizer): RestTemplateBuilder =
-            RestTemplateBuilder(customizer)
+        fun paymentCommandStub(server: PaymentCancelAnswerServer): PaymentCommandServiceGrpc.PaymentCommandServiceBlockingStub = server.stub
 
         @Bean
         fun objectMapper(): ObjectMapper = jacksonObjectMapper()
@@ -291,6 +279,5 @@ class OrderPayingCancellationMySqlIntegrationTest : MySqlJpaTestSupport() {
     companion object {
         private const val BUYER_ID = 10L
         private const val LIMIT_SECONDS = 20L
-        private const val PAYMENT_URL = "http://localhost:8085"
     }
 }

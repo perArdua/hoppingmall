@@ -28,17 +28,18 @@ import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.grpc.GrpcInventoryCommandAdapter
+import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
 import com.hoppingmall.order.port.HttpInventoryCommandAdapter
-import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
+import com.hoppingmall.order.port.PaymentCancelAnswerServer
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.payment.grpc.PaymentCommandServiceGrpc
 import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
-import com.sun.net.httpserver.HttpServer
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
@@ -61,8 +62,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.time.LocalDateTime
 
 @Import(
@@ -77,7 +76,7 @@ import java.time.LocalDateTime
     StockRestorationDelivery::class,
     HttpInventoryCommandAdapter::class,
     GrpcInventoryCommandAdapter::class,
-    HttpPaymentCommandAdapter::class,
+    GrpcPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
     InternalOrderController::class,
     InternalOrderQueryService::class,
@@ -269,6 +268,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
 
         @Bean
+        fun paymentCommandStub(): PaymentCommandServiceGrpc.PaymentCommandServiceBlockingStub = PAYMENT_SERVER.stub
+
+        @Bean
         fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
             TransactionTemplate(transactionManager)
 
@@ -292,16 +294,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
         private val PRODUCT_SERVER = ProductStockServer()
 
-        private val PAYMENT_SERVER: HttpServer by lazy {
-            HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).also {
-                it.createContext("/") { exchange ->
-                    exchange.requestBody.readAllBytes()
-                    exchange.sendResponseHeaders(404, -1)
-                    exchange.close()
-                }
-                it.start()
-            }
-        }
+        private val PAYMENT_SERVER: PaymentCancelAnswerServer by lazy { PaymentCancelAnswerServer() }
 
         private val STOCK_RESTORE_TABLES =
             listOf("stock_restorations", "saga_event_log_steps", "saga_event_logs", "refund_items", "refunds", "shippings")
@@ -321,7 +314,6 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         @DynamicPropertySource
         fun serviceUrls(registry: DynamicPropertyRegistry) {
             registry.add("services.product-service.url") { PRODUCT_SERVER.url }
-            registry.add("services.payment-service.url") { "http://127.0.0.1:${PAYMENT_SERVER.address.port}" }
         }
     }
 }
