@@ -111,7 +111,7 @@ class GrpcAlertRuleTest {
                 val states = monitoring.awaitStates()
 
                 assertThat(states.getValue(ERROR_RULE)).describedAs("오류 경보").isEqualTo(
-                    mapOf(FAILING.fullMethodName to true, UNKNOWN_METHOD.fullMethodName to true)
+                    mapOf(FAILING.fullMethodName to true, UNKNOWN_METHOD.fullMethodName to true, UNTRUSTED.fullMethodName to true)
                 )
                 assertThat(states.getValue(LATENCY_RULE)).describedAs("지연 경보").isEqualTo(mapOf(SLOW.fullMethodName to true))
             }
@@ -127,7 +127,7 @@ class GrpcAlertRuleTest {
         try {
             ClientCalls.blockingUnaryCall(channel, method, CallOptions.DEFAULT.withDeadlineAfter(20, TimeUnit.SECONDS), "요청")
         } catch (e: StatusRuntimeException) {
-            assertThat(e.status.code).isIn(Status.Code.INTERNAL, Status.Code.UNIMPLEMENTED)
+            assertThat(e.status.code).isIn(Status.Code.INTERNAL, Status.Code.UNIMPLEMENTED, Status.Code.UNAUTHENTICATED)
         }
     }
 
@@ -144,6 +144,7 @@ class GrpcAlertRuleTest {
             workers.scheduleAtFixedRate({ call(HEALTHY) }, 0, 10, TimeUnit.MILLISECONDS)
             workers.scheduleAtFixedRate({ call(FAILING) }, 0, 1_000, TimeUnit.MILLISECONDS)
             workers.scheduleAtFixedRate({ call(UNKNOWN_METHOD) }, 0, 1_000, TimeUnit.MILLISECONDS)
+            workers.scheduleAtFixedRate({ call(UNTRUSTED) }, 0, 1_000, TimeUnit.MILLISECONDS)
             workers.scheduleAtFixedRate({ call(SLOW) }, 0, 1_000, TimeUnit.MILLISECONDS)
         }
 
@@ -195,7 +196,7 @@ class GrpcAlertRuleTest {
                 last = rules()
                 assertThat(last.map { it.path("lastError").asText("") }).describedAs("평가 오류").allSatisfy { assertThat(it).isEmpty() }
                 val states = RULE_NAMES.mapValues { (_, name) -> last.filter { it.path("name").asText() == name }.flatMap(::breaching).toMap() }
-                if (states.getValue(ERROR_RULE).size >= 2 && states.getValue(LATENCY_RULE).isNotEmpty()) return states
+                if (states.getValue(ERROR_RULE).size >= 3 && states.getValue(LATENCY_RULE).isNotEmpty()) return states
                 Thread.sleep(2_000)
             }
             error("경보가 되지 않았습니다: $last")
@@ -249,6 +250,7 @@ class GrpcAlertRuleTest {
         override fun bindService(): ServerServiceDefinition = ServerServiceDefinition.builder(SERVICE)
             .addMethod(HEALTHY, ServerCalls.asyncUnaryCall { _, observer -> observer.onNext("답"); observer.onCompleted() })
             .addMethod(FAILING, ServerCalls.asyncUnaryCall { _, observer -> observer.onError(Status.INTERNAL.asRuntimeException()) })
+            .addMethod(UNTRUSTED, ServerCalls.asyncUnaryCall { _, observer -> observer.onError(Status.UNAUTHENTICATED.asRuntimeException()) })
             .addMethod(SLOW, ServerCalls.asyncUnaryCall { _, observer ->
                 Thread.sleep(3_000)
                 observer.onNext("답")
@@ -282,6 +284,7 @@ class GrpcAlertRuleTest {
         """.trimIndent()
         val HEALTHY = method("Query")
         val FAILING = method("FailingCommand")
+        val UNTRUSTED = method("UntrustedCommand")
         val SLOW = method("SlowCommand")
         val UNKNOWN_METHOD = method("NotServedYet")
 

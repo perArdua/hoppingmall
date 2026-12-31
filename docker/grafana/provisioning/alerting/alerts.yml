@@ -115,7 +115,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "(sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) * 100) and sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS\"}[5m])) >= 3"
+              expr: "(sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) * 100) and sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) >= 3"
               instant: true
               range: false
               intervalMs: 60000

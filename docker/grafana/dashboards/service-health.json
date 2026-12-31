@@ -150,7 +150,7 @@
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 48 },
-      "targets": [{ "expr": "sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS\"}[5m])) / sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\"}[5m])) * 100", "legendFormat": "{{grpc_method}}" }],
+      "targets": [{ "expr": "sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) / sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\"}[5m])) * 100", "legendFormat": "{{grpc_method}}" }],
       "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] } }, "overrides": [] }
     },
     {
