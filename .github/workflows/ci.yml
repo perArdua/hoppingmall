@@ -103,6 +103,7 @@ jobs:
               - 'k8s/**'
               - 'k8s-cd/**'
               - 'docker-compose.yml'
+              - 'docker/grafana/**'
               - '.github/workflows/**'
 
       - name: 실행 매트릭스 생성
