@@ -96,6 +96,13 @@ dependencies {
 tasks.withType<Test> {
 	useJUnitPlatform()
 	systemProperty("user.timezone", "Asia/Seoul")
+	maxHeapSize = "1g"
+	jvmArgs("-Xlog:gc:file=${layout.buildDirectory.get().asFile}/gc.log")
+	doLast {
+		val pauses = layout.buildDirectory.file("gc.log").get().asFile.readLines().filter { "Pause" in it && "->" in it }
+		logger.lifecycle("GC 기록 ${pauses.size}건")
+		pauses.filterIndexed { index, _ -> index % (pauses.size / 40 + 1) == 0 }.plus(pauses.takeLast(15)).forEach { logger.lifecycle("GC $it") }
+	}
 }
 
 tasks.test {
