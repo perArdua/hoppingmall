@@ -117,7 +117,7 @@ class EventStreamSecurityTest {
     class StreamingServer
 
     @EnableWebSecurity
-    class StreamingSecurityConfig(filter: GatewayHeaderAuthenticationFilter) : BaseSecurityConfig(filter, null) {
+    class StreamingSecurityConfig(filter: GatewayHeaderAuthenticationFilter) : BaseSecurityConfig(filter) {
 
         @Bean
         fun securityFilterChain(http: HttpSecurity): SecurityFilterChain = configureBase(http).build()
