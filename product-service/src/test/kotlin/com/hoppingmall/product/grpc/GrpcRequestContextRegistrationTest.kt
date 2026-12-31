@@ -4,6 +4,7 @@ import com.hoppingmall.common.grpc.GrpcHandlerPools
 import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
+import com.hoppingmall.product.inventory.service.HeldStockReader
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import com.hoppingmall.product.inventory.service.ReserveDeadline
@@ -279,6 +280,7 @@ class GrpcRequestContextRegistrationTest {
         context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
         context.registerBean(InventoryCommandService::class.java, Supplier { inventoryCommandService })
         context.registerBean(InventoryReservationQueue::class.java, Supplier { reservationQueue() })
+        context.registerBean(HeldStockReader::class.java, Supplier { mock<HeldStockReader>() })
         context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { appliedRequestKeyGuard })
         context.registerBean(ProductStatisticsCommandService::class.java, Supplier { productStatisticsCommandService })
         context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })

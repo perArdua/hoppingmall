@@ -56,6 +56,7 @@ class GrpcReserveArrivalOrderTest {
                 inventoryCommandService,
                 reservationQueue(gate, requestKeyReservation, waitMs),
                 mock(),
+                mock(),
                 InventoryCommandRejections(SimpleMeterRegistry())
             ),
             reserveThreads = reserveThreads

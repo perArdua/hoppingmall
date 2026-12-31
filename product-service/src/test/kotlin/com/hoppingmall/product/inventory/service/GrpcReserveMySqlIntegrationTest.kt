@@ -24,6 +24,7 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.stub.MetadataUtils
 import io.micrometer.core.instrument.MeterRegistry
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
@@ -267,6 +268,28 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(outcomes.filter { it.first == 1 }.map { it.second }).containsOnly(OutcomeCase.RESERVED)
         assertThat(outcomes.filter { it.first == TOTAL }.map { it.second }).containsOnly(OutcomeCase.SOLD_OUT)
         assertThat(stock(PRODUCT)).isEqualTo(TOTAL - PERMITS - 2)
+    }
+
+    @Test
+    fun 재고가_모자라면_결제를_기다리는_예약의_수량만_세어_돌아올_수_있는지_답한다() {
+        seed(PRODUCT)
+        val held = reservationIdOf(reserve("held", PRODUCT to 30))
+        val paid = reservationIdOf(reserve("paid", PRODUCT to 50))
+        service.let { runBlocking { it.batchConfirmReservations(InventoryCommandTestServer.confirmRequest(paid)) } }
+
+        val waiting = reserve("late", PRODUCT to 30).soldOut.shortStocksList.single()
+        val tooMany = reserve("too-many", PRODUCT to 31).soldOut.shortStocksList.single()
+        jdbcTemplate.update("UPDATE inventory_reservations SET status = 'CLAIMED' WHERE reservation_id = ?", held)
+        val claimed = reserve("later", PRODUCT to 31).soldOut.shortStocksList.single()
+        service.let { runBlocking { it.batchConfirmReservations(InventoryCommandTestServer.confirmRequest(held)) } }
+        val gone = reserve("last", PRODUCT to 31).soldOut.shortStocksList.single()
+
+        assertThat(waiting.heldQuantity to waiting.mayReturn).isEqualTo(30L to true)
+        assertThat(waiting.heldUntilEpochMillis).isEqualTo(createdAtMillis("held") + 1_040_000)
+        assertThat(tooMany.heldQuantity to tooMany.mayReturn).isEqualTo(30L to false)
+        assertThat(claimed.heldQuantity to claimed.mayReturn).isEqualTo(30L to false)
+        assertThat(gone.heldQuantity to gone.mayReturn).isEqualTo(0L to false)
+        assertThat(gone.hasHeldUntilEpochMillis()).isFalse()
     }
 
     private fun <T> whileAllPermitsAreTaken(block: () -> T): T {

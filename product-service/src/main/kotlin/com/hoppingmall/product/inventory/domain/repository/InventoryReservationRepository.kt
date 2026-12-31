@@ -11,6 +11,32 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
 
     fun findByRequestKey(requestKey: String): List<InventoryReservation>
 
+    @Query(
+        """
+        SELECT new com.hoppingmall.product.inventory.domain.repository.HeldQuantity(
+            r.productId, SUM(r.quantity), MAX(r.createdAt)
+        )
+        FROM InventoryReservation r
+        WHERE r.productId IN :productIds AND r.status IN (
+            com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED,
+            com.hoppingmall.product.inventory.enums.ReservationStatus.CLAIMED
+        )
+        GROUP BY r.productId
+        """
+    )
+    fun sumHeldByProduct(@Param("productIds") productIds: Collection<Long>): List<HeldQuantity>
+
+    @Query(
+        """
+        SELECT COUNT(r) FROM InventoryReservation r
+        WHERE r.status IN (
+            com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED,
+            com.hoppingmall.product.inventory.enums.ReservationStatus.CLAIMED
+        )
+        """
+    )
+    fun countHeld(): Long
+
     @Query("SELECT r.id FROM InventoryReservation r WHERE r.reservationId IN :reservationIds")
     fun findIdsByReservationIdIn(@Param("reservationIds") reservationIds: List<String>): List<Long>
 

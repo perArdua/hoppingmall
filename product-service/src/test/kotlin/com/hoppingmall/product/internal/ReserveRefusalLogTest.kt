@@ -33,7 +33,7 @@ class ReserveRefusalLogTest {
     private val inventoryCommandService: InventoryCommandService = mock()
     private val guard: AppliedRequestKeyGuard = mock()
     private val server = InventoryCommandTestServer(
-        GrpcInventoryCommandService(inventoryCommandService, reservationQueue(), guard, InventoryCommandRejections(SimpleMeterRegistry()))
+        GrpcInventoryCommandService(inventoryCommandService, reservationQueue(), mock(), guard, InventoryCommandRejections(SimpleMeterRegistry()))
     )
     private val http = HttpInventoryCommandCaller(inventoryCommandService, guard)
     private val grpc = GrpcInventoryCommandCaller(server)

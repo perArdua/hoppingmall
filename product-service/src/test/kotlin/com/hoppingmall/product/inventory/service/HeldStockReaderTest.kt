@@ -1,0 +1,179 @@
+package com.hoppingmall.product.inventory.service
+
+import com.hoppingmall.product.inventory.domain.repository.HeldQuantity
+import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
+import com.hoppingmall.product.inventory.service.HeldStockReader.ShortStock
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.Awaitility.await
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.DisplayNameGeneration
+import org.junit.jupiter.api.DisplayNameGenerator
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
+import java.time.Duration
+import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+@DisplayName("결제를 기다리는 재고 읽기")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
+class HeldStockReaderTest {
+
+    private val bucketStockService: BucketStockService = mock()
+    private val reservations: InventoryReservationRepository = mock()
+    private val transactionManager = mock<PlatformTransactionManager> { on { getTransaction(any()) } doReturn SimpleTransactionStatus() }
+    private val now = LocalDateTime.now()
+
+    @Test
+    fun 결제를_기다리는_수량이_없으면_돌아올_수_없고_시각도_없다() {
+        stock(A to 0)
+
+        assertThat(reader().shortOf(listOf(A to 1))).containsExactly(ShortStock(A, 0, false, null))
+    }
+
+    @Test
+    fun 기다리는_수량을_더해_살_수_있으면_돌아올_수_있고_가장_늦은_예약이_풀리는_시각을_알린다() {
+        stock(A to 1)
+        held(HeldQuantity(A, 2, now.minusMinutes(1)))
+
+        assertThat(reader().shortOf(listOf(A to 3)))
+            .containsExactly(ShortStock(A, 2, true, now.minusMinutes(1).plusSeconds(1_040)))
+    }
+
+    @Test
+    fun 기다리는_수량이_모두_돌아와도_모자라면_돌아올_수_있다고_하지_않는다() {
+        stock(A to 1)
+        held(HeldQuantity(A, 2, now))
+
+        assertThat(reader().shortOf(listOf(A to 4)).single().mayReturn).isFalse()
+    }
+
+    @ParameterizedTest
+    @CsvSource("1,1040", "100,1040", "101,1110", "300,1180")
+    fun 다른_상품까지_풀어야_할_예약이_한_번에_풀_수_있는_수를_넘으면_그만큼_늦게_풀린다고_알린다(heldEverywhere: Long, seconds: Long) {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+        whenever(reservations.countHeld()).thenReturn(heldEverywhere)
+
+        assertThat(reader().shortOf(listOf(A to 1)).single().heldUntil).isEqualTo(now.plusSeconds(seconds))
+    }
+
+    @Test
+    fun 풀렸어야_할_시각이_지났으면_지키지_못할_시각을_알리지_않되_돌아올_수_있다고는_한다() {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now.minusMinutes(18)))
+
+        assertThat(reader().shortOf(listOf(A to 1))).containsExactly(ShortStock(A, 1, true, null))
+    }
+
+    @Test
+    fun 그사이_재고가_돌아왔거나_재고를_모르는_상품은_알리지_않고_모자란_상품만_알린다() {
+        stock(A to 3, C to 0)
+
+        assertThat(reader().shortOf(listOf(A to 3, B to 1, C to 1)).map { it.productId }).containsExactly(C)
+    }
+
+    @Test
+    fun 돌아올_수_있다는_답은_잠시_다시_쓰고_시간이_지나면_새로_읽는다() {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+        val reader = reader(maxStalenessMs = 300)
+
+        repeat(3) { assertThat(reader.shortOf(listOf(A to 1)).single().mayReturn).isTrue() }
+        verify(reservations, times(1)).sumHeldByProduct(any())
+
+        held()
+        await().atMost(Duration.ofSeconds(5)).until { !reader.shortOf(listOf(A to 1)).single().mayReturn }
+    }
+
+    @Test
+    fun 돌아올_수_없다는_답은_기억하지_않고_매번_새로_읽는다() {
+        stock(A to 0)
+        val reader = reader(maxStalenessMs = 60_000)
+        assertThat(reader.shortOf(listOf(A to 1)).single().mayReturn).isFalse()
+
+        held(HeldQuantity(A, 1, now))
+
+        assertThat(reader.shortOf(listOf(A to 1)).single().mayReturn).isTrue()
+    }
+
+    @Test
+    fun 기억한_수량으로_모자란_주문은_새로_읽어_그사이_늘어난_재고를_놓치지_않는다() {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+        val reader = reader(maxStalenessMs = 60_000)
+        assertThat(reader.shortOf(listOf(A to 1)).single().mayReturn).isTrue()
+
+        stock(A to 4)
+
+        assertThat(reader.shortOf(listOf(A to 5)).single().mayReturn).isTrue()
+    }
+
+    @Test
+    fun 읽지_못하면_돌아올_수_없다고_하지_않고_아무것도_알리지_않는다() {
+        whenever(bucketStockService.committedStocks(any())).thenThrow(QueryTimeoutException("늦음"))
+
+        assertThat(reader().shortOf(listOf(A to 1))).isEmpty()
+    }
+
+    @Test
+    fun 읽기가_늦어지면_정한_시간만_기다리고_아무것도_알리지_않는다() {
+        val release = CountDownLatch(1)
+        whenever(bucketStockService.committedStocks(any())).thenAnswer {
+            release.await(10, TimeUnit.SECONDS)
+            mapOf(A to 0L)
+        }
+        val started = System.nanoTime()
+
+        val short = reader().shortOf(listOf(A to 1))
+
+        assertThat(short).isEmpty()
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5))
+        release.countDown()
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "0,70,100,1000,500,4,payment-wait", "900,0,100,1000,500,4,release-interval", "900,70,0,1000,500,4,release-batch",
+        "900,70,100,0,500,4,max-staleness", "900,70,100,1000,0,4,max-wait", "900,70,100,1000,500,0,max-reads"
+    )
+    fun 설정값이_1보다_작으면_생성할_수_없다(
+        wait: Long, interval: Long, batch: Long, staleness: Long, maxWait: Long, maxReads: Int, key: String
+    ) {
+        assertThatThrownBy {
+            HeldStockReader(bucketStockService, reservations, transactionManager, wait, interval, batch, staleness, maxWait, maxReads)
+        }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("inventory.held.$key")
+    }
+
+    private fun reader(maxStalenessMs: Long = 1_000) =
+        HeldStockReader(bucketStockService, reservations, transactionManager, maxStalenessMs = maxStalenessMs)
+
+    private fun stock(vararg stocks: Pair<Long, Int>) {
+        whenever(bucketStockService.committedStocks(any())).thenReturn(stocks.associate { (productId, stock) -> productId to stock.toLong() })
+    }
+
+    private fun held(vararg quantities: HeldQuantity) {
+        whenever(reservations.sumHeldByProduct(argThat { contains(A) })).thenReturn(quantities.toList())
+        whenever(reservations.countHeld()).thenReturn(1)
+    }
+
+    private companion object {
+        const val A = 1L
+        const val B = 2L
+        const val C = 3L
+    }
+}
