@@ -149,6 +149,18 @@ message hoppingmall.product.ImageUrlResponse
 field hoppingmall.product.ImageUrlResponse.image_url = 1 singular string
 field hoppingmall.product.ImageUrlResponse.found = 2 singular bool
 
+service hoppingmall.product.ProductStatisticsCommandService
+rpc hoppingmall.product.ProductStatisticsCommandService/ApplyRefund(hoppingmall.product.ApplyRefundRequest) returns (hoppingmall.product.ApplyRefundResponse)
+
+message hoppingmall.product.ApplyRefundRequest
+field hoppingmall.product.ApplyRefundRequest.product_id = 1 singular int64
+field hoppingmall.product.ApplyRefundRequest.quantity = 2 singular int64
+field hoppingmall.product.ApplyRefundRequest.amount = 3 singular string
+field hoppingmall.product.ApplyRefundRequest.product_price = 4 optional string
+field hoppingmall.product.ApplyRefundRequest.request_key = 5 singular string
+
+message hoppingmall.product.ApplyRefundResponse
+
 service hoppingmall.product.InventoryCommandService
 rpc hoppingmall.product.InventoryCommandService/BatchReserveStock(hoppingmall.product.BatchReserveStockRequest) returns (hoppingmall.product.BatchReserveStockResponse)
 rpc hoppingmall.product.InventoryCommandService/BatchConfirmReservations(hoppingmall.product.BatchConfirmReservationsRequest) returns (hoppingmall.product.BatchConfirmReservationsResponse)

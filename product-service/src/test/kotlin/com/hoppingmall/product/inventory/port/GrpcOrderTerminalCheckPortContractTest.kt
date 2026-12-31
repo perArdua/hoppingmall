@@ -11,6 +11,7 @@ import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStatisticsCommandService
 import com.hoppingmall.product.product.service.ProductStockReader
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
@@ -251,6 +252,7 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
             context.registerBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
             context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
+            context.registerBean(ProductStatisticsCommandService::class.java, Supplier { mock<ProductStatisticsCommandService>() })
             context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))

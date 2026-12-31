@@ -8,8 +8,10 @@ import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStatisticsCommandService
 import com.hoppingmall.product.product.service.ProductStockReader
 import io.grpc.CallOptions
+import io.grpc.Channel
 import io.grpc.ClientInterceptors
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
@@ -75,6 +77,9 @@ class GrpcRequestContextRegistrationTest {
         on { cancelReservations(any()) } doAnswer { record("cancel") }
         on { cancelConfirmedReservations(any()) } doAnswer { record("cancelConfirmed") }
         on { increaseStock(any(), any()) } doAnswer { record("increase") }
+    }
+    private val productStatisticsCommandService = mock<ProductStatisticsCommandService> {
+        on { incrementRefundStats(any(), any(), any()) } doAnswer { record("refundStatistics") }
     }
     private val appliedRequestKeyGuard = mock<AppliedRequestKeyGuard> {
         on { applyOnce(any(), any(), any()) } doAnswer { it.getArgument<() -> Unit>(2).invoke() }
@@ -221,6 +226,29 @@ class GrpcRequestContextRegistrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["docker", "k8s"])
+    fun 환불_통계는_확정과_증가가_쓰는_크기가_24인_명령_풀에서_더한다(profile: String) {
+        startedWith(profile).use { context ->
+            overChannel(context) { channel ->
+                ProductStatisticsCommandServiceGrpc.newBlockingStub(channel)
+                    .withDeadlineAfter(10, TimeUnit.SECONDS)
+                    .applyRefund(
+                        applyRefundRequest {
+                            productId = 7L
+                            quantity = 1L
+                            amount = "1000"
+                            requestKey = "key-1-stat"
+                        }
+                    )
+            }
+
+            assertThat(stockCommandThreads.map { it.first to it.second.substringBeforeLast("-") })
+                .containsExactly("refundStatistics" to "grpc-handler-product-command")
+            assertThat(context.getBean(GrpcHandlerPools::class.java).executors.getValue("product-command").maximumPoolSize).isEqualTo(24)
+        }
+    }
+
     private fun startedWith(profile: String, tracing: Boolean? = null): ConfigurableApplicationContext =
         SpringApplicationBuilder(TestConfig::class.java)
             .web(WebApplicationType.NONE)
@@ -250,6 +278,7 @@ class GrpcRequestContextRegistrationTest {
         context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
         context.registerBean(InventoryCommandService::class.java, Supplier { inventoryCommandService })
         context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { appliedRequestKeyGuard })
+        context.registerBean(ProductStatisticsCommandService::class.java, Supplier { productStatisticsCommandService })
         context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         val scanned = ProductServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
@@ -270,18 +299,18 @@ class GrpcRequestContextRegistrationTest {
     private fun over(
         context: ConfigurableApplicationContext,
         call: (InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub) -> Any
-    ) {
+    ) = overChannel(context) { channel ->
+        call(InventoryCommandServiceGrpc.newBlockingStub(channel).withDeadlineAfter(10, TimeUnit.SECONDS))
+    }
+
+    private fun overChannel(context: ConfigurableApplicationContext, call: (Channel) -> Any) {
         val channel = NettyChannelBuilder
             .forAddress("127.0.0.1", context.getBean(GrpcServerProperties::class.java).port)
             .usePlaintext()
             .build()
         val headers = Metadata().apply { put(InternalTokenServerInterceptor.INTERNAL_TOKEN_KEY, TOKEN) }
         try {
-            call(
-                InventoryCommandServiceGrpc.newBlockingStub(channel)
-                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
-                    .withDeadlineAfter(10, TimeUnit.SECONDS)
-            )
+            call(ClientInterceptors.intercept(channel, MetadataUtils.newAttachHeadersInterceptor(headers)))
         } finally {
             channel.shutdownNow()
         }
