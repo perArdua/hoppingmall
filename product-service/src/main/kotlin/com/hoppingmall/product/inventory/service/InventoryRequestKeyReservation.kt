@@ -63,9 +63,8 @@ class InventoryRequestKeyReservation(
                 } catch (e: DataIntegrityViolationException) {
                     replayAfterViolation(requestKey, items, e)
                 } catch (e: InventoryInsufficientStockException) {
-                    reserveTransaction.execute {
-                        replayInProgress(inventoryReservationRepository.findByRequestKey(requestKey), requestKey, items, "재고 부족")
-                    } ?: throw e
+                    answerWaitingSoldOut(items)
+                    replayOrThrow(requestKey, items, e)
                 }
             }
         } catch (e: InventoryBusyException) {
@@ -73,8 +72,25 @@ class InventoryRequestKeyReservation(
         }
     }
 
-    private fun answerAfterBusy(requestKey: String, items: List<Pair<Long, Int>>, busy: InventoryBusyException): Map<Long, String> {
+    fun replayOrThrow(requestKey: String, items: List<Pair<Long, Int>>, soldOut: InventoryInsufficientStockException): Map<Long, String> =
+        reserveTransaction.execute {
+            replayInProgress(inventoryReservationRepository.findByRequestKey(requestKey), requestKey, items, "재고 부족")
+        } ?: throw soldOut
+
+    private fun answerWaitingSoldOut(items: List<Pair<Long, Int>>) {
+        val waiting = reservationGate.waitingFor(items.map { it.first })
+        if (waiting.isEmpty()) return
+        runCatching { bucketStockService.committedStocks(waiting.flatMap { it.productIds }) }
+            .onSuccess { stocks -> reservationGate.answerSoldOut(waiting.filter { it.needsMoreThan(stocks) }) }
+            .onFailure { log.warn("기다리는 예약에 재고 부족을 알리지 못함: productIds={}", items.map { it.first }, it) }
+    }
+
+    fun answerAfterBusy(requestKey: String, items: List<Pair<Long, Int>>, busy: InventoryBusyException): Map<Long, String> {
         reservationGate.awaitInFlight(requestKey, busyReplayWaitMs())
+        return answerWithoutPermit(requestKey, items) ?: throw busy
+    }
+
+    fun answerWithoutPermit(requestKey: String, items: List<Pair<Long, Int>>): Map<Long, String>? {
         var soldOut = false
         val replayed = reserveTransaction.execute {
             val stockShort = bucketStockService.isSoldOut(items)
@@ -86,7 +102,7 @@ class InventoryRequestKeyReservation(
             busyReplayCounter.increment()
             return replayed
         }
-        if (!soldOut) throw busy
+        if (!soldOut) return null
         busySoldOutCounter.increment()
         throw InventoryInsufficientStockException()
     }

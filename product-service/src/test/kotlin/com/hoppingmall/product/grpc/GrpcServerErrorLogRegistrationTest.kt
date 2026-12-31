@@ -10,6 +10,7 @@ import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.service.InventoryCommandService
+import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.service.ProductStatisticsCommandService
@@ -65,6 +66,7 @@ class GrpcServerErrorLogRegistrationTest {
         .withBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
         .withBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
         .withBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+        .withBean(InventoryReservationQueue::class.java, Supplier { reservationQueue() })
         .withBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
         .withBean(ProductStatisticsCommandService::class.java, Supplier { mock<ProductStatisticsCommandService>() })
         .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })

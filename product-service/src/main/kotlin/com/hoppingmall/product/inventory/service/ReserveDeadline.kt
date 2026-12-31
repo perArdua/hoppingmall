@@ -15,6 +15,15 @@ object ReserveDeadline {
 
     fun current(): Long? = deadline.get()
 
+    fun <T> within(deadlineMs: Long?, block: () -> T): T {
+        if (deadlineMs != null) set(deadlineMs)
+        try {
+            return block()
+        } finally {
+            clear()
+        }
+    }
+
     fun check(now: Long = System.currentTimeMillis()) {
         val d = deadline.get() ?: return
         if (now > d - MARGIN_MS) throw InventoryBudgetExceededException()

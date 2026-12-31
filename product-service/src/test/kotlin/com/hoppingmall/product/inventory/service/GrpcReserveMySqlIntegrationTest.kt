@@ -46,6 +46,7 @@ import java.sql.Timestamp
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -58,6 +59,9 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var queryService: GrpcProductQueryService
+
+    @Autowired
+    private lateinit var gate: InventoryReservationGate
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
@@ -235,6 +239,51 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(stock(FREE_PRODUCT)).isEqualTo(TOTAL - 2)
     }
 
+    @Test
+    fun 허가보다_많이_몰려도_거절하지_않고_먼저_온_예약이_재고를_얻으며_늦게_온_예약만_재고_부족을_받는다() {
+        seed(PRODUCT)
+        reserveThreads = 12
+        val arrivals = whileAllPermitsAreTaken {
+            arriveInOrder(List(BUYERS) { QUANTITY })
+        }
+
+        val outcomes = arrivals.map { it.get(20, TimeUnit.SECONDS).outcomeCase }
+
+        assertThat(outcomes).containsOnly(OutcomeCase.RESERVED, OutcomeCase.SOLD_OUT)
+        assertThat(outcomes.count { it == OutcomeCase.RESERVED }).isEqualTo(TOTAL / QUANTITY)
+        assertThat(outcomes.take(TOTAL / QUANTITY - PERMITS)).containsOnly(OutcomeCase.RESERVED)
+        assertThat(stock(PRODUCT)).isZero()
+        assertThat(gate.waiting()).isZero()
+    }
+
+    @Test
+    fun 남은_재고보다_많이_원하는_예약만_줄에서_재고_부족을_듣고_살_수_있는_예약은_차례를_기다려_산다() {
+        seed(PRODUCT)
+        reserveThreads = 12
+        val quantities = List(PERMITS) { 1 } + listOf(TOTAL, TOTAL, 1, TOTAL, 1)
+        val arrivals = whileAllPermitsAreTaken { arriveInOrder(quantities) }
+        val outcomes = quantities.zip(arrivals.map { it.get(20, TimeUnit.SECONDS).outcomeCase })
+
+        assertThat(outcomes.filter { it.first == 1 }.map { it.second }).containsOnly(OutcomeCase.RESERVED)
+        assertThat(outcomes.filter { it.first == TOTAL }.map { it.second }).containsOnly(OutcomeCase.SOLD_OUT)
+        assertThat(stock(PRODUCT)).isEqualTo(TOTAL - PERMITS - 2)
+    }
+
+    private fun <T> whileAllPermitsAreTaken(block: () -> T): T {
+        val holders = List(gate.permits) { gate.lineUp(mapOf(PRODUCT to 1)) }
+        return try {
+            block()
+        } finally {
+            holders.forEach(gate::leave)
+        }
+    }
+
+    private fun arriveInOrder(quantities: List<Int>): List<Future<BatchReserveStockResponse>> = quantities.mapIndexed { index, quantity ->
+        executor.submit<BatchReserveStockResponse> { reserve("arrival-$index", PRODUCT to quantity) }.also {
+            await().pollInterval(Duration.ofMillis(2)).atMost(Duration.ofSeconds(10)).until { gate.waiting() == index + 1 }
+        }
+    }
+
     private fun reserve(
         key: String,
         vararg items: Pair<Long, Int>,
@@ -352,6 +401,9 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         private const val UNKNOWN = 21_999L
         private const val BUCKET_COUNT = 8
         private const val TOTAL = 80
+        private const val PERMITS = 8
+        private const val BUYERS = 28
+        private const val QUANTITY = 4
         private const val KEY = "order-attempt"
         private const val BUCKETS = "inventory_buckets"
         private const val TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
