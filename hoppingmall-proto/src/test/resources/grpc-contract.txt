@@ -7,6 +7,28 @@ field hoppingmall.membership.UserIdRequest.user_id = 1 singular int64
 message hoppingmall.membership.EarningRateResponse
 field hoppingmall.membership.EarningRateResponse.earning_rate = 1 singular string
 
+service hoppingmall.order.OrderCommandService
+rpc hoppingmall.order.OrderCommandService/CloseOrder(hoppingmall.order.CloseOrderRequest) returns (hoppingmall.order.CloseOrderResponse)
+
+message hoppingmall.order.CloseOrderRequest
+field hoppingmall.order.CloseOrderRequest.order_id = 1 singular int64
+
+message hoppingmall.order.CloseOrderResponse
+field hoppingmall.order.CloseOrderResponse.closed = 1 singular hoppingmall.order.CloseOrderResponse.Closed oneof outcome
+field hoppingmall.order.CloseOrderResponse.no_order = 2 singular hoppingmall.order.CloseOrderResponse.NoOrder oneof outcome
+field hoppingmall.order.CloseOrderResponse.refund_incomplete = 3 singular hoppingmall.order.CloseOrderResponse.RefundIncomplete oneof outcome
+field hoppingmall.order.CloseOrderResponse.not_closable = 4 singular hoppingmall.order.CloseOrderResponse.NotClosable oneof outcome
+
+message hoppingmall.order.CloseOrderResponse.Closed
+field hoppingmall.order.CloseOrderResponse.Closed.already = 1 singular bool
+
+message hoppingmall.order.CloseOrderResponse.NoOrder
+
+message hoppingmall.order.CloseOrderResponse.RefundIncomplete
+
+message hoppingmall.order.CloseOrderResponse.NotClosable
+field hoppingmall.order.CloseOrderResponse.NotClosable.status = 1 singular string
+
 service hoppingmall.order.OrderQueryService
 rpc hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId(hoppingmall.order.OrderIdRequest) returns (hoppingmall.order.OrderItemListResponse)
 rpc hoppingmall.order.OrderQueryService/IsDelivered(hoppingmall.order.DeliveredCheckRequest) returns (hoppingmall.order.DeliveredResponse)

@@ -75,10 +75,6 @@ management:
     circuitbreakers:
       enabled: true
 
-services:
-  order-service:
-    url: http://localhost:8084
-
 internal:
   service:
     token: ${INTERNAL_SERVICE_TOKEN}
@@ -122,7 +118,7 @@ resilience4j:
         waitDurationInOpenState: 10s
       order-command:
         baseConfig: default
-        ignoreExceptionPredicate: com.hoppingmall.payment.port.RefundNotCompletedPredicate
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.OrderCloseRefusalPredicate
       order-query:
         baseConfig: default
         waitDurationInOpenState: 10s
