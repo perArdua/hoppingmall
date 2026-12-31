@@ -4,9 +4,7 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
-import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.domain.repository.SettlementRefundProjection
-import com.hoppingmall.order.refund.enum.RefundStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -16,7 +14,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
 import org.springframework.test.util.ReflectionTestUtils
@@ -37,73 +34,13 @@ class InternalOrderControllerTest {
     @Mock
     private lateinit var refundItemRepository: RefundItemRepository
 
-    @Mock
-    private lateinit var refundRepository: RefundRepository
-
     private lateinit var controller: InternalOrderController
 
     @BeforeEach
     fun setUp() {
         controller = InternalOrderController(
-            InternalOrderCloseService(orderRepository, refundRepository),
             InternalOrderQueryService(orderRepository, orderItemRepository, refundItemRepository)
         )
-    }
-
-    @Test
-    fun 내부_API로_주문을_취소한다() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        ReflectionTestUtils.setField(order, "id", 10L)
-
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-        whenever(orderRepository.save(order)).thenReturn(order)
-
-        val response = controller.cancelOrder(10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-    }
-
-    @Test
-    fun 내부_API로_결제_완료_주문을_취소하면_준비_중인_배송도_함께_취소한다() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        order.updateStatus(com.hoppingmall.order.order.enum.OrderStatus.PAYING)
-        order.updateStatus(com.hoppingmall.order.order.enum.OrderStatus.PAID)
-        ReflectionTestUtils.setField(order, "id", 10L)
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-        whenever(orderRepository.save(order)).thenReturn(order)
-        whenever(refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(10L, RefundStatus.COMPLETED)).thenReturn(true)
-
-        controller.cancelOrder(10L)
-
-        verify(orderRepository).cancelPreparingShipping(10L)
-    }
-
-    @Test
-    fun 존재하지_않는_주문_취소_시_NOT_FOUND를_반환한다() {
-        whenever(orderRepository.findById(999L)).thenReturn(java.util.Optional.empty())
-
-        val response = controller.cancelOrder(999L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.NOT_FOUND)
-    }
-
-    @Test
-    fun 이미_취소된_주문_취소_시_OK를_반환한다() {
-        val order = com.hoppingmall.order.order.domain.Order.create(
-            buyerId = 10L, totalAmount = BigDecimal("50000")
-        )
-        order.updateStatus(com.hoppingmall.order.order.enum.OrderStatus.CANCELLED)
-        ReflectionTestUtils.setField(order, "id", 10L)
-
-        whenever(orderRepository.findById(10L)).thenReturn(java.util.Optional.of(order))
-
-        val response = controller.cancelOrder(10L)
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
     }
 
     @Test

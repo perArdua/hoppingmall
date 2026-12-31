@@ -6,7 +6,6 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
-import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import io.micrometer.tracing.Tracer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -15,6 +14,7 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -23,13 +23,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import java.math.BigDecimal
 import java.util.Optional
 
 @DisplayName("결제 확인용 주문 내부 조회 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [InternalOrderController::class], properties = ["internal.service.token=$TOKEN"])
-@Import(SecurityConfig::class, InternalOrderCloseService::class, InternalOrderQueryService::class)
+@Import(SecurityConfig::class, InternalOrderQueryService::class)
 class InternalOrderSummaryApiTest {
 
     @Autowired
@@ -45,10 +46,16 @@ class InternalOrderSummaryApiTest {
     private lateinit var refundItemRepository: RefundItemRepository
 
     @MockitoBean
-    private lateinit var refundRepository: RefundRepository
-
-    @MockitoBean
     private lateinit var tracer: Tracer
+
+    @Test
+    fun 내부_토큰이_있어도_주문_취소_주소는_404이고_주문을_읽지_않는다() {
+        mockMvc.post("/internal/api/v1/orders/42/cancel") {
+            header("X-Internal-Token", TOKEN)
+        }.andExpect { status { isNotFound() } }
+
+        verifyNoInteractions(orderRepository)
+    }
 
     @Test
     fun 내부_토큰으로_주문을_조회하면_주문_id_구매자_총액_상태를_돌려준다() {

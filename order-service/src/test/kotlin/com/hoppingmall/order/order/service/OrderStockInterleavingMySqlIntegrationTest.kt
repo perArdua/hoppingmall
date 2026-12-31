@@ -368,7 +368,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
     private fun finishFullRefund(orderId: Long) {
         productServer.increaseAsPaymentService(PRODUCT_A, QUANTITY, "refund-1-item-1")
-        internalOrderController.cancelOrder(orderId)
+        internalOrderCloseService.close(orderId)
     }
 
     private fun startShipping(orderId: Long) {

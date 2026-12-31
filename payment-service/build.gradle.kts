@@ -127,7 +127,6 @@ val jacocoExcludedDirs = listOf(
 	"**/*Application*",
 	"**/grpc/**",
 	"**/controller/**",
-	"**/internal/**",
 	"**/outbox/**",
 	"**/strategy/**",
 	"**/KafkaPaymentEventPublisher*",
