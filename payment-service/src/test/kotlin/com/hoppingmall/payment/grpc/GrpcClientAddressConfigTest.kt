@@ -6,10 +6,8 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean
 import org.springframework.core.io.ClassPathResource
-import java.net.URI
 import java.util.Properties
 
 @DisplayName("운영 프로필의 주문·상품 서비스 gRPC 주소")
@@ -17,13 +15,13 @@ import java.util.Properties
 class GrpcClientAddressConfigTest {
 
     @ParameterizedTest
-    @ValueSource(strings = ["docker", "k8s"])
-    fun 운영_프로필은_HTTP와_같은_주문_서비스의_gRPC_포트를_평문으로_부른다(profile: String) {
+    @CsvSource("docker, order-service", "k8s, order-service.hoppingmall.svc.cluster.local")
+    fun 운영_프로필은_주문_서비스를_gRPC_포트로_평문으로_부르고_HTTP_주소는_두지_않는다(profile: String, host: String) {
         val properties = propertiesOf(profile)
-        val orderServiceHost = URI(properties.getProperty("services.order-service.url")).host
 
-        assertThat(properties.getProperty("$ORDER_SERVICE.address")).isEqualTo("dns:///$orderServiceHost:$ORDER_GRPC_PORT")
+        assertThat(properties.getProperty("$ORDER_SERVICE.address")).isEqualTo("dns:///$host:$ORDER_GRPC_PORT")
         assertThat(properties.getProperty("$ORDER_SERVICE.negotiation-type")).isEqualTo("plaintext")
+        assertThat(properties.getProperty("services.order-service.url")).isNull()
     }
 
     @ParameterizedTest

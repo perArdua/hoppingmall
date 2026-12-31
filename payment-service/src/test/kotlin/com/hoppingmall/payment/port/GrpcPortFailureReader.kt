@@ -13,6 +13,9 @@ object GrpcPortFailureReader : PortFailureReader {
 
     override fun read(thrown: Throwable): PortFailure = when (thrown) {
         is CallNotPermittedException -> PortFailure(FailureKind.NOT_PERMITTED)
+        is OrderToCloseNotFoundException -> PortFailure(FailureKind.REFUSED, Refusal.ORDER_NOT_FOUND.code)
+        is OrderRefundIncompleteException -> PortFailure(FailureKind.REFUSED, Refusal.REFUND_NOT_COMPLETED.code)
+        is OrderNotClosableException -> PortFailure(FailureKind.REFUSED, Refusal.ORDER_NOT_CLOSABLE.code)
         is StatusRuntimeException -> read(thrown)
         else -> throw AssertionError("알 수 없는 실패", thrown)
     }
