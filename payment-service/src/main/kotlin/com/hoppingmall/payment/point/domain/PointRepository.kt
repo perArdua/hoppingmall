@@ -11,6 +11,8 @@ import jakarta.persistence.LockModeType
 interface PointRepository : JpaRepository<Point, Long> {
     fun findByUserId(userId: Long): Point?
 
+    fun existsByUserId(userId: Long): Boolean
+
     @Query("SELECT p FROM Point p WHERE p.userId = :userId")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findByUserIdForUpdate(@Param("userId") userId: Long): Point?

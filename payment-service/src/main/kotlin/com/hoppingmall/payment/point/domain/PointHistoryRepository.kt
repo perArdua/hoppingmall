@@ -18,8 +18,6 @@ interface PointHistoryRepository : JpaRepository<PointHistory, Long> {
 
     fun findByPaymentIdAndType(paymentId: Long, type: PointType): PointHistory?
 
-    fun findAllByPaymentIdAndType(paymentId: Long, type: PointType): List<PointHistory>
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT h FROM PointHistory h WHERE h.userId = :userId AND h.paymentId = :paymentId")
     fun findAllByUserIdAndPaymentIdForUpdate(@Param("userId") userId: Long, @Param("paymentId") paymentId: Long): List<PointHistory>
