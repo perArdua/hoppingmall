@@ -7,9 +7,12 @@ import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.keyConflict
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.reservation
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.reserved
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.soldOut
+import com.hoppingmall.product.internal.enums.AppliedRequestOperation
+import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededException
 import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
+import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import io.grpc.Context
@@ -19,6 +22,7 @@ import org.slf4j.LoggerFactory
 @GrpcService
 class GrpcInventoryCommandService(
     private val inventoryCommandService: InventoryCommandService,
+    private val appliedRequestKeyGuard: AppliedRequestKeyGuard,
     private val rejections: InventoryCommandRejections
 ) : InventoryCommandServiceGrpcKt.InventoryCommandServiceCoroutineImplBase() {
 
@@ -47,8 +51,7 @@ class GrpcInventoryCommandService(
             rejected(InventoryCommandRejection.RESERVE_SOLD_OUT, e)
             batchReserveStockResponse { soldOut = soldOut {} }
         } catch (e: InventoryBusyException) {
-            rejections.record(InventoryCommandRejection.RESERVE_BUSY)
-            log.debug("InventoryBusy: code={}", e.errorCode.code)
+            rejectedAsBusy(InventoryCommandRejection.RESERVE_BUSY, e)
             batchReserveStockResponse { busy = busy {} }
         } catch (e: InventoryBudgetExceededException) {
             rejected(InventoryCommandRejection.RESERVE_BUDGET_EXCEEDED, e)
@@ -57,6 +60,59 @@ class GrpcInventoryCommandService(
             rejected(InventoryCommandRejection.RESERVE_KEY_CONFLICT, e)
             batchReserveStockResponse { keyConflict = keyConflict {} }
         }
+    }
+
+    override suspend fun batchConfirmReservations(
+        request: BatchConfirmReservationsRequest
+    ): BatchConfirmReservationsResponse {
+        requireReservationIds(request.reservationIdsCount)
+        return try {
+            inventoryCommandService.confirmReservations(request.reservationIdsList.toList())
+            batchConfirmReservationsResponse { confirmed = BatchConfirmReservationsResponseKt.confirmed {} }
+        } catch (e: ReservationConfirmFailedException) {
+            rejections.record(InventoryCommandRejection.CONFIRM_NOT_CONFIRMABLE)
+            batchConfirmReservationsResponse { notConfirmable = BatchConfirmReservationsResponseKt.notConfirmable {} }
+        }
+    }
+
+    override suspend fun batchCancelReservations(
+        request: BatchCancelReservationsRequest
+    ): BatchCancelReservationsResponse {
+        requireReservationIds(request.reservationIdsCount)
+        return try {
+            inventoryCommandService.cancelReservations(request.reservationIdsList.toList())
+            batchCancelReservationsResponse { done = BatchCancelReservationsResponseKt.done {} }
+        } catch (e: InventoryBusyException) {
+            rejectedAsBusy(InventoryCommandRejection.CANCEL_BUSY, e)
+            batchCancelReservationsResponse { busy = BatchCancelReservationsResponseKt.busy {} }
+        }
+    }
+
+    override suspend fun batchCancelConfirmedReservations(
+        request: BatchCancelConfirmedReservationsRequest
+    ): BatchCancelConfirmedReservationsResponse {
+        requireReservationIds(request.reservationIdsCount)
+        return try {
+            inventoryCommandService.cancelConfirmedReservations(request.reservationIdsList.toList())
+            batchCancelConfirmedReservationsResponse { done = BatchCancelConfirmedReservationsResponseKt.done {} }
+        } catch (e: InventoryBusyException) {
+            rejectedAsBusy(InventoryCommandRejection.CANCEL_CONFIRMED_BUSY, e)
+            batchCancelConfirmedReservationsResponse { busy = BatchCancelConfirmedReservationsResponseKt.busy {} }
+        }
+    }
+
+    override suspend fun increaseStock(request: IncreaseStockRequest): IncreaseStockResponse {
+        appliedRequestKeyGuard.applyOnce(AppliedRequestOperation.INVENTORY_INCREASE, request.requestKey) {
+            inventoryCommandService.increaseStock(request.productId, request.quantity)
+        }
+        return IncreaseStockResponse.getDefaultInstance()
+    }
+
+    private fun requireReservationIds(count: Int) = require(count > 0) { "reservation_ids must not be empty" }
+
+    private fun rejectedAsBusy(rejection: InventoryCommandRejection, e: InventoryBusyException) {
+        rejections.record(rejection)
+        log.debug("InventoryBusy: code={}", e.errorCode.code)
     }
 
     private fun rejected(rejection: InventoryCommandRejection, e: BusinessException) {

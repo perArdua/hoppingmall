@@ -22,5 +22,8 @@ enum class InventoryCommandRejection(val command: String, val reason: String) {
     RESERVE_SOLD_OUT("reserve", "sold_out"),
     RESERVE_BUSY("reserve", "busy"),
     RESERVE_BUDGET_EXCEEDED("reserve", "budget_exceeded"),
-    RESERVE_KEY_CONFLICT("reserve", "key_conflict")
+    RESERVE_KEY_CONFLICT("reserve", "key_conflict"),
+    CONFIRM_NOT_CONFIRMABLE("confirm", "not_confirmable"),
+    CANCEL_BUSY("cancel", "busy"),
+    CANCEL_CONFIRMED_BUSY("cancel_confirmed", "busy")
 }
