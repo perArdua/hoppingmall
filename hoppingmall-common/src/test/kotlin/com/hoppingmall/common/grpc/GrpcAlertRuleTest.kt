@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.springframework.boot.WebApplicationType
@@ -34,7 +35,6 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ApplicationListener
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.testcontainers.Testcontainers
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
@@ -58,6 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @DisplayName("gRPC 호출의 오류와 지연을 보는 경보")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Tag("every-module")
 class GrpcAlertRuleTest {
 
     private val port = AtomicInteger()
@@ -229,7 +230,6 @@ class GrpcAlertRuleTest {
         """.trimIndent()
     }
 
-    @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration(
         GrpcServerAutoConfiguration::class,
         GrpcServerFactoryAutoConfiguration::class,
