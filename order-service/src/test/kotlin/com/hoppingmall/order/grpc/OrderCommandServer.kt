@@ -28,6 +28,8 @@ import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner
 import org.springframework.context.support.GenericApplicationContext
+import org.springframework.core.io.DefaultResourceLoader
+import org.springframework.core.type.classreading.CachingMetadataReaderFactory
 import java.util.UUID
 import java.util.function.Supplier
 
@@ -76,6 +78,7 @@ class OrderCommandServer(private val internalOrderCloseService: InternalOrderClo
         context.registerBean(ReservationFence::class.java, Supplier { mock<ReservationFence>() })
         val scanned = OrderServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
+            setMetadataReaderFactory(METADATA_READERS)
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
         }.scan(*scanned)
     }
@@ -89,6 +92,7 @@ class OrderCommandServer(private val internalOrderCloseService: InternalOrderClo
 
     private companion object {
         const val TOKEN = "test-internal-token"
+        val METADATA_READERS = CachingMetadataReaderFactory(DefaultResourceLoader())
         val GRPC_SERVER_CLASS = Regex(""".+\.grpc\.(?!\w*(Adapter|RetryConfig)$)\w+""")
     }
 }
