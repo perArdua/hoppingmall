@@ -2,14 +2,12 @@ package com.hoppingmall.payment.refund.service
 
 import com.hoppingmall.payment.support.ProductRefundServer.Answer
 import com.hoppingmall.payment.support.RefundStockRestoreMySqlTestSupport
+import io.grpc.Status
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.springframework.web.client.HttpServerErrorException
-import org.springframework.web.client.ResourceAccessException
 
 @DisplayName("주문 항목 id가 없는 환불 완료 이벤트가 다시 처리될 때 재고 증가와 환불 통계 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -20,7 +18,7 @@ class RefundWithoutOrderItemIdMySqlIntegrationTest : RefundStockRestoreMySqlTest
         val message = refundMessage(withOrderItemId = false)
         productServer.answerNext(Answer.APPLY_AND_LOSE_ANSWER)
 
-        assertThatThrownBy { consumer.handleRefundCompletionEvent(message) }.isInstanceOf(ResourceAccessException::class.java)
+        assertFailsWith(Status.Code.DEADLINE_EXCEEDED) { consumer.handleRefundCompletionEvent(message) }
         assertThat(refundSteps()).noneMatch { it.startsWith("INVENTORY_RESTORED") }
         consumer.handleRefundCompletionEvent(message)
 
@@ -32,7 +30,7 @@ class RefundWithoutOrderItemIdMySqlIntegrationTest : RefundStockRestoreMySqlTest
         val message = refundMessage(withOrderItemId = false)
         productServer.answerNext(Answer.APPLY, Answer.APPLY, Answer.APPLY_AND_LOSE_ANSWER)
 
-        assertThatThrownBy { consumer.handleRefundCompletionEvent(message) }.isInstanceOf(ResourceAccessException::class.java)
+        assertFailsWith(Status.Code.DEADLINE_EXCEEDED) { consumer.handleRefundCompletionEvent(message) }
         assertThat(refundSteps()).contains("INVENTORY_RESTORED").noneMatch { it.startsWith("STATS_UPDATED") }
         consumer.handleRefundCompletionEvent(message)
 
@@ -44,7 +42,7 @@ class RefundWithoutOrderItemIdMySqlIntegrationTest : RefundStockRestoreMySqlTest
         val message = refundMessage(withOrderItemId = false)
         productServer.answerNext(Answer.APPLY, Answer.REFUSE)
 
-        assertThatThrownBy { reprocessFromDeadLetter(message) }.isInstanceOf(HttpServerErrorException::class.java)
+        assertFailsWith(Status.Code.INTERNAL) { reprocessFromDeadLetter(message) }
         val stepsAfterFailure = refundSteps()
         reprocessFromDeadLetter(message)
 

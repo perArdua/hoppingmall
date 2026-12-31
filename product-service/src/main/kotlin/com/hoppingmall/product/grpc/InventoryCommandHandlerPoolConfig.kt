@@ -24,7 +24,8 @@ class InventoryCommandHandlerPoolConfig {
         "product-command",
         COMMAND_THREADS,
         InventoryCommandServiceGrpc.getBatchConfirmReservationsMethod(),
-        InventoryCommandServiceGrpc.getIncreaseStockMethod()
+        InventoryCommandServiceGrpc.getIncreaseStockMethod(),
+        ProductStatisticsCommandServiceGrpc.getApplyRefundMethod()
     )
 
     companion object {

@@ -1,5 +1,7 @@
 package com.hoppingmall.product.internal
 
+import com.hoppingmall.product.grpc.GrpcProductStatisticsCommandService
+import com.hoppingmall.product.grpc.InventoryCommandTestServer
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.product.domain.ProductStatistics
@@ -32,6 +34,9 @@ abstract class RefundRequestKeyScenarios : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var productStatisticsRepository: ProductStatisticsRepository
+
+    @Autowired
+    private lateinit var grpcProductStatisticsCommandService: GrpcProductStatisticsCommandService
 
     @Value("\${internal.service.token}")
     private lateinit var internalToken: String
@@ -76,6 +81,24 @@ abstract class RefundRequestKeyScenarios : MySqlIntegrationTestSupport() {
 
         assertThat(refundQuantity(PRODUCT_A)).isEqualTo(2L)
         assertThat(refundAmount(PRODUCT_A)).isEqualByComparingTo("20000")
+    }
+
+    @Test
+    fun 같은_요청_키의_환불_통계는_HTTP와_gRPC로_번갈아_와도_한_번만_더해진다() {
+        seedStatistics(PRODUCT_A)
+
+        InventoryCommandTestServer(grpcProductStatisticsCommandService).use { server ->
+            val grpc = GrpcRefundStatisticsCaller(server)
+            refundStats(PRODUCT_A, 2, "20000", statisticsKey(1)).andExpect { status { isOk() } }
+            assertThat(grpc.refund(PRODUCT_A, 2, "20000", requestKey = statisticsKey(1))).isEqualTo(CallerAnswer.Done)
+            assertThat(refundQuantity(PRODUCT_A)).isEqualTo(2L)
+
+            assertThat(grpc.refund(PRODUCT_A, 1, "9999.99", requestKey = statisticsKey(2))).isEqualTo(CallerAnswer.Done)
+            refundStats(PRODUCT_A, 1, "9999.99", statisticsKey(2)).andExpect { status { isOk() } }
+        }
+
+        assertThat(refundQuantity(PRODUCT_A)).isEqualTo(3L)
+        assertThat(refundAmount(PRODUCT_A)).isEqualByComparingTo("29999.99")
     }
 
     @Test

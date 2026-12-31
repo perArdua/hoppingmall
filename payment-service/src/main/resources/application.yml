@@ -78,8 +78,6 @@ management:
 services:
   order-service:
     url: http://localhost:8084
-  product-service:
-    url: http://localhost:8083
 
 internal:
   service:
@@ -94,6 +92,9 @@ grpc:
       negotiation-type: plaintext
     user-service:
       address: dns:///localhost:9082
+      negotiation-type: plaintext
+    product-service:
+      address: dns:///localhost:9093
       negotiation-type: plaintext
 
 resilience4j:
@@ -127,6 +128,10 @@ resilience4j:
         waitDurationInOpenState: 10s
       inventory-command:
         baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.ProductCommandAnswerPredicate
+      product-statistics-command:
+        baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.ProductCommandAnswerPredicate
   retry:
     retryAspectOrder: 1
     configs:

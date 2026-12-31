@@ -1,14 +1,13 @@
 package com.hoppingmall.payment.support
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetAddress
-import java.net.InetSocketAddress
+import com.hoppingmall.payment.port.CommandKind
+import com.hoppingmall.payment.port.ProductCommandServer
+import com.hoppingmall.payment.port.ReceivedCommand
+import io.grpc.Status
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class ProductRefundServer {
@@ -23,14 +22,9 @@ class ProductRefundServer {
 
     val received = CopyOnWriteArrayList<String>()
 
-    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).also {
-        it.executor = Executors.newCachedThreadPool { task -> Thread(task).apply { isDaemon = true } }
-        it.createContext("/internal/api/v1/inventory/") { exchange -> handle(exchange, increased) }
-        it.createContext("/internal/api/v1/product-statistics/") { exchange -> handle(exchange, refunded) }
-        it.start()
-    }
+    private val server = ProductCommandServer(::handle)
 
-    val url: String get() = "http://127.0.0.1:${server.address.port}"
+    val address: String get() = "static://127.0.0.1:${server.port}"
 
     fun reset() {
         lostAnswers.forEach { it.countDown() }
@@ -50,23 +44,19 @@ class ProductRefundServer {
 
     fun refundedStatistics(productId: Long): Int = refunded[productId] ?: 0
 
-    private fun handle(exchange: HttpExchange, totals: ConcurrentHashMap<Long, Int>) {
-        exchange.requestBody.readAllBytes()
-        val path = exchange.requestURI.path.removePrefix("/internal/api/v1")
-        val query = exchange.requestURI.query
-        val requestKey = exchange.requestHeaders.getFirst("X-Request-Key")
-        received.add(listOfNotNull(path, query, requestKey?.let { "key=$it" }).joinToString(" "))
+    private fun handle(command: ReceivedCommand) {
+        val requestKey = checkNotNull(command.requestKey)
+        val totals = if (command.kind == CommandKind.INCREASE_STOCK) increased else refunded
+        received.add("${command.kind} product=${command.targetId} quantity=${command.quantity} key=$requestKey")
         val answer = plannedAnswers.poll() ?: Answer.APPLY
-        if (answer != Answer.REFUSE && (requestKey == null || appliedKeys.add(requestKey))) {
-            totals.merge(path.split("/")[2].toLong(), query.substringAfter("quantity=").substringBefore("&").toInt(), Int::plus)
+        if (answer == Answer.REFUSE) throw Status.INTERNAL.asRuntimeException()
+        if (appliedKeys.add(requestKey)) {
+            totals.merge(command.targetId, checkNotNull(command.quantity).toInt(), Int::plus)
         }
         if (answer == Answer.APPLY_AND_LOSE_ANSWER) {
             val lost = CountDownLatch(1).also { lostAnswers.add(it) }
             lost.await(LOST_ANSWER_LIMIT_SECONDS, TimeUnit.SECONDS)
-        } else {
-            exchange.sendResponseHeaders(if (answer == Answer.REFUSE) 503 else 200, -1)
         }
-        exchange.close()
     }
 
     companion object {

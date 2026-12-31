@@ -10,6 +10,7 @@ import com.hoppingmall.payment.grpc.PaymentCommand
 import com.hoppingmall.payment.grpc.PaymentQuery
 import com.hoppingmall.product.grpc.InventoryCommand
 import com.hoppingmall.product.grpc.ProductQuery
+import com.hoppingmall.product.grpc.ProductStatisticsCommand
 import com.hoppingmall.reservation.grpc.ReservationLink
 import com.hoppingmall.user.grpc.MembershipQuery
 import com.hoppingmall.user.grpc.SellerQuery
@@ -31,6 +32,7 @@ class GrpcContractTest {
         PaymentCommand.getDescriptor(),
         PaymentQuery.getDescriptor(),
         ProductQuery.getDescriptor(),
+        ProductStatisticsCommand.getDescriptor(),
         ReservationLink.getDescriptor(),
         SellerQuery.getDescriptor()
     )

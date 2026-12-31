@@ -11,10 +11,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-class TcpRelay(@Volatile var targetPort: Int) : AutoCloseable {
+class TcpRelay(@Volatile var targetPort: Int, port: Int = 0) : AutoCloseable {
 
     private val loopback = InetAddress.getByName("127.0.0.1")
-    private val listener = ServerSocket(0, 50, loopback)
+    private val listener = ServerSocket(port, 50, loopback)
     private val executor = Executors.newCachedThreadPool()
     private val sockets = CopyOnWriteArrayList<Socket>()
     private val accepted = AtomicInteger()
