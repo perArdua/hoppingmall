@@ -57,6 +57,21 @@ class SoldOutForWaitingReservesTest {
     }
 
     @Test
+    fun 재고를_읽는_사이에_줄을_선_예약에는_그_전의_재고로_재고_부족이라고_하지_않는다() {
+        val holder = gate.lineUp(mapOf(1L to 9))
+        val before = gate.lineUp(mapOf(1L to 1))
+        lateinit var arrivedLater: Turn
+        whenever(bucketStockService.committedStocks(any())).thenAnswer {
+            arrivedLater = gate.lineUp(mapOf(1L to 1))
+            mapOf(1L to 0L)
+        }
+
+        assertThatThrownBy { gate.usingTurn(holder) { reservation.reserve(listOf(1L to 9), "key-1") } }.isSameAs(soldOut)
+
+        assertThat(answers(before, arrivedLater)).containsExactly(Answer.SOLD_OUT, null)
+    }
+
+    @Test
     fun 기다리는_예약이_없으면_재고를_더_읽지_않는다() {
         assertThatThrownBy { reservation.reserve(listOf(1L to 9), "key-1") }.isSameAs(soldOut)
 

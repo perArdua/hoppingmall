@@ -136,6 +136,28 @@ class GrpcReserveArrivalOrderTest {
     }
 
     @Test
+    fun 줄이_가득_차거나_기다리다_시간이_지나도_같은_키의_예약이_생겼으면_바쁨_대신_돌려준다() {
+        maxWaiting = 1
+        waitMs = 2_000
+        reserveThreads = 3
+        hold(1)
+        whenever(requestKeyReservation.answerAfterBusy(any(), any(), any())).thenAnswer {
+            budgets += ReserveDeadline.current()
+            mapOf(HOT to "rsv-before")
+        }
+        val timedOut = callers.submit(Callable { reserve("late", Duration.ofSeconds(10)) })
+        await().atMost(Duration.ofSeconds(10)).until { gate.waiting() == 1 }
+
+        val refused = reserve("queue-full", Duration.ofSeconds(10))
+
+        assertThat(gate.waiting()).isEqualTo(1)
+        assertThat(refused.reserved.reservationsList.single().reservationId).isEqualTo("rsv-before")
+        assertThat(timedOut.get(10, TimeUnit.SECONDS).reserved.reservationsList.single().reservationId).isEqualTo("rsv-before")
+        assertThat(started).containsExactly("holding-0")
+        assertThat(budgets.drop(1)).hasSize(2).doesNotContainNull()
+    }
+
+    @Test
     fun 호출의_예산이_먼저_끝나면_예산까지만_기다린다() {
         reserveThreads = 2
         hold(1)
@@ -206,6 +228,16 @@ class GrpcReserveArrivalOrderTest {
     }
 
     @Test
+    fun 차례가_온_예약은_얻은_허가를_그대로_써서_허가를_다시_얻으려다_거절되지_않는다() {
+        whenever(inventoryCommandService.batchReserveStock(any(), eq("nested"))).thenAnswer {
+            gate.withPermits(listOf(HOT)) { mapOf(HOT to "rsv-nested") }
+        }
+
+        assertThat(reserve("nested").outcomeCase).isEqualTo(OutcomeCase.RESERVED)
+        assertThat(gate.minAvailable()).isEqualTo(1)
+    }
+
+    @Test
     fun 예약이_실패로_끝나도_다음_차례가_온다() {
         reserveThreads = 2
         whenever(inventoryCommandService.batchReserveStock(any(), eq("broken"))).thenAnswer { error("고장") }
@@ -227,7 +259,8 @@ class GrpcReserveArrivalOrderTest {
             .also { await().pollInterval(Duration.ofMillis(2)).atMost(Duration.ofSeconds(10)).until { gate.waiting() == index + 1 } }
     }
 
-    private fun reserve(key: String): BatchReserveStockResponse = server.stub().batchReserveStock(reserveRequest(key, HOT to 1))
+    private fun reserve(key: String, deadline: Duration? = null): BatchReserveStockResponse =
+        server.stub(deadline).batchReserveStock(reserveRequest(key, HOT to 1))
 
     private companion object {
         const val HOT = 1L
