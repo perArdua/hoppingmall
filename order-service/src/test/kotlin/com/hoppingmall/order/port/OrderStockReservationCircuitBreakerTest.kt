@@ -28,7 +28,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.mock
 import org.springframework.aop.support.AopUtils
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
@@ -217,9 +216,6 @@ class OrderStockReservationCircuitBreakerTest {
 
         @Bean
         fun inventoryCommandStub(server: ReserveAnswerServer): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = server.stub
-
-        @Bean
-        fun httpInventoryCommandAdapter(): HttpInventoryCommandAdapter = mock()
     }
 
     companion object {

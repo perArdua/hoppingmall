@@ -28,7 +28,6 @@ import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.grpc.GrpcInventoryCommandAdapter
-import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
@@ -46,7 +45,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
@@ -75,7 +73,6 @@ import java.time.LocalDateTime
     OrderCancellationResultConsumer::class,
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
-    HttpInventoryCommandAdapter::class,
     GrpcInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
@@ -266,7 +263,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
         @Bean
-        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
+        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = PRODUCT_SERVER.stub
 
         @Bean
         fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
@@ -320,7 +317,6 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         @JvmStatic
         @DynamicPropertySource
         fun serviceUrls(registry: DynamicPropertyRegistry) {
-            registry.add("services.product-service.url") { PRODUCT_SERVER.url }
             registry.add("services.payment-service.url") { "http://127.0.0.1:${PAYMENT_SERVER.address.port}" }
         }
     }

@@ -126,10 +126,6 @@ resilience4j:
         waitDurationInOpenState: 10s
       inventory-command:
         baseConfig: default
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
-          - org.springframework.web.client.HttpClientErrorException$TooManyRequests
         ignoreExceptionPredicate: com.hoppingmall.order.port.InventoryRefusalPredicate
       payment-command:
         baseConfig: default
@@ -158,7 +154,8 @@ resilience4j:
       payment-query-grpc:
         baseConfig: grpc
       inventory-confirm:
-        baseConfig: default
+        baseConfig: grpc
+        retryExceptionPredicate: com.hoppingmall.order.port.InventoryNoAnswerPredicate
 
 springdoc:
   default-flat-param-object: true

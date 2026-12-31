@@ -361,7 +361,7 @@ abstract class InventoryCommandPortContract {
         assertThat(breaker.metrics.numberOfNotPermittedCalls).isEqualTo(Command.entries.size.toLong())
     }
 
-    private fun send(command: Command) {
+    protected fun send(command: Command) {
         when (command) {
             Command.RESERVE -> port.batchReserveStock(ITEMS)
             Command.CONFIRM -> port.confirmReservations(RESERVATIONS)

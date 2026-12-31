@@ -8,6 +8,8 @@ import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -18,8 +20,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.HttpServerErrorException
-import org.springframework.web.client.ResourceAccessException
 import java.math.BigDecimal
 
 @DisplayName("재고 확정의 답에 따라 주문을 취소할지 정하는 MySQL 통합 테스트")
@@ -42,11 +42,12 @@ class StockConfirmAnswerMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
     @ParameterizedTest
     @EnumSource(Answer::class, names = ["REFUSE", "APPLY_AND_FAIL"])
-    fun 확정이_5xx로_끝나면_취소하지_않고_다시_받은_이벤트가_확정을_끝낸다(answer: Answer) {
+    fun 확정이_내부_오류로_끝나면_취소하지_않고_다시_받은_이벤트가_확정을_끝낸다(answer: Answer) {
         val orderId = savePayingOrder()
         productServer.answerNext(answer)
 
-        assertThatThrownBy { completePayment(orderId) }.isInstanceOf(HttpServerErrorException::class.java)
+        assertThatThrownBy { completePayment(orderId) }
+            .isInstanceOfSatisfying(StatusRuntimeException::class.java) { assertThat(it.status.code).isEqualTo(Status.Code.INTERNAL) }
         assertOrderKept(orderId, sagaSteps = arrayOf(SagaEventLog.LOCAL_COMPLETED))
         completePayment(orderId)
 
@@ -83,7 +84,8 @@ class StockConfirmAnswerMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         val orderId = savePayingOrder()
         productServer.stop()
 
-        assertThatThrownBy { completePayment(orderId) }.isInstanceOf(ResourceAccessException::class.java)
+        assertThatThrownBy { completePayment(orderId) }
+            .isInstanceOfSatisfying(StatusRuntimeException::class.java) { assertThat(it.status.code).isEqualTo(Status.Code.UNAVAILABLE) }
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
         jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL 10 MINUTE WHERE order_id = ?", orderId)
         sagaTimeoutScheduler().checkTimedOutSagas()
