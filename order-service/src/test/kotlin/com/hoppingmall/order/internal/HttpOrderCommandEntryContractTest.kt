@@ -11,7 +11,9 @@ import org.mockito.kotlin.mock
 @DisplayName("HTTP로 받는 주문 닫기가 지키는 약속")
 class HttpOrderCommandEntryContractTest : OrderCommandEntryContract() {
 
-    override val caller = HttpOrderCommandCaller(InternalOrderController(orderRepository, refundRepository, mock()))
+    override val caller = HttpOrderCommandCaller(
+        InternalOrderController(InternalOrderCloseService(orderRepository, refundRepository), mock())
+    )
 
     @Test
     fun 닫으면_본문이_없는_200이다() {

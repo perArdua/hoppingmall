@@ -78,7 +78,7 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun terminalCheck(reservationIds: List<String>): JsonNode {
-        val data = InternalOrderController(orderRepository, mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock()))
+        val data = InternalOrderController(mock(), InternalOrderQueryService(orderRepository, orderItemRepository, mock()))
             .terminalCheck(InternalOrderController.TerminalCheckRequest(reservationIds))
             .body!!.data!!
         return snakeCase.valueToTree(data)
