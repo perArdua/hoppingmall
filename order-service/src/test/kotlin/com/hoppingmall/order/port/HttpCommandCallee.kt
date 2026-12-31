@@ -8,19 +8,19 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class HttpCommandCallee : CommandCallee, AutoCloseable {
+class HttpCommandCallee(
+    private val requests: MutableList<ReceivedCommand> = CopyOnWriteArrayList()
+) : CommandCallee, AutoCloseable {
 
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
     private val executor = Executors.newCachedThreadPool()
     private val planned = ConcurrentHashMap<CommandKind, ArrayDeque<CalleeOutcome>>()
-    private val requests = CopyOnWriteArrayList<ReceivedCommand>()
     private val address: InetSocketAddress = ServerSocket(0, 0, LOOPBACK).use { InetSocketAddress(LOOPBACK, it.localPort) }
 
     @Volatile
@@ -73,14 +73,13 @@ class HttpCommandCallee : CommandCallee, AutoCloseable {
     }
 
     private fun usualAnswer(command: ReceivedCommand): CalleeOutcome = when (command.kind) {
-        CommandKind.RESERVE -> CalleeOutcome.Reserved(command.items.associate { (productId, _) -> productId to "rsv-$productId-${command.requestKey?.take(8)}" })
         CommandKind.CONFIRM -> CalleeOutcome.Confirmed(true)
         else -> CalleeOutcome.Done
     }
 
     private fun answer(exchange: HttpExchange, command: ReceivedCommand, outcome: CalleeOutcome) {
         when (outcome) {
-            is CalleeOutcome.Reserved -> respond(exchange, 200, objectMapper.writeValueAsString(outcome.reservationIds))
+            is CalleeOutcome.Reserved -> error("예약은 HTTP로 보내지 않는다")
             is CalleeOutcome.Confirmed -> respond(exchange, 200, """{"confirmed":${outcome.confirmed}}""")
             is CalleeOutcome.Refused -> refuse(exchange, outcome.refusal)
             CalleeOutcome.Done, CalleeOutcome.NoContent -> respond(exchange, 200, "")
@@ -126,16 +125,6 @@ class HttpCommandCallee : CommandCallee, AutoCloseable {
                 CommandKind.INCREASE,
                 items = listOf(it.groupValues[1].toLong() to quantity),
                 requestKey = exchange.requestHeaders.getFirst("X-Request-Key"),
-                internalToken = token
-            )
-        }
-        if (path == "$INVENTORY/batch-reserve") {
-            val items: List<Map<String, Number>> = objectMapper.readValue(body)
-            return ReceivedCommand(
-                CommandKind.RESERVE,
-                items = items.map { it.getValue("product_id").toLong() to it.getValue("quantity").toInt() },
-                requestKey = exchange.requestHeaders.getFirst("X-Reservation-Request-Key"),
-                budget = exchange.requestHeaders.getFirst("X-Reserve-Budget-Ms")?.let { Duration.ofMillis(it.toLong()) },
                 internalToken = token
             )
         }

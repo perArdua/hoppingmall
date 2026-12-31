@@ -30,20 +30,15 @@ import org.springframework.web.client.RestClientResponseException
 @Import(
     HttpReadTimeoutConfig::class,
     InternalRestTemplateConfig::class,
-    HttpInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class
 )
 class HttpCommandTransport {
 
     @Bean
-    fun inventoryCallee(): HttpCommandCallee = HttpCommandCallee()
-
-    @Bean
     fun paymentCallee(): HttpCommandCallee = HttpCommandCallee()
 
     @Bean
-    fun calleeAddresses(inventoryCallee: HttpCommandCallee, paymentCallee: HttpCommandCallee) = DynamicPropertyRegistrar {
-        it.add("services.product-service.url") { inventoryCallee.url }
+    fun paymentCalleeAddress(paymentCallee: HttpCommandCallee) = DynamicPropertyRegistrar {
         it.add("services.payment-service.url") { paymentCallee.url }
     }
 

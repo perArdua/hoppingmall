@@ -27,6 +27,7 @@ import com.hoppingmall.order.order.service.StockRestorationDelivery
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.grpc.GrpcInventoryCommandAdapter
 import com.hoppingmall.order.port.HttpInventoryCommandAdapter
 import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -36,6 +37,7 @@ import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
 import com.sun.net.httpserver.HttpServer
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
@@ -44,6 +46,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
@@ -73,6 +76,7 @@ import java.time.LocalDateTime
     StockRestorationRecorder::class,
     StockRestorationDelivery::class,
     HttpInventoryCommandAdapter::class,
+    GrpcInventoryCommandAdapter::class,
     HttpPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
     InternalOrderController::class,
@@ -261,6 +265,9 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     @TestConfiguration(proxyBeanMethods = false)
     class TestConfig {
+        @Bean
+        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
+
         @Bean
         fun transactionTemplate(transactionManager: PlatformTransactionManager): TransactionTemplate =
             TransactionTemplate(transactionManager)
