@@ -307,7 +307,7 @@ class AlertRuleTest {
         const val DOWN = "payment-service"
         val TARGET_LABELS = listOf("job", "grpc_method", "consumergroup")
         const val PROMETHEUS = "prom/prometheus:v3.1.0"
-        const val GRAFANA = "grafana/grafana:latest"
+        const val GRAFANA = "grafana/grafana:11.6.0"
         val ALERTS = File("../docker/grafana/provisioning/alerting/alerts.yml")
         val DATASOURCE = """
             apiVersion: 1
