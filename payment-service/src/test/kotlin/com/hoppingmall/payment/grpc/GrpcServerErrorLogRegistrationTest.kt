@@ -9,12 +9,15 @@ import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
 import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
+import com.hoppingmall.payment.payment.service.PaymentCommandService
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration
@@ -55,6 +58,8 @@ class GrpcServerErrorLogRegistrationTest {
         )
         .withBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
         .withBean(PaymentRepository::class.java, Supplier { paymentRepository })
+        .withBean(PaymentCommandService::class.java, Supplier { mock<PaymentCommandService>() })
+        .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         .withInitializer { context -> scanGrpcServerBeans(context as BeanDefinitionRegistry) }
 
     @Test

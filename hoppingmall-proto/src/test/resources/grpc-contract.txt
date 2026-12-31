@@ -80,6 +80,28 @@ field hoppingmall.order.CartAggregation.buyer_count = 2 singular int64
 message hoppingmall.order.CartAggregateResponse
 field hoppingmall.order.CartAggregateResponse.aggregations = 1 repeated hoppingmall.order.CartAggregation
 
+service hoppingmall.payment.PaymentCommandService
+rpc hoppingmall.payment.PaymentCommandService/CancelPaymentByOrder(hoppingmall.payment.CancelPaymentByOrderRequest) returns (hoppingmall.payment.CancelPaymentByOrderResponse)
+
+message hoppingmall.payment.CancelPaymentByOrderRequest
+field hoppingmall.payment.CancelPaymentByOrderRequest.order_id = 1 singular int64
+
+message hoppingmall.payment.CancelPaymentByOrderResponse
+field hoppingmall.payment.CancelPaymentByOrderResponse.cancelled = 1 singular hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.no_payment = 2 singular hoppingmall.payment.CancelPaymentByOrderResponse.NoPayment oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.pending = 3 singular hoppingmall.payment.CancelPaymentByOrderResponse.Pending oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.not_cancellable = 4 singular hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable oneof outcome
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled
+field hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled.already = 1 singular bool
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.NoPayment
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.Pending
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable
+field hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable.status = 1 singular string
+
 service hoppingmall.payment.PaymentQueryService
 rpc hoppingmall.payment.PaymentQueryService/FindPaymentByOrderId(hoppingmall.payment.PaymentOrderIdRequest) returns (hoppingmall.payment.PaymentResponse)
 rpc hoppingmall.payment.PaymentQueryService/FindPaymentById(hoppingmall.payment.PaymentIdRequest) returns (hoppingmall.payment.PaymentResponse)
