@@ -168,7 +168,8 @@ class AlertRuleTest {
             "hikaricp_connections_pending{pool=\"main\"} ${if (broken) 3 else 0}",
             "dlq_message_saved_count_total ${if (broken) seconds else 7}",
             "payment_failed_count_total ${if (broken) seconds else 7}",
-            "outbox_event_published_count_total ${if (broken) 1_000_000 + seconds * 10 else seconds * 10}",
+            "outbox_event_published_count_total ${if (broken) 1_000_000 + seconds * 10 else if (strained) 1_000 else seconds * 10}",
+            "outbox_broker_failure_count_total ${if (broken) 7 else seconds}",
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
             "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
         )
@@ -346,6 +347,7 @@ class AlertRuleTest {
             "redis-eviction" to setOf(BROKEN),
             "hikaricp-exhaustion" to setOf(BROKEN),
             "outbox-failure-rate" to setOf(BROKEN),
+            "outbox-publish-blocked" to setOf(STRAINED),
             "payment-failure-spike" to setOf(BROKEN),
             "invariant-critical-violation" to setOf("")
         )

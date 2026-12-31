@@ -601,6 +601,41 @@ groups:
         annotations:
           summary: "{{ $labels.job }} Outbox 이벤트 실패율 10% 초과 (메시지 쪽 오류, 브로커 장애는 세지 않음)"
 
+      - uid: outbox-publish-blocked
+        title: "Outbox Publishing Blocked"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "increase(outbox_broker_failure_count_total[5m]) * (increase(outbox_event_published_count_total[5m]) == bool 0)"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} 이벤트 발행이 브로커 쪽 오류로 막힘, 최근 5분 동안 발행 성공 없음 (Kafka와 스키마 레지스트리 확인)"
+
       - uid: payment-failure-spike
         title: "Payment Failure Detected"
         condition: C
