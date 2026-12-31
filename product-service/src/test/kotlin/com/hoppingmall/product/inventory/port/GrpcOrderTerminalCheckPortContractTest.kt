@@ -9,6 +9,7 @@ import com.hoppingmall.product.grpc.GrpcOrderTerminalCheckAdapter
 import com.hoppingmall.product.grpc.reservationQueue
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort.TerminalCheck
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
+import com.hoppingmall.product.inventory.service.HeldStockReader
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
@@ -254,6 +255,7 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
             context.registerBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
             context.registerBean(InventoryReservationQueue::class.java, Supplier { reservationQueue() })
+            context.registerBean(HeldStockReader::class.java, Supplier { mock<HeldStockReader>() })
             context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
             context.registerBean(ProductStatisticsCommandService::class.java, Supplier { mock<ProductStatisticsCommandService>() })
             context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })

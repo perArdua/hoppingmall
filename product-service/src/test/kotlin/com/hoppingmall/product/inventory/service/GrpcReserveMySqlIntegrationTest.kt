@@ -24,6 +24,7 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.stub.MetadataUtils
 import io.micrometer.core.instrument.MeterRegistry
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
@@ -269,6 +270,28 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(stock(PRODUCT)).isEqualTo(TOTAL - PERMITS - 2)
     }
 
+    @Test
+    fun 재고가_모자라면_결제를_기다리는_예약의_수량만_세어_돌아올_수_있는지_답한다() {
+        seed(HELD_PRODUCT)
+        val held = reservationIdOf(reserve("held", HELD_PRODUCT to 30))
+        val paid = reservationIdOf(reserve("paid", HELD_PRODUCT to 50))
+        service.let { runBlocking { it.batchConfirmReservations(InventoryCommandTestServer.confirmRequest(paid)) } }
+
+        val waiting = reserve("late", HELD_PRODUCT to 30).soldOut.shortStocksList.single()
+        val tooMany = reserve("too-many", HELD_PRODUCT to 31).soldOut.shortStocksList.single()
+        jdbcTemplate.update("UPDATE inventory_reservations SET status = 'CLAIMED' WHERE reservation_id = ?", held)
+        val claimed = reserve("later", HELD_PRODUCT to 31).soldOut.shortStocksList.single()
+        service.let { runBlocking { it.batchConfirmReservations(InventoryCommandTestServer.confirmRequest(held)) } }
+        val gone = reserve("last", HELD_PRODUCT to 31).soldOut.shortStocksList.single()
+
+        assertThat(waiting.heldQuantity to waiting.mayReturn).isEqualTo(30L to true)
+        assertThat(waiting.heldUntilEpochMillis).isEqualTo(createdAtMillis("held") + 1_040_000)
+        assertThat(tooMany.heldQuantity to tooMany.mayReturn).isEqualTo(30L to false)
+        assertThat(claimed.heldQuantity to claimed.mayReturn).isEqualTo(30L to false)
+        assertThat(gone.heldQuantity to gone.mayReturn).isEqualTo(0L to false)
+        assertThat(gone.hasHeldUntilEpochMillis()).isFalse()
+    }
+
     private fun <T> whileAllPermitsAreTaken(block: () -> T): T {
         val holders = List(gate.permits) { gate.lineUp(mapOf(PRODUCT to 1)) }
         return try {
@@ -398,6 +421,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     companion object {
         private const val PRODUCT = 21_001L
         private const val FREE_PRODUCT = 21_002L
+        private const val HELD_PRODUCT = 21_003L
         private const val UNKNOWN = 21_999L
         private const val BUCKET_COUNT = 8
         private const val TOTAL = 80

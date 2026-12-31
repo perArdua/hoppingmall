@@ -50,6 +50,7 @@ class GrpcStockCommandServiceTest {
     private val service = GrpcInventoryCommandService(
         inventoryCommandService,
         reservationQueue(),
+        mock(),
         AppliedRequestKeyGuard(appliedRequestKeyRepository, mock()),
         InventoryCommandRejections(meterRegistry)
     )

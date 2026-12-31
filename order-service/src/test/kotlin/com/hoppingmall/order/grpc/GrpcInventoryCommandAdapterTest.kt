@@ -15,8 +15,12 @@ import com.hoppingmall.order.port.ReserveAnswerServer.Companion.keyConflict
 import com.hoppingmall.order.port.ReserveAnswerServer.Companion.outcome
 import com.hoppingmall.order.port.ReserveAnswerServer.Companion.reserved
 import com.hoppingmall.order.port.ReserveAnswerServer.Companion.soldOut
+import com.hoppingmall.order.port.ShortStock
+import com.hoppingmall.product.grpc.BatchReserveStockResponse
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
+import java.time.Duration
+import java.time.Instant
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
@@ -27,7 +31,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
-import java.time.Duration
 
 @DisplayName("재고 예약을 gRPC로 보내는 어댑터")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -115,6 +118,27 @@ class GrpcInventoryCommandAdapterTest {
         product.answers(keyConflict())
         assertThat(refusal()).isExactlyInstanceOf(ReservationKeyConflictException::class.java)
     }
+
+    @Test
+    fun 재고_부족의_답에_실린_결제를_기다리는_수량을_옮기고_시각이_없으면_비운다() {
+        product.answers(
+            outcome {
+                soldOutBuilder
+                    .addShortStocks(shortStock(100L, 3, true).setHeldUntilEpochMillis(1_800_000_000_000))
+                    .addShortStocks(shortStock(200L, 0, false))
+            }
+        )
+
+        assertThat(refusal()).isInstanceOfSatisfying(InventorySoldOutException::class.java) {
+            assertThat(it.shortStocks).containsExactly(
+                ShortStock(100L, 3, true, Instant.ofEpochMilli(1_800_000_000_000)),
+                ShortStock(200L, 0, false, null)
+            )
+        }
+    }
+
+    private fun shortStock(productId: Long, held: Long, mayReturn: Boolean) =
+        BatchReserveStockResponse.ShortStock.newBuilder().setProductId(productId).setHeldQuantity(held).setMayReturn(mayReturn)
 
     @Test
     fun 종류가_정해지지_않은_답은_성공으로_보지_않고_예외를_던진다() {
