@@ -146,9 +146,14 @@ class AlertRuleTest {
         val slowest = if (broken) 10 else if (strained) 4 else 1
         val requests = statuses.flatMap { (status, perSecond) ->
             listOf(1, 3, 4, 5, 10).map { le ->
-                "http_server_requests_seconds_bucket{status=\"$status\",le=\"$le.0\"} ${if (le >= slowest) perSecond * seconds else 0}"
-            } + "http_server_requests_seconds_bucket{status=\"$status\",le=\"+Inf\"} ${perSecond * seconds}" +
+                "http_server_requests_seconds_bucket{uri=\"/orders\",status=\"$status\",le=\"$le.0\"} ${if (le >= slowest) perSecond * seconds else 0}"
+            } + "http_server_requests_seconds_bucket{uri=\"/orders\",status=\"$status\",le=\"+Inf\"} ${perSecond * seconds}" +
                 "http_server_requests_seconds_count{status=\"$status\"} ${perSecond * seconds}"
+        }
+        val subscriptions = "/api/v1/notifications/subscribe".let { uri ->
+            listOf("30.0" to 0, "+Inf" to 5 * seconds).map { (le, count) ->
+                "http_server_requests_seconds_bucket{uri=\"$uri\",status=\"200\",le=\"$le\"} $count"
+            }
         }
         val others = listOf(
             "jvm_memory_used_bytes{area=\"heap\",id=\"G1 Old Gen\"} ${if (broken) 97 else if (strained) 90 else 50}",
@@ -167,7 +172,7 @@ class AlertRuleTest {
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
             "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
         )
-        return (requests + others).joinToString("\n", postfix = "\n")
+        return (requests + subscriptions + others).joinToString("\n", postfix = "\n")
     }
 
     private inner class Traffic : AutoCloseable {
