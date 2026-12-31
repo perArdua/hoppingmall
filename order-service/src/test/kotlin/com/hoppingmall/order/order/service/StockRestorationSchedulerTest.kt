@@ -19,6 +19,7 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.nio.channels.ClosedChannelException
 import java.time.LocalDateTime
 
 @ExtendWith(MockitoExtension::class)
@@ -61,8 +62,19 @@ class StockRestorationSchedulerTest {
         verify(stockRestorationRepository, never()).claim(eq(2L), any(), any())
     }
 
+    @Test
+    fun product로_보내는_순간_연결이_닫혀도_그_주기를_끝낸다() {
+        givenTwoDue()
+        whenever(stockRestorationDelivery.deliver(FIRST_ORDER_ID))
+            .thenThrow(StatusRuntimeException(Status.UNKNOWN.withCause(ClosedChannelException())))
+
+        scheduler().deliverDue()
+
+        verify(stockRestorationDelivery, never()).deliver(SECOND_ORDER_ID)
+    }
+
     @ParameterizedTest
-    @EnumSource(Status.Code::class, names = ["INTERNAL", "UNIMPLEMENTED"])
+    @EnumSource(Status.Code::class, names = ["INTERNAL", "UNIMPLEMENTED", "UNKNOWN"])
     fun product가_실패로_답하면_다음_행으로_넘어간다(code: Status.Code) {
         givenTwoDue()
         whenever(stockRestorationDelivery.deliver(FIRST_ORDER_ID)).thenThrow(StatusRuntimeException(code.toStatus()))

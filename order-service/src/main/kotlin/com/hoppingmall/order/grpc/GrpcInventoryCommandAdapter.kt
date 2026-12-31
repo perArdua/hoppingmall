@@ -3,10 +3,10 @@ package com.hoppingmall.order.grpc
 import com.hoppingmall.common.CommonErrorCode
 import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.common.grpc.GrpcErrorTrailers
+import com.hoppingmall.common.grpc.TransientGrpcFailurePredicate
 import com.hoppingmall.idempotency.IdempotencyRequestContext
 import com.hoppingmall.order.port.InventoryBusyException
 import com.hoppingmall.order.port.InventoryCommandPort
-import com.hoppingmall.order.port.InventoryNoAnswerPredicate
 import com.hoppingmall.order.port.InventoryRefusalStatus
 import com.hoppingmall.order.port.InventoryRequestRefusedException
 import com.hoppingmall.order.port.InventorySoldOutException
@@ -38,7 +38,7 @@ class GrpcInventoryCommandAdapter(
 
     private val log = LoggerFactory.getLogger(GrpcInventoryCommandAdapter::class.java)
 
-    private val noAnswer = InventoryNoAnswerPredicate()
+    private val noAnswer = TransientGrpcFailurePredicate()
 
     @CircuitBreaker(name = "inventory-command")
     override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> {

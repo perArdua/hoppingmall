@@ -155,7 +155,6 @@ resilience4j:
         baseConfig: grpc
       inventory-confirm:
         baseConfig: grpc
-        retryExceptionPredicate: com.hoppingmall.order.port.InventoryNoAnswerPredicate
 
 springdoc:
   default-flat-param-object: true
