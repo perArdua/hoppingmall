@@ -1,6 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.internal.InternalInventoryBucketController
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryBucketRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.HttpStatus
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -23,9 +21,6 @@ class BucketBackfillMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var bucketBackfillService: BucketBackfillService
-
-    @Autowired
-    private lateinit var internalInventoryBucketController: InternalInventoryBucketController
 
     @Autowired
     private lateinit var bucketStockService: BucketStockService
@@ -97,17 +92,6 @@ class BucketBackfillMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         bucketBackfillService.backfill()
 
         assertThat(queryService.getStock(FIRST).stockQuantity).isEqualTo(14)
-    }
-
-    @Test
-    fun 내부_입구로_채우면_만든_상품_수를_돌려준다() {
-        inventory(FIRST, 10)
-
-        val response = internalInventoryBucketController.backfill()
-
-        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
-        assertThat(response.body).isEqualTo(BucketBackfillService.BackfillResult(created = 1, failed = 0))
-        assertThat(bucketStocks(FIRST).sum()).isEqualTo(10)
     }
 
     private fun inventory(productId: Long, stock: Int) {

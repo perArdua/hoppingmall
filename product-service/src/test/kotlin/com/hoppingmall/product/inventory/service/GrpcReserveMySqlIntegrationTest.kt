@@ -1,6 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcRequestContextKeys
 import com.hoppingmall.product.grpc.BatchReserveStockRequest
@@ -9,6 +8,7 @@ import com.hoppingmall.product.grpc.BatchReserveStockResponse.OutcomeCase
 import com.hoppingmall.product.grpc.GrpcInventoryCommandService
 import com.hoppingmall.product.grpc.GrpcProductQueryService
 import com.hoppingmall.product.grpc.InventoryCommandTestServer
+import com.hoppingmall.product.grpc.InventoryCommandTestServer.Companion.confirmRequest
 import com.hoppingmall.product.grpc.InventoryCommandTestServer.Companion.reserveRequest
 import com.hoppingmall.product.grpc.ProductIdRequest
 import com.hoppingmall.product.grpc.ProductQueryServiceGrpc
@@ -35,12 +35,6 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.http.MediaType
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.post
-import org.springframework.test.web.servlet.setup.MockMvcBuilders
-import org.springframework.web.context.WebApplicationContext
 import java.sql.Connection
 import java.sql.Timestamp
 import java.time.Duration
@@ -61,15 +55,6 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
-
-    @Autowired
-    private lateinit var webApplicationContext: WebApplicationContext
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
 
     private val wire = Wire()
     private var reserveThreads = 4
@@ -99,11 +84,10 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @ParameterizedTest
     @EnumSource(Case::class)
-    fun 거절하는_이유의_코드가_HTTP와_같고_재고와_예약이_그대로다(case: Case) {
+    fun 거절하는_이유마다_정해진_코드로_답하고_재고와_예약이_그대로다(case: Case) {
         seed(PRODUCT)
         reserve("used", PRODUCT to 1)
 
-        assertThat(codeOverHttp(case)).isEqualTo(case.code)
         assertThat(codeOverGrpc(case)).isEqualTo(case.code)
 
         assertThat(stock(PRODUCT)).isEqualTo(TOTAL - 1)
@@ -111,10 +95,9 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 담긴_상품이_없는_예약에_HTTP는_빈_성공으로_답하고_gRPC는_잘못된_요청으로_거절한다() {
+    fun 담긴_상품이_없는_예약은_잘못된_요청으로_거절한다() {
         val refused = assertThrows<StatusRuntimeException> { reserve("empty") }
 
-        assertThat(http("batch-reserve", emptyList<Any>(), "X-Reservation-Request-Key" to "empty")).isEqualTo("{}")
         assertThat(refused.status.code).isEqualTo(Status.Code.INVALID_ARGUMENT)
         assertThat(refused.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)).isEqualTo("C001")
     }
@@ -211,7 +194,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 예약_스레드가_모두_잠금을_기다려도_상품_조회와_HTTP로_온_확정은_답하고_줄을_선_예약은_뒤에_끝난다() {
+    fun 예약_스레드가_모두_잠금을_기다려도_상품_조회와_확정은_답하고_줄을_선_예약은_뒤에_끝난다() {
         seed(PRODUCT)
         seed(FREE_PRODUCT)
         reserveThreads = 2
@@ -225,7 +208,7 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
                 .until { server.pools.executors.getValue(InventoryCommandTestServer.RESERVE_POOL).queue.size == 1 }
 
             assertThat(queryStatus()).isEqualTo(Status.Code.NOT_FOUND)
-            assertThat(confirmOverHttp(confirmable)).contains("true")
+            assertThat(server.stub(Duration.ofSeconds(10)).batchConfirmReservations(confirmRequest(confirmable)).hasConfirmed()).isTrue()
             assertThat(waiting + queued).noneMatch { it.isDone }
             waiting to queued
         }
@@ -252,22 +235,6 @@ class GrpcReserveMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         }
     } catch (e: StatusRuntimeException) {
         e.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)!!
-    }
-
-    private fun codeOverHttp(case: Case): String = objectMapper.readTree(
-        http("batch-reserve", case.items.map { mapOf("product_id" to it.first, "quantity" to it.second) }, "X-Reservation-Request-Key" to case.key)
-    ).path("code").asText()
-
-    private fun confirmOverHttp(reservationId: String): String = http("reservations/batch-confirm", listOf(reservationId))
-
-    private fun http(path: String, body: Any, vararg headers: Pair<String, String>): String {
-        val mockMvc: MockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build()
-        return mockMvc.post("/internal/api/v1/inventory/$path") {
-            contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(body)
-            header("X-Internal-Token", internalToken)
-            headers.forEach { (name, value) -> header(name, value) }
-        }.andReturn().response.contentAsString
     }
 
     private fun queryStatus(): Status.Code =

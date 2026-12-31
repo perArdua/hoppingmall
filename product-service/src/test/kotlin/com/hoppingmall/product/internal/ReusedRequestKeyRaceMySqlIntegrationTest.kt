@@ -1,72 +1,60 @@
 package com.hoppingmall.product.internal
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.product.grpc.GrpcInventoryCommandService
+import com.hoppingmall.product.grpc.InventoryCommandServerPerClass
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.http.MediaType
 import org.springframework.test.context.TestPropertySource
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.post
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 
-@AutoConfigureMockMvc
 abstract class ReusedRequestKeyRaceMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
+    private lateinit var grpcInventoryCommandService: GrpcInventoryCommandService
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
 
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
+    private lateinit var caller: GrpcInventoryCommandCaller
+
+    @BeforeEach
+    fun connect() {
+        caller = GrpcInventoryCommandCaller(server.serving(grpcInventoryCommandService))
+    }
 
     protected abstract fun seed(productId: Long, stockQuantity: Int)
 
     protected abstract fun stock(productId: Long): Int
 
     @Test
-    fun 지운_요청_키를_다시_쓰는_같은_키_동시_요청은_500_없이_한_예약을_함께_받는다() {
+    fun 지운_요청_키를_다시_쓰는_같은_키_동시_요청은_실패_없이_한_예약을_함께_받는다() {
         seed(PRODUCT_ID, ROUNDS * QUANTITY)
-        val statuses = mutableMapOf<Int, Int>()
         val failures = mutableListOf<String>()
 
         repeat(ROUNDS) { round ->
             val results = simultaneously(List(CONCURRENCY) { { reserve(KEY) } })
-            results.forEach { statuses.merge(it.first, 1, Int::plus) }
             val reservations = reservationIds(KEY)
-            if (results.any { it.first != 200 } || results.map { it.second }.distinct().size != 1 || reservations.size != 1) {
-                failures += "round=$round statuses=${results.map { it.first }} reservations=${reservations.size}"
+            if (results.any { it !is CallerAnswer.Reserved } || results.distinct().size != 1 || reservations.size != 1) {
+                failures += "round=$round answers=$results reservations=${reservations.size}"
             }
             jdbcTemplate.update("DELETE FROM inventory_reservations WHERE request_key = ?", KEY)
         }
 
-        assertThat(failures).describedAs("rounds=%d statuses=%s", ROUNDS, statuses).isEmpty()
+        assertThat(failures).describedAs("rounds=%d", ROUNDS).isEmpty()
         assertThat(stock(PRODUCT_ID)).isEqualTo(0)
     }
 
-    private fun reserve(requestKey: String): Pair<Int, String> {
-        val response = mockMvc.post("/internal/api/v1/inventory/batch-reserve") {
-            contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(listOf(mapOf("product_id" to PRODUCT_ID, "quantity" to QUANTITY)))
-            header(TOKEN_HEADER, internalToken)
-            header(REQUEST_KEY_HEADER, requestKey)
-        }.andReturn().response
-        return response.status to response.contentAsString
-    }
+    private fun reserve(requestKey: String): CallerAnswer = caller.reserve(listOf(PRODUCT_ID to QUANTITY), requestKey)
 
     private fun <T> simultaneously(requests: List<() -> T>): List<T> {
         val start = CyclicBarrier(requests.size)
@@ -88,12 +76,14 @@ abstract class ReusedRequestKeyRaceMySqlIntegrationTest : MySqlIntegrationTestSu
         )
 
     companion object {
+        @JvmField
+        @RegisterExtension
+        val server = InventoryCommandServerPerClass()
+
         const val PRODUCT_ID = 6101L
         private const val KEY = "reused-order-attempt"
         private const val QUANTITY = 1
         private const val CONCURRENCY = 5
-        private const val TOKEN_HEADER = "X-Internal-Token"
-        private const val REQUEST_KEY_HEADER = "X-Reservation-Request-Key"
         private val ROUNDS = System.getenv("REUSED_KEY_RACE_ROUNDS")?.toIntOrNull() ?: 200
     }
 }
