@@ -2,13 +2,12 @@ package com.hoppingmall.common.config
 
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.BeforeAll
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration
 import org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration
 import org.springframework.boot.actuate.autoconfigure.metrics.export.prometheus.PrometheusMetricsExportAutoConfiguration
@@ -32,40 +31,33 @@ import java.net.http.HttpResponse
 
 @DisplayName("HTTP 응답 지연 구간 지표")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HttpLatencyMetricsTest {
 
-    private lateinit var context: ServletWebServerApplicationContext
-
-    @BeforeAll
-    fun startServer() {
-        context = SpringApplicationBuilder(MeasuredWebServer::class.java)
+    @ParameterizedTest
+    @ValueSource(classes = [WithBootMetric::class, WithoutBootMetric::class])
+    fun 요청은_경보_기준인_3초와_5초_구간을_가진_지표로_한_번만_센다(server: Class<*>) {
+        val context = SpringApplicationBuilder(server)
             .run("--server.port=0", "--server.address=127.0.0.1") as ServletWebServerApplicationContext
+        context.use {
+            get(context, "/orders/1")
+            get(context, "/orders/2")
+
+            await().untilAsserted {
+                assertThat(series(context, "bucket")).anySatisfy { assertThat(it).contains("le=\"3.0\"").endsWith(" 2") }
+                assertThat(series(context, "bucket")).anySatisfy { assertThat(it).contains("le=\"5.0\"").endsWith(" 2") }
+                assertThat(series(context, "count")).singleElement().satisfies({ assertThat(it).contains("status=\"200\"").endsWith(" 2") })
+            }
+        }
     }
 
-    @AfterAll
-    fun stopServer() {
-        context.close()
-    }
-
-    @Test
-    fun 요청은_경보_기준인_3초와_5초_구간을_가진_지표로_한_번만_센다() {
-        get("/orders/1")
-        get("/orders/2")
-
-        assertThat(series("bucket", "/orders/{id}")).anySatisfy { assertThat(it).contains("le=\"3.0\"").endsWith(" 2") }
-        assertThat(series("bucket", "/orders/{id}")).anySatisfy { assertThat(it).contains("le=\"5.0\"").endsWith(" 2") }
-        assertThat(series("count", "/orders/{id}")).singleElement().satisfies({ assertThat(it).contains("status=\"200\"").endsWith(" 2") })
-    }
-
-    private fun get(path: String) {
+    private fun get(context: ServletWebServerApplicationContext, path: String) {
         val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${context.webServer.port}$path")).build()
         assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200)
     }
 
-    private fun series(kind: String, uri: String): List<String> =
+    private fun series(context: ServletWebServerApplicationContext, kind: String): List<String> =
         context.getBean(PrometheusMeterRegistry::class.java).scrape().lines()
-            .filter { it.startsWith("http_server_requests_seconds_$kind{") && it.contains("uri=\"$uri\"") }
+            .filter { it.startsWith("http_server_requests_seconds_$kind{") && it.contains("uri=\"/orders/{id}\"") }
 
     @ImportAutoConfiguration(
         ServletWebServerFactoryAutoConfiguration::class,
@@ -74,12 +66,14 @@ class HttpLatencyMetricsTest {
         WebMvcAutoConfiguration::class,
         MetricsAutoConfiguration::class,
         CompositeMeterRegistryAutoConfiguration::class,
-        PrometheusMetricsExportAutoConfiguration::class,
-        ObservationAutoConfiguration::class,
-        WebMvcObservationAutoConfiguration::class
+        PrometheusMetricsExportAutoConfiguration::class
     )
     @Import(MetricsConfig::class, MeasuredController::class)
-    class MeasuredWebServer
+    class WithoutBootMetric
+
+    @ImportAutoConfiguration(ObservationAutoConfiguration::class, WebMvcObservationAutoConfiguration::class)
+    @Import(WithoutBootMetric::class)
+    class WithBootMetric
 
     @RestController
     class MeasuredController {

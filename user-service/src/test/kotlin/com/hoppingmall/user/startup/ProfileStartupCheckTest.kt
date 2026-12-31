@@ -1,16 +1,17 @@
 package com.hoppingmall.user.startup
 
+import com.github.dockerjava.api.model.ExposedPort
+import com.github.dockerjava.api.model.PortBinding
+import com.github.dockerjava.api.model.Ports
 import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.dlq.metrics.DLQMetrics
 import com.hoppingmall.dlq.metrics.DefaultDLQMetrics
 import com.hoppingmall.user.UserServiceApplication
-import com.github.dockerjava.api.model.ExposedPort
-import com.github.dockerjava.api.model.PortBinding
-import com.github.dockerjava.api.model.Ports
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import net.devh.boot.grpc.server.interceptor.GlobalServerInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -20,12 +21,18 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.MySQLContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.UUID
 
 @Tag("startup")
@@ -43,6 +50,7 @@ class ProfileStartupCheckTest {
             .run(*infrastructureArguments())
             .use { context ->
                 assertThat(context.isActive).isTrue()
+                assertHttpRequestIsMeasured(context, profile)
                 assertThat(context.getBean(PrometheusMeterRegistry::class.java).scrape())
                     .describedAs("%s 프로필의 스크레이프에 있는 DB 연결 풀과 gRPC 처리 풀 지표", profile)
                     .contains(
@@ -79,6 +87,19 @@ class ProfileStartupCheckTest {
                         "GrpcHandlerPoolServerInterceptor"
                     )
             }
+    }
+
+    private fun assertHttpRequestIsMeasured(context: ConfigurableApplicationContext, profile: String) {
+        val port = (context as ServletWebServerApplicationContext).webServer.port
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/api/v1/startup-check")).build()
+        HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding())
+
+        await().untilAsserted {
+            assertThat(context.getBean(PrometheusMeterRegistry::class.java).scrape().lines().filter { it.startsWith("http_server_requests_seconds_bucket{") })
+                .describedAs("%s 프로필에서 경보가 읽는 HTTP 지연 구간", profile)
+                .anySatisfy { assertThat(it).contains("le=\"3.0\"") }
+                .anySatisfy { assertThat(it).contains("le=\"5.0\"") }
+        }
     }
 
     private fun requiredEnvironment(): StandardEnvironment = StandardEnvironment().apply {

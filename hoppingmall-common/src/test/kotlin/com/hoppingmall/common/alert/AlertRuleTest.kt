@@ -150,7 +150,7 @@ class AlertRuleTest {
             } + "http_server_requests_seconds_bucket{uri=\"/orders\",status=\"$status\",le=\"+Inf\"} ${perSecond * seconds}" +
                 "http_server_requests_seconds_count{status=\"$status\"} ${perSecond * seconds}"
         }
-        val subscriptions = "/api/v1/notifications/subscribe".let { uri ->
+        val notAnswerTimes = listOf("/api/v1/notifications/subscribe", "/error", "/actuator/prometheus").flatMap { uri ->
             listOf("30.0" to 0, "+Inf" to 5 * seconds).map { (le, count) ->
                 "http_server_requests_seconds_bucket{uri=\"$uri\",status=\"200\",le=\"$le\"} $count"
             }
@@ -172,7 +172,7 @@ class AlertRuleTest {
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
             "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
         )
-        return (requests + subscriptions + others).joinToString("\n", postfix = "\n")
+        return (requests + notAnswerTimes + others).joinToString("\n", postfix = "\n")
     }
 
     private inner class Traffic : AutoCloseable {
