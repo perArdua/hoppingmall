@@ -17,6 +17,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -50,6 +52,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -83,6 +87,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "histogram_quantile(0.99, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -186,6 +192,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(dlq_message_saved_count_total[5m]) * 300"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -219,6 +227,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "up{job=~\".*-service|api-gateway\"}"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -252,6 +262,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (job) (rate(http_server_requests_seconds_count{status=~\"4..\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -285,6 +297,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"} * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -318,6 +332,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"} * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -351,6 +367,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(jvm_gc_pause_seconds_sum[5m])"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -384,6 +402,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (consumergroup, topic) (kafka_consumergroup_lag)"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -417,6 +437,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (consumergroup, topic) (kafka_consumergroup_lag)"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -450,6 +472,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "redis_memory_used_bytes / redis_memory_max_bytes * 100 and redis_memory_max_bytes > 0"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -483,6 +507,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(redis_evicted_keys_total[5m])"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -516,6 +542,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "hikaricp_connections_pending"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -548,7 +576,9 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "outbox_event_failed_count_total / (outbox_event_published_count_total + outbox_event_failed_count_total) * 100"
+              expr: "rate(outbox_event_failed_count_total[5m]) / (rate(outbox_event_published_count_total[5m]) + rate(outbox_event_failed_count_total[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -582,6 +612,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(payment_failed_count_total[5m]) * 300"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C

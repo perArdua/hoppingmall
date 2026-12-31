@@ -1,4 +1,4 @@
-package com.hoppingmall.common.grpc
+package com.hoppingmall.common.alert
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -55,11 +55,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-@DisplayName("gRPC 호출의 오류와 지연을 보는 경보")
+@DisplayName("Grafana 경보 규칙")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Tag("every-module")
-class GrpcAlertRuleTest {
+class AlertRuleTest {
 
     private val port = AtomicInteger()
     private lateinit var context: ConfigurableApplicationContext
@@ -81,7 +81,7 @@ class GrpcAlertRuleTest {
     }
 
     @Test
-    fun 경보의_식이_쓰는_지표와_이름표가_실제로_나간다() {
+    fun gRPC_경보의_식이_쓰는_지표와_이름표가_실제로_나간다() {
         call(HEALTHY)
         call(FAILING)
         call(UNKNOWN_METHOD)
@@ -95,26 +95,29 @@ class GrpcAlertRuleTest {
     }
 
     @Test
-    fun gRPC_경보는_두_개이고_한_시점의_값에_임계값을_건다() {
-        assertThat(grpcRules().map { it["uid"] }).containsExactlyInAnyOrder(ERROR_RULE, LATENCY_RULE)
-        assertThat(grpcRules()).allSatisfy { rule ->
+    fun 모든_규칙은_한_시점의_값에_임계값을_건다() {
+        assertThat(rules()).allSatisfy { rule ->
             val model = (rule["data"] as List<*>).map { it as Map<*, *> }.single { it["refId"] == "A" }["model"] as Map<*, *>
-            assertThat(model["instant"]).isEqualTo(true)
-            assertThat(model["range"]).isEqualTo(false)
+            assertThat(model["instant"]).describedAs("${rule["uid"]}").isEqualTo(true)
+            assertThat(model["range"]).describedAs("${rule["uid"]}").isEqualTo(false)
         }
     }
 
     @Test
-    fun 실제_Grafana에서_조회가_많아도_실패하는_명령과_느린_명령만_경보가_된다() {
-        Monitoring(::scrape).use { monitoring ->
-            Traffic().use {
-                val states = monitoring.awaitStates()
+    fun 모든_규칙은_실제_Grafana에서_문제가_있는_대상에만_경보가_된다() {
+        assertThat(EXPECTED.keys).containsExactlyInAnyOrderElementsOf(rules().map { it["uid"].toString() })
+        val started = System.nanoTime()
+        val seconds = { (System.nanoTime() - started) / 1_000_000_000 }
+        val targets = mapOf(
+            GRPC_JOB to ::scrape,
+            BROKEN to { serviceMetrics(BROKEN, seconds()) },
+            STRAINED to { serviceMetrics(STRAINED, seconds()) },
+            HEALTHY_AGAIN to { serviceMetrics(HEALTHY_AGAIN, seconds()) },
+            DOWN to { null }
+        )
 
-                assertThat(states.getValue(ERROR_RULE)).describedAs("오류 경보").isEqualTo(
-                    mapOf(FAILING.fullMethodName to true, UNKNOWN_METHOD.fullMethodName to true, UNTRUSTED.fullMethodName to true)
-                )
-                assertThat(states.getValue(LATENCY_RULE)).describedAs("지연 경보").isEqualTo(mapOf(SLOW.fullMethodName to true))
-            }
+        Monitoring(targets, rules().associate { it["title"].toString() to it["uid"].toString() }).use { monitoring ->
+            Traffic().use { assertThat(monitoring.awaitStates(EXPECTED)).isEqualTo(EXPECTED) }
         }
     }
 
@@ -131,11 +134,41 @@ class GrpcAlertRuleTest {
         }
     }
 
-    private fun grpcRules(): List<Map<*, *>> =
+    private fun rules(): List<Map<*, *>> =
         (Yaml().load<Map<String, Any>>(ALERTS.readText())["groups"] as List<*>)
             .flatMap { (it as Map<*, *>)["rules"] as List<*> }
             .map { it as Map<*, *> }
-            .filter { it["uid"].toString().startsWith("grpc-") }
+
+    private fun serviceMetrics(job: String, seconds: Long): String {
+        val broken = job == BROKEN
+        val strained = job == STRAINED
+        val statuses = if (broken) mapOf("200" to 4, "404" to 4, "500" to 2) else mapOf("200" to 10)
+        val slowest = if (broken) 10 else if (strained) 4 else 1
+        val requests = statuses.flatMap { (status, perSecond) ->
+            listOf(1, 3, 4, 5, 10).map { le ->
+                "http_server_requests_seconds_bucket{status=\"$status\",le=\"$le.0\"} ${if (le >= slowest) perSecond * seconds else 0}"
+            } + "http_server_requests_seconds_bucket{status=\"$status\",le=\"+Inf\"} ${perSecond * seconds}" +
+                "http_server_requests_seconds_count{status=\"$status\"} ${perSecond * seconds}"
+        }
+        val others = listOf(
+            "jvm_memory_used_bytes{area=\"heap\",id=\"G1 Old Gen\"} ${if (broken) 97 else if (strained) 90 else 50}",
+            "jvm_memory_max_bytes{area=\"heap\",id=\"G1 Old Gen\"} 100",
+            "jvm_memory_used_bytes{area=\"heap\",id=\"G1 Eden Space\"} 99",
+            "jvm_memory_max_bytes{area=\"heap\",id=\"G1 Eden Space\"} -1",
+            "jvm_gc_pause_seconds_sum{action=\"end of minor GC\"} ${if (broken) seconds * 0.8 else seconds * 0.01}",
+            "kafka_consumergroup_lag{consumergroup=\"$job\",topic=\"payment\"} ${if (broken) 20_000 else if (strained) 5_000 else 10}",
+            "redis_memory_used_bytes 90",
+            "redis_memory_max_bytes ${if (broken) 100 else 0}",
+            "redis_evicted_keys_total ${if (broken) seconds else 7}",
+            "hikaricp_connections_pending{pool=\"main\"} ${if (broken) 3 else 0}",
+            "dlq_message_saved_count_total ${if (broken) seconds else 7}",
+            "payment_failed_count_total ${if (broken) seconds else 7}",
+            "outbox_event_published_count_total ${if (broken) 1_000_000 + seconds * 10 else seconds * 10}",
+            "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
+            "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
+        )
+        return (requests + others).joinToString("\n", postfix = "\n")
+    }
 
     private inner class Traffic : AutoCloseable {
         private val workers = Executors.newScheduledThreadPool(8)
@@ -153,13 +186,16 @@ class GrpcAlertRuleTest {
         }
     }
 
-    private class Monitoring(scrape: () -> String) : AutoCloseable {
+    private class Monitoring(targets: Map<String, () -> String?>, private val uidByTitle: Map<String, String>) : AutoCloseable {
         private val metrics = HttpServer.create(InetSocketAddress(0), 0).apply {
-            createContext("/metrics") { exchange ->
-                val body = scrape().toByteArray()
-                exchange.responseHeaders.add("Content-Type", "text/plain; version=0.0.4")
-                exchange.sendResponseHeaders(200, body.size.toLong())
-                exchange.responseBody.use { it.write(body) }
+            targets.forEach { (job, scrape) ->
+                createContext("/$job") { exchange ->
+                    val metrics = scrape()
+                    val body = metrics.orEmpty().toByteArray()
+                    exchange.responseHeaders.add("Content-Type", "text/plain; version=0.0.4")
+                    exchange.sendResponseHeaders(if (metrics == null) 503 else 200, if (body.isEmpty()) -1 else body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
             }
             start()
         }
@@ -174,7 +210,7 @@ class GrpcAlertRuleTest {
                 .withNetwork(network)
                 .withNetworkAliases("prometheus")
                 .withExposedPorts(9090)
-                .withCopyToContainer(Transferable.of(scrapeConfig(metrics.address.port)), "/etc/prometheus/prometheus.yml")
+                .withCopyToContainer(Transferable.of(scrapeConfig(targets.keys, metrics.address.port)), "/etc/prometheus/prometheus.yml")
                 .waitingFor(Wait.forHttp("/-/ready").forPort(9090))
             grafana = GenericContainer(GRAFANA)
                 .withNetwork(network)
@@ -189,29 +225,32 @@ class GrpcAlertRuleTest {
             grafana.start()
         }
 
-        fun awaitStates(): Map<String, Map<String, Boolean>> {
+        fun awaitStates(expected: Map<String, Set<String>>): Map<String, Set<String>> {
             val deadline = System.nanoTime() + Duration.ofMinutes(5).toNanos()
-            var last: List<JsonNode> = emptyList()
-            while (System.nanoTime() < deadline) {
-                last = rules()
-                assertThat(last.map { it.path("lastError").asText("") }).describedAs("평가 오류").allSatisfy { assertThat(it).isEmpty() }
-                val states = RULE_NAMES.mapValues { (_, name) -> last.filter { it.path("name").asText() == name }.flatMap(::breaching).toMap() }
-                if (states.getValue(ERROR_RULE).size >= 3 && states.getValue(LATENCY_RULE).isNotEmpty()) return states
+            var states: Map<String, Set<String>> = emptyMap()
+            while (states != expected && System.nanoTime() < deadline) {
                 Thread.sleep(2_000)
+                val evaluated = evaluatedRules()
+                assertThat(evaluated.associate { uidOf(it) to it.path("lastError").asText("") }.filterValues { it.isNotEmpty() })
+                    .describedAs("평가 오류")
+                    .isEmpty()
+                states = evaluated.associate { uidOf(it) to breaching(it) }
             }
-            error("경보가 되지 않았습니다: $last")
+            return states
         }
 
-        private fun rules(): List<JsonNode> {
+        private fun uidOf(rule: JsonNode): String = uidByTitle.getValue(rule.path("name").asText())
+
+        private fun evaluatedRules(): List<JsonNode> {
             val url = "http://${grafana.host}:${grafana.getMappedPort(3000)}/api/prometheus/grafana/api/v1/rules"
             val body = http.send(HttpRequest.newBuilder(URI(url)).build(), HttpResponse.BodyHandlers.ofString()).body()
             return ObjectMapper().readTree(body).path("data").path("groups").flatMap { it.path("rules") }
-                .filter { it.path("name").asText() in RULE_NAMES.values }
         }
 
-        private fun breaching(rule: JsonNode): List<Pair<String, Boolean>> = rule.path("alerts")
+        private fun breaching(rule: JsonNode): Set<String> = rule.path("alerts")
             .filter { it.path("state").asText().startsWith("Pending") || it.path("state").asText().startsWith("Alerting") }
-            .map { it.path("labels").path("grpc_method").asText() to (it.path("labels").path("job").asText() == JOB) }
+            .map { alert -> TARGET_LABELS.mapNotNull { alert.path("labels").path(it).textValue() }.joinToString(" ") }
+            .toSet()
 
         override fun close() {
             grafana.stop()
@@ -220,15 +259,10 @@ class GrpcAlertRuleTest {
             metrics.stop(0)
         }
 
-        private fun scrapeConfig(port: Int): String = """
-            global:
-              scrape_interval: 2s
-            scrape_configs:
-              - job_name: '$JOB'
-                metrics_path: '/metrics'
-                static_configs:
-                  - targets: ['host.testcontainers.internal:$port']
-        """.trimIndent()
+        private fun scrapeConfig(jobs: Set<String>, port: Int): String =
+            "global:\n  scrape_interval: 2s\nscrape_configs:\n" + jobs.joinToString("") {
+                "  - job_name: '$it'\n    metrics_path: '/$it'\n    static_configs:\n      - targets: ['host.testcontainers.internal:$port']\n"
+            }
     }
 
     @ImportAutoConfiguration(
@@ -266,12 +300,14 @@ class GrpcAlertRuleTest {
 
     private companion object {
         const val SERVICE = "test.MeasuredService"
-        const val JOB = "product-service"
-        const val ERROR_RULE = "grpc-error-rate-high"
-        const val LATENCY_RULE = "grpc-latency-high"
+        const val GRPC_JOB = "product-service"
+        const val BROKEN = "order-service"
+        const val STRAINED = "notification-service"
+        const val HEALTHY_AGAIN = "user-service"
+        const val DOWN = "payment-service"
+        val TARGET_LABELS = listOf("job", "grpc_method", "consumergroup")
         const val PROMETHEUS = "prom/prometheus:v3.1.0"
-        const val GRAFANA = "grafana/grafana:11.6.0"
-        val RULE_NAMES = mapOf(ERROR_RULE to "gRPC Error Rate > 5%", LATENCY_RULE to "gRPC Calls Slower Than 2s > 5%")
+        const val GRAFANA = "grafana/grafana:latest"
         val ALERTS = File("../docker/grafana/provisioning/alerting/alerts.yml")
         val DATASOURCE = """
             apiVersion: 1
@@ -287,6 +323,27 @@ class GrpcAlertRuleTest {
         val UNTRUSTED = method("UntrustedCommand")
         val SLOW = method("SlowCommand")
         val UNKNOWN_METHOD = method("NotServedYet")
+        val EXPECTED = mapOf(
+            "error-rate-high" to setOf(BROKEN),
+            "latency-p95-high" to setOf(BROKEN, STRAINED),
+            "latency-p99-high" to setOf(BROKEN),
+            "grpc-error-rate-high" to setOf(FAILING, UNKNOWN_METHOD, UNTRUSTED).map { "$GRPC_JOB ${it.fullMethodName}" }.toSet(),
+            "grpc-latency-high" to setOf("$GRPC_JOB ${SLOW.fullMethodName}"),
+            "dlq-messages-detected" to setOf(BROKEN),
+            "service-down" to setOf(DOWN),
+            "client-error-rate-high" to setOf(BROKEN),
+            "jvm-heap-warning" to setOf(BROKEN, STRAINED),
+            "jvm-heap-critical" to setOf(BROKEN),
+            "gc-pressure-high" to setOf(BROKEN),
+            "kafka-lag-warning" to setOf(BROKEN, STRAINED),
+            "kafka-lag-critical" to setOf(BROKEN),
+            "redis-memory-high" to setOf(BROKEN),
+            "redis-eviction" to setOf(BROKEN),
+            "hikaricp-exhaustion" to setOf(BROKEN),
+            "outbox-failure-rate" to setOf(BROKEN),
+            "payment-failure-spike" to setOf(BROKEN),
+            "invariant-critical-violation" to setOf("")
+        )
 
         fun method(name: String): MethodDescriptor<String, String> =
             MethodDescriptor.newBuilder(TextMarshaller, TextMarshaller)
