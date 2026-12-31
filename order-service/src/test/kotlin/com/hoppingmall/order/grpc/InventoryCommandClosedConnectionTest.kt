@@ -4,7 +4,6 @@ import com.hoppingmall.product.grpc.BatchConfirmReservationsResponse
 import com.hoppingmall.product.grpc.BatchReserveStockRequest
 import com.hoppingmall.product.grpc.BatchReserveStockResponse
 import com.hoppingmall.product.grpc.InventoryCommandServiceGrpc
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
 import io.grpc.Status
@@ -16,49 +15,43 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
-import org.mockito.Mockito
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration
+import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Import
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import java.nio.channels.ClosedChannelException
 
 @DisplayName("재고 명령을 보내는 순간 연결이 닫혔을 때")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@SpringBootTest(
-    classes = [InventoryCommandClosedConnectionTest.TestConfig::class],
-    webEnvironment = SpringBootTest.WebEnvironment.NONE
-)
-@ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
 class InventoryCommandClosedConnectionTest {
 
-    @Autowired
-    private lateinit var adapter: GrpcInventoryCommandAdapter
+    private val stub = mock<InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub>()
 
-    @Autowired
-    private lateinit var stub: InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub
-
-    @Autowired
-    private lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+    private val contextRunner = ApplicationContextRunner()
+        .withInitializer(ConfigDataApplicationContextInitializer())
+        .withConfiguration(
+            AutoConfigurations.of(
+                AopAutoConfiguration::class.java,
+                CircuitBreakerAutoConfiguration::class.java,
+                RetryAutoConfiguration::class.java
+            )
+        )
+        .withBean(InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub::class.java, { stub })
+        .withUserConfiguration(GrpcInventoryCommandAdapter::class.java)
 
     @BeforeEach
     fun setUp() {
-        Mockito.reset(stub)
         whenever(stub.withDeadlineAfter(any(), any())).thenReturn(stub)
-        circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
     }
 
     @Test
-    fun 예약은_같은_요청_키로_한_번_다시_보낸다() {
+    fun 예약은_같은_요청_키로_한_번_다시_보낸다() = withAdapter { adapter ->
         whenever(stub.batchReserveStock(any())).thenThrow(closedWhileWriting()).thenReturn(RESERVED)
 
         assertThat(adapter.batchReserveStock(ITEMS)).isEqualTo(mapOf(100L to "rsv-1"))
@@ -70,7 +63,7 @@ class InventoryCommandClosedConnectionTest {
     }
 
     @Test
-    fun 예약은_다시_보내도_닫히면_두_번에서_멈춘다() {
+    fun 예약은_다시_보내도_닫히면_두_번에서_멈춘다() = withAdapter { adapter ->
         whenever(stub.batchReserveStock(any())).thenThrow(closedWhileWriting())
 
         assertThat(catchThrowable { adapter.batchReserveStock(ITEMS) }).isInstanceOf(StatusRuntimeException::class.java)
@@ -79,20 +72,22 @@ class InventoryCommandClosedConnectionTest {
     }
 
     @Test
-    fun 확정은_모두_합쳐_세_번까지_보낸다() {
+    fun 확정은_모두_합쳐_세_번까지_보낸다() = withAdapter { adapter ->
         whenever(stub.batchConfirmReservations(any()))
             .thenThrow(closedWhileWriting()).thenThrow(closedWhileWriting()).thenReturn(CONFIRMED)
         assertThat(adapter.confirmReservations(IDS)).isTrue()
         verify(stub, times(3)).batchConfirmReservations(any())
+    }
 
-        setUp()
+    @Test
+    fun 확정은_계속_닫히면_세_번에서_멈춘다() = withAdapter { adapter ->
         whenever(stub.batchConfirmReservations(any())).thenThrow(closedWhileWriting())
         assertThat(catchThrowable { adapter.confirmReservations(IDS) }).isInstanceOf(StatusRuntimeException::class.java)
         verify(stub, times(3)).batchConfirmReservations(any())
     }
 
     @Test
-    fun 취소와_증가는_다시_보내지_않는다() {
+    fun 취소와_증가는_다시_보내지_않는다() = withAdapter { adapter ->
         whenever(stub.batchCancelReservations(any())).thenThrow(closedWhileWriting())
         whenever(stub.batchCancelConfirmedReservations(any())).thenThrow(closedWhileWriting())
         whenever(stub.increaseStock(any())).thenThrow(closedWhileWriting())
@@ -107,7 +102,7 @@ class InventoryCommandClosedConnectionTest {
     }
 
     @Test
-    fun 원인이_입출력_오류가_아닌_UNKNOWN은_예약도_확정도_다시_보내지_않는다() {
+    fun 원인이_입출력_오류가_아닌_UNKNOWN은_예약도_확정도_다시_보내지_않는다() = withAdapter { adapter ->
         whenever(stub.batchReserveStock(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
         whenever(stub.batchConfirmReservations(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
 
@@ -120,11 +115,8 @@ class InventoryCommandClosedConnectionTest {
 
     private fun closedWhileWriting() = StatusRuntimeException(Status.UNKNOWN.withCause(ClosedChannelException()))
 
-    @Configuration(proxyBeanMethods = false)
-    @Import(GrpcInventoryCommandAdapter::class)
-    class TestConfig {
-        @Bean
-        fun inventoryCommandStub(): InventoryCommandServiceGrpc.InventoryCommandServiceBlockingStub = mock()
+    private fun withAdapter(test: (GrpcInventoryCommandAdapter) -> Unit) {
+        contextRunner.run { context -> test(context.getBean(GrpcInventoryCommandAdapter::class.java)) }
     }
 
     private companion object {
