@@ -50,10 +50,12 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
 
     enum class Entry(val shippingBefore: ShippingStatus?) {
         CREATE(null),
+        CREATE_AS_ADMIN(null),
         RECREATE(ShippingStatus.FAILED),
         START_BY_ID(ShippingStatus.PREPARING),
+        START_BY_ID_AS_ADMIN(ShippingStatus.PREPARING),
         START_BY_ORDER(ShippingStatus.PREPARING),
-        START_BY_ORDER_AS_SELLER(ShippingStatus.PREPARING)
+        START_BY_ORDER_AS_ADMIN(ShippingStatus.PREPARING)
     }
 
     @Autowired
@@ -307,23 +309,30 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
 
     private fun ship(entry: Entry, order: SavedOrder) {
         when (entry) {
-            Entry.CREATE, Entry.RECREATE -> shippingCommandService.createShipping(
-                SELLER_ID,
-                ShippingCreateRequest(
-                    orderId = order.id, carrierName = "한진택배", trackingNumber = "NEW-${order.id}",
-                    recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울"
-                )
-            )
+            Entry.CREATE, Entry.RECREATE -> create(order, SELLER_ID, isAdmin = false)
+            Entry.CREATE_AS_ADMIN -> create(order, ADMIN_ID, isAdmin = true)
             Entry.START_BY_ID -> move(order, ShippingStatus.IN_TRANSIT)
-            Entry.START_BY_ORDER -> shippingCommandService.updateStatusByOrder(ADMIN_ID, order.id, OrderStatus.SHIPPED, true)
-            Entry.START_BY_ORDER_AS_SELLER ->
-                shippingCommandService.updateStatusByOrderAsSeller(SELLER_ID, order.id, OrderStatus.SHIPPED)
+            Entry.START_BY_ID_AS_ADMIN -> move(order, ShippingStatus.IN_TRANSIT, ADMIN_ID, isAdmin = true)
+            Entry.START_BY_ORDER -> shippingCommandService.updateStatusByOrderAsSeller(SELLER_ID, order.id, OrderStatus.SHIPPED)
+            Entry.START_BY_ORDER_AS_ADMIN ->
+                shippingCommandService.updateStatusByOrder(ADMIN_ID, order.id, OrderStatus.SHIPPED, true)
         }
     }
 
-    private fun move(order: SavedOrder, status: ShippingStatus) {
+    private fun create(order: SavedOrder, userId: Long, isAdmin: Boolean) {
+        shippingCommandService.createShipping(
+            userId,
+            ShippingCreateRequest(
+                orderId = order.id, carrierName = "한진택배", trackingNumber = "NEW-${order.id}",
+                recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울"
+            ),
+            isAdmin
+        )
+    }
+
+    private fun move(order: SavedOrder, status: ShippingStatus, userId: Long = SELLER_ID, isAdmin: Boolean = false) {
         val shippingId = jdbcTemplate.queryForObject("SELECT id FROM shippings WHERE order_id = ?", Long::class.java, order.id)!!
-        shippingCommandService.updateShippingStatus(SELLER_ID, shippingId, ShippingStatusUpdateRequest(status))
+        shippingCommandService.updateShippingStatus(userId, shippingId, ShippingStatusUpdateRequest(status), isAdmin)
     }
 
     private fun completeRefund(order: SavedOrder, vararg quantities: Pair<Int, Int>): RefundResponse {
