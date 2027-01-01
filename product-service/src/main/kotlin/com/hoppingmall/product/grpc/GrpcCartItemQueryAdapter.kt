@@ -30,7 +30,7 @@ class GrpcCartItemQueryAdapter(
         }
     }
 
-    private fun aggregateCartByProductFallback(e: Exception): List<CartAggregation> {
+    fun aggregateCartByProductFallback(e: Exception): List<CartAggregation> {
         log.warn("장바구니 통계 조회 실패(재시도 뒤)", e)
         return emptyList()
     }

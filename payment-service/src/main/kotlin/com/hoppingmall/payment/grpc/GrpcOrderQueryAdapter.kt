@@ -37,7 +37,7 @@ class GrpcOrderQueryAdapter(
         }
     }
 
-    private fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
+    fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
         log.error("CB fallback: 주문 상품 조회 실패 orderId=$orderId", e)
         throw OrderItemQueryFailedException(orderId, e)
     }
