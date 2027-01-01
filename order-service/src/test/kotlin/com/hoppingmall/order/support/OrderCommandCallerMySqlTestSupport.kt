@@ -43,11 +43,9 @@ import org.redisson.api.RLock
 import org.redisson.api.RedissonClient
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.boot.autoconfigure.domain.EntityScan
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
@@ -204,8 +202,6 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
     data class BuyerAnswer(val status: Int, val code: String, val message: String, val retryAfter: String? = null)
 
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan(basePackages = ["com.hoppingmall.order", "com.hoppingmall.idempotency"])
-    @EnableJpaRepositories(basePackages = ["com.hoppingmall.order", "com.hoppingmall.idempotency"])
     class TestConfig {
         @Bean
         fun kafkaEventMapper(objectMapper: ObjectMapper): KafkaEventMapper = KafkaEventMapper(objectMapper)
