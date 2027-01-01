@@ -62,13 +62,13 @@ class GrpcProductQueryAdapter(
         }
     }
 
-    private fun findProductByIdFallback(productId: Long, e: Exception): ProductInfo? {
+    fun findProductByIdFallback(productId: Long, e: Exception): ProductInfo? {
         if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return null
         log.warn("CB fallback: 상품 조회 실패 productId=$productId", e)
         throw ProductQueryUnavailableException("상품 조회 실패 productId=$productId", e)
     }
 
-    private fun findProductsByIdsFallback(productIds: List<Long>, e: Exception): List<ProductInfo> {
+    fun findProductsByIdsFallback(productIds: List<Long>, e: Exception): List<ProductInfo> {
         log.warn("CB fallback: 상품 목록 조회 실패 productIds=$productIds", e)
         throw ProductQueryUnavailableException("상품 목록 조회 실패 productIds=$productIds", e)
     }

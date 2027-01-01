@@ -38,7 +38,7 @@ class GrpcOrderSummaryQueryAdapter(
         )
     }
 
-    private fun findOrderFallback(orderId: Long, e: Exception): OrderSummary? {
+    fun findOrderFallback(orderId: Long, e: Exception): OrderSummary? {
         log.error("CB fallback: 주문 조회 실패 orderId=$orderId", e)
         throw OrderSummaryQueryFailedException(orderId, e)
     }
