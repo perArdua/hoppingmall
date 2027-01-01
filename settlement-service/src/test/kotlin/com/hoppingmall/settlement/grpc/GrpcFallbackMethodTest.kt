@@ -17,32 +17,39 @@ import org.mockito.Answers
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration
+import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 @DisplayName("gRPC 조회가 실패했을 때의 대체 메서드")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(classes = [GrpcFallbackMethodTest.TestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
 class GrpcFallbackMethodTest {
 
-    @Autowired
-    private lateinit var adapter: GrpcSellerQueryAdapter
-
-    @Autowired
-    private lateinit var stub: SellerQueryServiceGrpc.SellerQueryServiceBlockingStub
+    private val contextRunner = ApplicationContextRunner()
+        .withInitializer(ConfigDataApplicationContextInitializer())
+        .withConfiguration(
+            AutoConfigurations.of(
+                AopAutoConfiguration::class.java,
+                CircuitBreakerAutoConfiguration::class.java,
+                RetryAutoConfiguration::class.java
+            )
+        )
+        .withUserConfiguration(TestConfig::class.java)
 
     @Test
     fun 사용자_서비스가_동시에_실패해도_모두_통신_오류로_알린다() {
-        whenever(stub.findSellerByUserId(any())).thenAnswer { throw StatusRuntimeException(Status.UNKNOWN) }
+        contextRunner.run { context ->
+            val adapter = context.getBean(GrpcSellerQueryAdapter::class.java)
+            val stub = context.getBean(SellerQueryServiceGrpc.SellerQueryServiceBlockingStub::class.java)
+            whenever(stub.findSellerByUserId(any())).thenAnswer { throw StatusRuntimeException(Status.UNKNOWN) }
 
-        val outcomes = SimultaneousCalls.outcomes(GrpcSellerQueryAdapter::class.java) { adapter.findByUserId(1L) }
+            val outcomes = SimultaneousCalls.outcomes(GrpcSellerQueryAdapter::class.java) { adapter.findByUserId(1L) }
 
-        assertThat(outcomes).containsOnlyKeys("ServiceCommunicationException")
+            assertThat(outcomes).containsOnlyKeys("ServiceCommunicationException")
+        }
     }
 
     @Test

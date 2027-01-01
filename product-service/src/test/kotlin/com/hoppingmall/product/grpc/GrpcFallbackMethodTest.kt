@@ -16,33 +16,40 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration
+import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
 
 @DisplayName("gRPC 조회가 실패했을 때의 대체 메서드")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(classes = [GrpcFallbackMethodTest.TestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
 class GrpcFallbackMethodTest {
 
-    @Autowired
-    private lateinit var adapter: GrpcOrderQueryAdapter
-
-    @Autowired
-    private lateinit var stub: OrderQueryServiceGrpc.OrderQueryServiceBlockingStub
+    private val contextRunner = ApplicationContextRunner()
+        .withInitializer(ConfigDataApplicationContextInitializer())
+        .withConfiguration(
+            AutoConfigurations.of(
+                AopAutoConfiguration::class.java,
+                CircuitBreakerAutoConfiguration::class.java,
+                RetryAutoConfiguration::class.java
+            )
+        )
+        .withUserConfiguration(TestConfig::class.java)
 
     @Test
     fun 주문_서비스가_동시에_실패해도_모두_주문_조회_불가로_알린다() {
-        whenever(stub.isDelivered(any())).thenAnswer { throw StatusRuntimeException(Status.UNKNOWN) }
+        contextRunner.run { context ->
+            val adapter = context.getBean(GrpcOrderQueryAdapter::class.java)
+            val stub = context.getBean(OrderQueryServiceGrpc.OrderQueryServiceBlockingStub::class.java)
+            whenever(stub.isDelivered(any())).thenAnswer { throw StatusRuntimeException(Status.UNKNOWN) }
 
-        val outcomes = SimultaneousCalls.outcomes(GrpcOrderQueryAdapter::class.java) { adapter.isDelivered(1L, 2L) }
+            val outcomes = SimultaneousCalls.outcomes(GrpcOrderQueryAdapter::class.java) { adapter.isDelivered(1L, 2L) }
 
-        assertThat(outcomes).containsOnlyKeys("OrderQueryUnavailableException")
+            assertThat(outcomes).containsOnlyKeys("OrderQueryUnavailableException")
+        }
     }
 
     @Test
