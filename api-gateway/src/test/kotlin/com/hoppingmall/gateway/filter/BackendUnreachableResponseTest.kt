@@ -194,7 +194,9 @@ class BackendUnreachableResponseTest {
                 return bean
                     .resolver { spec ->
                         spec.dnsAddressResolverGroupProvider { builder ->
-                            DnsAddressResolverGroup(builder.nameServerProvider(SingletonDnsServerAddressStreamProvider(dnsAddress)))
+                            DnsAddressResolverGroup(
+                                builder.nameServerProvider(SingletonDnsServerAddressStreamProvider(dnsAddress)).searchDomains(emptyList())
+                            )
                         }
                     }
                     .doOnChannelInit { _, channel, _ -> channel.pipeline().addFirst(FailingNetwork()) }
