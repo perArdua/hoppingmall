@@ -123,6 +123,14 @@ class HeldStockReaderTest {
     }
 
     @Test
+    fun 상품마다_주문한_수량으로_모자란지_가려_수량이_적은_상품과_함께_주문해도_모자란_상품을_알린다() {
+        stock(A to 3, B to 1)
+        held(HeldQuantity(A, 2, now))
+
+        assertThat(reader().shortOf(listOf(A to 5, B to 1))).containsExactly(ShortStock(A, 2, true, now.plusSeconds(1_040)))
+    }
+
+    @Test
     fun 돌아올_수_있다는_답은_잠시_다시_쓰고_시간이_지나면_새로_읽는다() {
         stock(A to 0)
         held(HeldQuantity(A, 1, now))
