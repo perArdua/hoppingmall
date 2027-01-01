@@ -26,7 +26,8 @@ class HeldStockReader(
     @Value("\${inventory.held.release-batch-size:100}") private val releaseBatchSize: Long = 100,
     @Value("\${inventory.held.max-staleness-ms:1000}") maxStalenessMs: Long = 1_000,
     @Value("\${inventory.held.max-wait-ms:500}") private val maxWaitMs: Long = 500,
-    @Value("\${inventory.held.max-reads:4}") maxReads: Int = 4
+    @Value("\${inventory.held.max-reads:4}") maxReads: Int = 4,
+    @Value("\${inventory.held.max-counted:10000}") private val maxCounted: Long = 10_000
 ) : DisposableBean {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -49,6 +50,7 @@ class HeldStockReader(
         require(maxStalenessMs > 0) { "inventory.held.max-staleness-ms must be positive" }
         require(maxWaitMs > 0) { "inventory.held.max-wait-ms must be positive" }
         require(maxReads > 0) { "inventory.held.max-reads must be positive" }
+        require(maxCounted > 0) { "inventory.held.max-counted must be positive" }
     }
 
     private val readers = ThreadPoolExecutor(maxReads, maxReads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(maxReads * QUEUED_PER_READ))
@@ -56,7 +58,7 @@ class HeldStockReader(
     fun shortOf(items: List<Pair<Long, Int>>): List<ShortStock> = try {
         val quantities = items.toMap()
         val known = recent.getAllPresent(quantities.keys).filter { (productId, stock) -> stock.mayCoverLater(quantities.getValue(productId)) }
-        val stocks = known + readInTime(quantities.keys - known.keys)
+        val stocks = known + readInTime(quantities - known.keys)
         quantities.mapNotNull { (productId, quantity) -> stocks[productId]?.shortOf(productId, quantity) }
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
@@ -70,9 +72,9 @@ class HeldStockReader(
         readers.shutdownNow()
     }
 
-    private fun readInTime(productIds: Set<Long>): Map<Long, Stock> {
-        if (productIds.isEmpty()) return emptyMap()
-        val reading = readers.submit(Callable { read(productIds) })
+    private fun readInTime(quantities: Map<Long, Int>): Map<Long, Stock> {
+        if (quantities.isEmpty()) return emptyMap()
+        val reading = readers.submit(Callable { read(quantities) })
         try {
             return reading.get(maxWaitMs, TimeUnit.MILLISECONDS)
         } finally {
@@ -80,12 +82,12 @@ class HeldStockReader(
         }
     }
 
-    private fun read(productIds: Set<Long>): Map<Long, Stock> {
+    private fun read(quantities: Map<Long, Int>): Map<Long, Stock> {
         val stocks = snapshot.execute {
-            val totals = bucketStockService.committedStocks(productIds)
-            val held = inventoryReservationRepository.sumHeldByProduct(totals.keys).associateBy { it.productId }
-            val releases = if (held.isEmpty()) 0 else inventoryReservationRepository.countHeld()
-            totals.mapValues { (productId, total) ->
+            val short = bucketStockService.committedStocks(quantities.keys).filter { (productId, total) -> total < quantities.getValue(productId) }
+            val held = if (short.isEmpty()) emptyMap() else inventoryReservationRepository.sumHeldByProduct(short.keys).associateBy { it.productId }
+            val releases = if (held.isEmpty()) 0 else inventoryReservationRepository.countHeldUpTo(maxCounted + 1)
+            short.mapValues { (productId, total) ->
                 val holding = held[productId]
                 Stock(total, holding?.quantity ?: 0, holding?.let { releasedBy(it.latestCreatedAt, releases) })
             }
@@ -94,7 +96,8 @@ class HeldStockReader(
         return stocks
     }
 
-    private fun releasedBy(latestCreatedAt: LocalDateTime, releases: Long): LocalDateTime {
+    private fun releasedBy(latestCreatedAt: LocalDateTime, releases: Long): LocalDateTime? {
+        if (releases > maxCounted) return null
         val scans = 1 + (releases + releaseBatchSize - 1) / releaseBatchSize
         return latestCreatedAt.plusSeconds(paymentWaitSeconds + releaseIntervalSeconds * scans)
     }

@@ -27,15 +27,15 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
     fun sumHeldByProduct(@Param("productIds") productIds: Collection<Long>): List<HeldQuantity>
 
     @Query(
-        """
-        SELECT COUNT(r) FROM InventoryReservation r
-        WHERE r.status IN (
-            com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED,
-            com.hoppingmall.product.inventory.enums.ReservationStatus.CLAIMED
-        )
-        """
+        value = """
+            SELECT COUNT(*) FROM (
+                SELECT 1 FROM inventory_reservations
+                WHERE status IN ('RESERVED', 'CLAIMED') LIMIT :limit
+            ) held
+        """,
+        nativeQuery = true
     )
-    fun countHeld(): Long
+    fun countHeldUpTo(@Param("limit") limit: Long): Long
 
     @Query("SELECT r.id FROM InventoryReservation r WHERE r.reservationId IN :reservationIds")
     fun findIdsByReservationIdIn(@Param("reservationIds") reservationIds: List<String>): List<Long>

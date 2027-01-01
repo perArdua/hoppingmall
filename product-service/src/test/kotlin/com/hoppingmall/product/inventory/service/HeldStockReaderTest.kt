@@ -17,6 +17,7 @@ import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -69,9 +70,41 @@ class HeldStockReaderTest {
     fun 다른_상품까지_풀어야_할_예약이_한_번에_풀_수_있는_수를_넘으면_그만큼_늦게_풀린다고_알린다(heldEverywhere: Long, seconds: Long) {
         stock(A to 0)
         held(HeldQuantity(A, 1, now))
-        whenever(reservations.countHeld()).thenReturn(heldEverywhere)
+        whenever(reservations.countHeldUpTo(any())).thenReturn(heldEverywhere)
 
         assertThat(reader().shortOf(listOf(A to 1)).single().heldUntil).isEqualTo(now.plusSeconds(seconds))
+    }
+
+    @ParameterizedTest
+    @CsvSource("300,1180", "301,")
+    fun 센_예약이_상한까지면_시각을_알리고_상한을_넘으면_돌아올_수_있다고만_한다(heldEverywhere: Long, seconds: Long?) {
+        stock(A to 0)
+        held(HeldQuantity(A, 1, now))
+        whenever(reservations.countHeldUpTo(301)).thenReturn(heldEverywhere)
+
+        assertThat(reader(maxCounted = 300).shortOf(listOf(A to 1)))
+            .containsExactly(ShortStock(A, 1, true, seconds?.let { now.plusSeconds(it) }))
+    }
+
+    @Test
+    fun 모자란_상품이_없거나_모자란_상품을_기다리는_예약이_없으면_전체_예약을_세지_않는다() {
+        stock(A to 1, B to 0)
+        held(HeldQuantity(A, 1, now))
+        val reader = reader()
+
+        assertThat(reader.shortOf(listOf(A to 1, B to 1))).containsExactly(ShortStock(B, 0, false, null))
+
+        verify(reservations, never()).countHeldUpTo(any())
+    }
+
+    @Test
+    fun 재고가_있던_상품은_기억하지_않아_나중에_모자라면_시각까지_새로_읽는다() {
+        stock(A to 1)
+        held(HeldQuantity(A, 1, now))
+        val reader = reader(maxStalenessMs = 60_000)
+        assertThat(reader.shortOf(listOf(A to 1))).isEmpty()
+
+        assertThat(reader.shortOf(listOf(A to 2))).containsExactly(ShortStock(A, 1, true, now.plusSeconds(1_040)))
     }
 
     @Test
@@ -87,6 +120,14 @@ class HeldStockReaderTest {
         stock(A to 3, C to 0)
 
         assertThat(reader().shortOf(listOf(A to 3, B to 1, C to 1)).map { it.productId }).containsExactly(C)
+    }
+
+    @Test
+    fun 상품마다_주문한_수량으로_모자란지_가려_수량이_적은_상품과_함께_주문해도_모자란_상품을_알린다() {
+        stock(A to 3, B to 1)
+        held(HeldQuantity(A, 2, now))
+
+        assertThat(reader().shortOf(listOf(A to 5, B to 1))).containsExactly(ShortStock(A, 2, true, now.plusSeconds(1_040)))
     }
 
     @Test
@@ -150,7 +191,7 @@ class HeldStockReaderTest {
             })
             verify(bucketStockService).committedStocks(any())
             verify(reservations).sumHeldByProduct(any())
-            verify(reservations).countHeld()
+            verify(reservations).countHeldUpTo(any())
             verify(transactionManager).commit(any())
         }
         verify(transactionManager, times(1)).getTransaction(any())
@@ -200,21 +241,22 @@ class HeldStockReaderTest {
 
     @ParameterizedTest
     @CsvSource(
-        "0,70,100,1000,500,4,payment-wait", "900,0,100,1000,500,4,release-interval", "900,70,0,1000,500,4,release-batch",
-        "900,70,100,0,500,4,max-staleness", "900,70,100,1000,0,4,max-wait", "900,70,100,1000,500,0,max-reads"
+        "0,70,100,1000,500,4,1,payment-wait", "900,0,100,1000,500,4,1,release-interval", "900,70,0,1000,500,4,1,release-batch",
+        "900,70,100,0,500,4,1,max-staleness", "900,70,100,1000,0,4,1,max-wait", "900,70,100,1000,500,0,1,max-reads",
+        "900,70,100,1000,500,4,0,max-counted"
     )
     fun 설정값이_1보다_작으면_생성할_수_없다(
-        wait: Long, interval: Long, batch: Long, staleness: Long, maxWait: Long, maxReads: Int, key: String
+        wait: Long, interval: Long, batch: Long, staleness: Long, maxWait: Long, maxReads: Int, maxCounted: Long, key: String
     ) {
         assertThatThrownBy {
-            HeldStockReader(bucketStockService, reservations, transactionManager, wait, interval, batch, staleness, maxWait, maxReads)
+            HeldStockReader(bucketStockService, reservations, transactionManager, wait, interval, batch, staleness, maxWait, maxReads, maxCounted)
         }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("inventory.held.$key")
     }
 
-    private fun reader(maxStalenessMs: Long = 1_000) =
-        HeldStockReader(bucketStockService, reservations, transactionManager, maxStalenessMs = maxStalenessMs)
+    private fun reader(maxStalenessMs: Long = 1_000, maxCounted: Long = 10_000) =
+        HeldStockReader(bucketStockService, reservations, transactionManager, maxStalenessMs = maxStalenessMs, maxCounted = maxCounted)
 
     private fun stock(vararg stocks: Pair<Long, Int>) {
         whenever(bucketStockService.committedStocks(any())).thenReturn(stocks.associate { (productId, stock) -> productId to stock.toLong() })
@@ -222,7 +264,7 @@ class HeldStockReaderTest {
 
     private fun held(vararg quantities: HeldQuantity) {
         whenever(reservations.sumHeldByProduct(argThat { contains(A) })).thenReturn(quantities.toList())
-        whenever(reservations.countHeld()).thenReturn(1)
+        whenever(reservations.countHeldUpTo(any())).thenReturn(1)
     }
 
     private companion object {
