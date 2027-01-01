@@ -16,18 +16,21 @@ import org.springframework.mock.web.server.MockServerWebExchange
 import reactor.core.publisher.Mono
 import java.net.ConnectException
 
-@DisplayName("뒷단 호출 실패를 응답으로 바꾸는 필터")
+@DisplayName("뒷단 호출 실패를 응답으로 바꾸는 필터와 오류 처리기")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class BackendFailureGlobalFilterTest {
 
     private val filter = BackendFailureGlobalFilter()
+    private val handler = BackendFailureExceptionHandler()
     private val exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/orders").build())
 
-    private fun errorAfterFiltering(e: Throwable): Throwable? =
-        filter.filter(exchange, GatewayFilterChain { Mono.error(e) })
-            .then(Mono.empty<Throwable>())
-            .onErrorResume { Mono.just(it) }
-            .block()
+    private fun errorAfterHandling(result: Mono<Void>): Throwable? =
+        result.then(Mono.empty<Throwable>()).onErrorResume { Mono.just(it) }.block()
+
+    private fun errorAfterRoutingFailure(e: Throwable): Throwable? =
+        errorAfterHandling(
+            filter.filter(exchange, GatewayFilterChain { Mono.error(e) }).onErrorResume { handler.handle(exchange, it) }
+        )
 
     @Test
     fun 이미_응답이_나갔으면_오류를_그대로_넘기고_다시_쓰지_않는다() {
@@ -35,7 +38,7 @@ class BackendFailureGlobalFilterTest {
         exchange.response.statusCode = HttpStatus.OK
         exchange.response.writeWith(Mono.just(exchange.response.bufferFactory().wrap("data:first".toByteArray()))).block()
 
-        assertThat(errorAfterFiltering(failure)).isSameAs(failure)
+        assertThat(errorAfterRoutingFailure(failure)).isSameAs(failure)
         assertThat(exchange.response.statusCode).isEqualTo(HttpStatus.OK)
         assertThat(exchange.response.bodyAsString.block()).isEqualTo("data:first")
     }
@@ -44,7 +47,15 @@ class BackendFailureGlobalFilterTest {
     fun 연결_실패를_원인으로만_가진_오류는_그대로_넘긴다() {
         val failure = RedisConnectionFailureException("Unable to connect to Redis", ConnectException("Connection refused"))
 
-        assertThat(errorAfterFiltering(failure)).isSameAs(failure)
+        assertThat(errorAfterRoutingFailure(failure)).isSameAs(failure)
+        assertThat(exchange.response.isCommitted).isFalse()
+    }
+
+    @Test
+    fun 라우팅에서_나지_않은_연결_실패는_그대로_넘긴다() {
+        val failure = ConnectException("Connection refused")
+
+        assertThat(errorAfterHandling(handler.handle(exchange, failure))).isSameAs(failure)
         assertThat(exchange.response.isCommitted).isFalse()
     }
 

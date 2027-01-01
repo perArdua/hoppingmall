@@ -385,7 +385,7 @@ class BackendUnreachableResponseTest {
         val lines = output.all.lines().filter { it.contains("order-service-orders") }
         assertThat(lines).hasSize(1)
         assertThat(lines.single()).contains("WARN", "GET", "/api/v1/orders", "Exception", "127.0.0.1:$closedPort")
-        assertThat(output.all).doesNotContain("private-query", token().substringBefore('.'))
+        assertThat(output.all).doesNotContain("Server Error for HTTP", "private-query", token().substringBefore('.'))
     }
 
     @ParameterizedTest
@@ -399,6 +399,29 @@ class BackendUnreachableResponseTest {
         await().atMost(Duration.ofSeconds(5)).untilAsserted {
             val timers = meterRegistry.find("http.server.requests").tag("method", "DELETE").tag("status", status).timers()
             assertThat(timers.sumOf { it.count() }).isEqualTo(1)
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "/api/v1/products/1, product-service-products, 503, UnknownHostException",
+        "/api/v1/payments/1, payment-service-payments, 503, ConnectTimeoutException",
+        "/api/v1/auth/refresh, user-service-public, 504, ResponseStatusException"
+    )
+    fun 뒷단_호출_관측은_실패를_기록하고_닫히며_요청_지표에도_같은_예외가_남는다(path: String, route: String, status: String, error: String) {
+        fun backendFailures() = meterRegistry.find("http.client.requests")
+            .tag("spring.cloud.gateway.route.id", route).tag("error", error).timers().sumOf { it.count() }
+        fun requestFailures() = meterRegistry.find("http.server.requests")
+            .tag("method", "PUT").tag("status", status).tag("exception", error).timers().sumOf { it.count() }
+        val backendFailuresBefore = backendFailures()
+        val requestFailuresBefore = requestFailures()
+
+        call(path, HttpMethod.PUT).expectStatus().isEqualTo(status.toInt())
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted {
+            assertThat(meterRegistry.find("http.client.requests.active").longTaskTimers().sumOf { it.activeTasks() }).isZero()
+            assertThat(backendFailures()).isEqualTo(backendFailuresBefore + 1)
+            assertThat(requestFailures()).isEqualTo(requestFailuresBefore + 1)
         }
     }
 }
