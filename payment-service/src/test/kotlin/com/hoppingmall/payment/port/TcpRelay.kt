@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 class TcpRelay(@Volatile var targetPort: Int, port: Int = 0) : AutoCloseable {
 
@@ -22,9 +23,7 @@ class TcpRelay(@Volatile var targetPort: Int, port: Int = 0) : AutoCloseable {
 
     val port: Int = listener.localPort
 
-    init {
-        executor.execute { untilClosed { while (true) relay(listener.accept()) } }
-    }
+    private val acceptor = thread(isDaemon = true) { untilClosed { while (true) relay(listener.accept()) } }
 
     fun connectionsAccepted(): Int = accepted.get()
 
@@ -36,6 +35,8 @@ class TcpRelay(@Volatile var targetPort: Int, port: Int = 0) : AutoCloseable {
 
     override fun close() {
         listener.close()
+        acceptor.join(ACCEPTOR_END_LIMIT_MS)
+        check(!acceptor.isAlive) { "중계가 연결 받기를 끝내지 않아 포트 ${port}가 아직 열려 있다" }
         dropConnections()
         executor.shutdownNow()
     }
@@ -75,5 +76,6 @@ class TcpRelay(@Volatile var targetPort: Int, port: Int = 0) : AutoCloseable {
 
     companion object {
         private const val BUFFER_BYTES = 8192
+        private const val ACCEPTOR_END_LIMIT_MS = 10_000L
     }
 }
