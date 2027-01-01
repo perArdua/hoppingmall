@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.PropertyNamingStrategies
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.hoppingmall.payment.coupon.service.CouponCommandService
 import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.enum.PaymentMethod
 import com.hoppingmall.payment.payment.enum.PaymentStatus
+import com.hoppingmall.payment.payment.exception.PaymentInvalidStateException
 import com.hoppingmall.payment.payment.service.strategy.PaymentCancelledCompensationHandler
 import com.hoppingmall.payment.point.domain.Point
 import com.hoppingmall.payment.point.domain.PointHistory
@@ -28,7 +30,10 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import org.springframework.transaction.PlatformTransactionManager
@@ -122,6 +127,36 @@ class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(reclaimedAmount("refund-${payment.id}-2")).isEqualByComparingTo(BigDecimal("100.33"))
         assertThat(reclaimedAmount("refund-${payment.id}-3")).isEqualByComparingTo(BigDecimal("100.34"))
         assertThat(balance()).isEqualByComparingTo(BigDecimal.ZERO)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun 일부_환불과_마지막_전체_환불은_어느_쪽이_먼저_와도_결제를_환불로_바꾸고_쿠폰을_한_번_돌려주고_적립을_모두_회수한다(partialFirst: Boolean) {
+        val payment = savedSucceededPayment(BigDecimal("30000"), "tx-1529-1", couponDiscountAmount = BigDecimal("3000"))
+        earn(payment, BigDecimal("301"))
+        val couponCommandService: CouponCommandService = mock()
+        val refunds = listOf(
+            { refund(payment, 1L, BigDecimal("10000"), isFullRefund = false, couponCommandService = couponCommandService) },
+            { refund(payment, 2L, BigDecimal("20000"), isFullRefund = true, couponCommandService = couponCommandService) }
+        )
+
+        (if (partialFirst) refunds else refunds.reversed()).forEach { it() }
+
+        assertThat(paymentRepository.findById(payment.id!!).get().status).isEqualTo(PaymentStatus.REFUNDED)
+        verify(couponCommandService, times(1)).restoreCouponByOrder(payment.orderId)
+        assertThat(totalReclaimed(payment)).isEqualByComparingTo(BigDecimal("301"))
+        assertThat(balance()).isEqualByComparingTo(BigDecimal.ZERO)
+    }
+
+    @Test
+    fun 이미_환불된_결제에_전체_환불이_또_오면_처리하지_못한다() {
+        val payment = savedSucceededPayment(BigDecimal("30000"), "tx-1529-2")
+        earn(payment, BigDecimal("300"))
+        refund(payment, refundId = 1L, refundAmount = BigDecimal("10000"), isFullRefund = true)
+
+        val result = runCatching { refund(payment, refundId = 2L, refundAmount = BigDecimal("20000"), isFullRefund = true) }
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(PaymentInvalidStateException::class.java)
     }
 
     @Test
@@ -266,7 +301,8 @@ class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
         refundId: Long,
         refundAmount: BigDecimal,
         isFullRefund: Boolean,
-        eventId: String = "refund-completed-$refundId"
+        eventId: String = "refund-completed-$refundId",
+        couponCommandService: CouponCommandService = mock()
     ) {
         val event = RefundCompletedEvent(
             eventId = eventId,
@@ -277,13 +313,13 @@ class RefundPointReclaimMySqlIntegrationTest : MySqlJpaTestSupport() {
             refundAmount = refundAmount,
             pointRefundAmount = BigDecimal.ZERO,
             isFullRefund = isFullRefund,
-            couponId = null,
+            couponId = if (isFullRefund) payment.couponId else null,
             items = emptyList()
         )
         val service = RefundLocalOperationService(
             paymentRepository,
             mock(),
-            mock(),
+            couponCommandService,
             refundEventLogRepository,
             refundPointsService,
             mock(),

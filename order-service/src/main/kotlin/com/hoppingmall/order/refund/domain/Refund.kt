@@ -48,13 +48,13 @@ class Refund private constructor(
     val refundAmount: BigDecimal,
 
     @Column(nullable = false)
-    val isFullRefund: Boolean,
+    var isFullRefund: Boolean,
 
     @Column(nullable = false, precision = 10, scale = 2)
     val returnShippingFee: BigDecimal = BigDecimal.ZERO,
 
     @Column(nullable = false, precision = 10, scale = 2)
-    val pointRefundAmount: BigDecimal = BigDecimal.ZERO,
+    var pointRefundAmount: BigDecimal = BigDecimal.ZERO,
 
     @Column
     var rejectionReason: String? = null,
@@ -107,6 +107,11 @@ class Refund private constructor(
         validateTransition(RefundStatus.APPROVED)
         this.status = RefundStatus.APPROVED
         this.approvedBy = approvedBy
+    }
+
+    fun settle(isFullRefund: Boolean, pointRefundAmount: BigDecimal) {
+        this.isFullRefund = isFullRefund
+        this.pointRefundAmount = pointRefundAmount
     }
 
     fun reject(reason: String, rejectedBy: Long) {

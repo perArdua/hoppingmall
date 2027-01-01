@@ -16,6 +16,7 @@ import com.hoppingmall.order.refund.dto.request.RefundItemRequest
 import com.hoppingmall.order.refund.dto.response.RefundResponse
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.refund.enum.RefundStatus
+import com.hoppingmall.order.refund.exception.RefundNotCompletedException
 import com.hoppingmall.order.refund.service.RefundCommandServiceImpl
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -24,6 +25,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -210,15 +212,13 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
 
     @ParameterizedTest
     @EnumSource(Entry::class)
-    fun 먼저_낸_환불이_확인을_기다려도_전체_환불로_기록된_환불이_끝나면_주문_닫기와_똑같이_전체_환불로_본다(entry: Entry) {
+    fun 먼저_낸_환불이_확인을_기다리면_나머지가_모두_환불돼도_주문을_닫지_않고_배송한다(entry: Entry) {
         val order = savePaidOrder(entry, secondSellerId = OTHER_SELLER_ID)
         assertThat(refund(order, 0 to 2, reason = RefundReason.DEFECTIVE).status).isEqualTo(RefundStatus.REQUESTED)
-        assertThat(completeRefund(order, 1 to 1).isFullRefund).isTrue()
+        assertThat(completeRefund(order, 1 to 1).isFullRefund).isFalse()
 
-        assertRefused(entry, order)
-
-        assertThat(internalOrderCloseService.close(order.id)).isEqualTo(InternalOrderCloseService.OrderClosing.CLOSED)
-        assertThat(orderStatus(order)).isEqualTo("REFUNDED")
+        assertThatThrownBy { internalOrderCloseService.close(order.id) }.isInstanceOf(RefundNotCompletedException::class.java)
+        assertShipped(entry, order)
     }
 
     @ParameterizedTest
