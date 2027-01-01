@@ -232,6 +232,23 @@ class FullRefundOnCompletionMySqlIntegrationTest : OrderMySqlServiceTestSupport(
     }
 
     @Test
+    fun 이전_기준으로_전체_환불이_끝난_주문에_전체_환불로_적힌_채_기다리던_환불은_일부_환불로_끝나고_저장된_포인트를_돌려준다() {
+        val order = savePaidOrder(10000 to 2, 10000 to 1, usedPoints = 1000)
+        val rejected = request(order, 0 to 2)
+        val waiting = request(order, 1 to 1)
+        reject(rejected)
+        val again = request(order, 0 to 2)
+        completedBefore(again)
+        assertThat(listOf(recorded(again), recorded(waiting))).containsExactly(true to 666, true to 334)
+
+        assertPartial(approve(waiting))
+
+        assertThat(recorded(waiting)).isEqualTo(false to 334)
+        assertThat(completedFullRefunds(order)).containsExactly(again.id)
+        assertPoints(returnedPoints(order), 1000)
+    }
+
+    @Test
     fun 포인트_몫을_기록하기_전에_끝난_전체_환불이_있으면_남은_환불이_쓴_포인트를_또_돌려주지_않는다() {
         val order = savePaidOrder(10000 to 2, 10000 to 1, usedPoints = 1000)
         val waiting = request(order, 0 to 2)
@@ -360,6 +377,10 @@ class FullRefundOnCompletionMySqlIntegrationTest : OrderMySqlServiceTestSupport(
             { row, _ -> row.getBoolean(1) to row.getBigDecimal(2).intValueExact() },
             refund.id
         )!!
+
+    private fun completedBefore(refund: RefundResponse) {
+        jdbcTemplate.update("UPDATE refunds SET status = 'COMPLETED', completed_at = NOW(6) WHERE id = ?", refund.id)
+    }
 
     private fun savePaidOrder(vararg lines: Pair<Int, Int>, usedPoints: Int = 0): SavedOrder {
         val totalAmount = BigDecimal(lines.sumOf { (price, quantity) -> price * quantity })
