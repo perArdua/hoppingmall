@@ -171,8 +171,22 @@ class RefundCommandServiceImpl(
             }
             val refundAmount = productAmount.subtract(returnShippingFee)
 
-            val settlement = settlementOf(
-                order, orderItems, quantitiesByStatus, request.items.associate { it.orderItemId to it.quantity }, payment
+            val requestItemMap = request.items.associate { it.orderItemId to it.quantity }
+            val isFullRefund = orderItems.all { orderItem ->
+                val alreadyRefunded = refundedMap[orderItem.id!!] ?: 0
+                val currentRefund = requestItemMap[orderItem.id!!] ?: 0
+                alreadyRefunded + currentRefund == orderItem.quantity
+            }
+
+            val pointRefundAmount = RefundPointShare.of(
+                usedPoints = payment.pointAmount,
+                orderTotal = order.totalAmount,
+                refundedGross = request.items.fold(BigDecimal.ZERO) { acc, item ->
+                    acc.add(orderItemMap.getValue(item.orderItemId).productPrice.multiply(BigDecimal(item.quantity)))
+                },
+                alreadyRefundedPoints = refundRepository.findByOrderIdAndStatusNot(request.orderId, RefundStatus.REJECTED)
+                    .fold(BigDecimal.ZERO) { acc, it -> acc.add(it.pointRefundAmount) },
+                isFullRefund = isFullRefund
             )
 
             val firstOrderItem = orderItemMap[request.items.first().orderItemId]!!
@@ -186,9 +200,9 @@ class RefundCommandServiceImpl(
                 reason = request.reason,
                 reasonDetail = request.reasonDetail,
                 refundAmount = refundAmount,
-                isFullRefund = settlement.isFullRefund,
+                isFullRefund = isFullRefund,
                 returnShippingFee = returnShippingFee,
-                pointRefundAmount = settlement.pointRefundAmount
+                pointRefundAmount = pointRefundAmount
             )
             val savedRefund = refundRepository.save(refund)
 
@@ -211,6 +225,7 @@ class RefundCommandServiceImpl(
 
             if (isAutoApprove) {
                 savedRefund.approve(buyerId)
+                settle(savedRefund, refundItems, order, orderItems, quantitiesByStatus, payment)
                 publishRefundCompletedEvent(savedRefund, savedRefundItems, payment)
                 savedRefund.complete()
                 refundRepository.save(savedRefund)
@@ -245,15 +260,14 @@ class RefundCommandServiceImpl(
             requireStockConfirmed(refund.orderId) { RefundErrorCode.REFUND_APPROVAL_PAYMENT_PROCESSING }
 
             val refundItems = refundItemRepository.findByRefundId(refundId)
-            val settlement = settlementOf(
+            settle(
+                refund,
+                refundItems,
                 order,
                 orderItemRepository.findByOrderId(refund.orderId),
                 refundItemRepository.findRefundQuantitiesByStatus(refund.orderId),
-                refundItems.associate { it.orderItemId to it.quantity },
-                payment,
-                refund.pointRefundAmount
+                payment
             )
-            refund.settle(settlement.isFullRefund, settlement.pointRefundAmount)
 
             publishRefundCompletedEvent(refund, refundItems, payment)
             refund.complete()
@@ -278,34 +292,38 @@ class RefundCommandServiceImpl(
         return RefundResponse.from(refund, refundItems)
     }
 
-    private fun settlementOf(
+    private fun settle(
+        refund: Refund,
+        refundItems: List<RefundItem>,
         order: Order,
         orderItems: List<OrderItem>,
         quantitiesByStatus: List<RefundStatusQuantityProjection>,
-        refundingQuantities: Map<Long, Int>,
-        payment: PaymentInfo,
-        storedPointRefundAmount: BigDecimal? = null
-    ): RefundSettlement {
-        val completedRefunds = refundRepository.findByOrderIdAndStatusAndDeletedAtIsNull(order.id!!, RefundStatus.COMPLETED)
+        payment: PaymentInfo
+    ) {
+        val completedRefunds = refundRepository.findByOrderIdAndStatusAndDeletedAtIsNull(refund.orderId, RefundStatus.COMPLETED)
+        if (completedRefunds.any { it.isFullRefund }) {
+            refund.settle(isFullRefund = false, pointRefundAmount = refund.pointRefundAmount)
+            return
+        }
+
+        val refundingQuantities = refundItems.associate { it.orderItemId to it.quantity }
         val completedQuantities = quantitiesByStatus
             .filter { it.status == RefundStatus.COMPLETED.name }
             .associate { it.orderItemId to it.quantity }
         val coversOrder = orderItems.all {
             (completedQuantities[it.id!!] ?: 0L) + (refundingQuantities[it.id!!] ?: 0) >= it.quantity
         }
-        val pointRefundAmount = RefundPointShare.of(
-            usedPoints = payment.pointAmount,
-            orderTotal = order.totalAmount,
-            refundedGross = orderItems.fold(BigDecimal.ZERO) { acc, item ->
-                acc.add(item.productPrice.multiply(BigDecimal(refundingQuantities[item.id!!] ?: 0)))
-            },
-            alreadyRefundedPoints = completedRefunds.fold(BigDecimal.ZERO) { acc, it -> acc.add(it.pointRefundAmount) },
-            isFullRefund = coversOrder
-        )
-        val alreadyFull = completedRefunds.any { it.isFullRefund }
-        return RefundSettlement(
-            isFullRefund = coversOrder && !alreadyFull,
-            pointRefundAmount = if (alreadyFull && storedPointRefundAmount != null) storedPointRefundAmount else pointRefundAmount
+        refund.settle(
+            isFullRefund = coversOrder,
+            pointRefundAmount = RefundPointShare.of(
+                usedPoints = payment.pointAmount,
+                orderTotal = order.totalAmount,
+                refundedGross = refundItems.fold(BigDecimal.ZERO) { acc, item ->
+                    acc.add(item.productPrice.multiply(BigDecimal(item.quantity)))
+                },
+                alreadyRefundedPoints = completedRefunds.fold(BigDecimal.ZERO) { acc, it -> acc.add(it.pointRefundAmount) },
+                isFullRefund = coversOrder
+            )
         )
     }
 
@@ -349,8 +367,6 @@ class RefundCommandServiceImpl(
             )
         )
     }
-
-    private class RefundSettlement(val isFullRefund: Boolean, val pointRefundAmount: BigDecimal)
 
     companion object {
         private val IN_PROGRESS_STATUSES = setOf(RefundStatus.REQUESTED.name, RefundStatus.APPROVED.name)

@@ -10,6 +10,7 @@ import java.time.LocalDateTime
 
 @Repository
 interface RefundRepository : JpaRepository<Refund, Long> {
+    fun findByOrderIdAndStatusNot(orderId: Long, status: RefundStatus): List<Refund>
     fun findByOrderIdAndStatusAndDeletedAtIsNull(orderId: Long, status: RefundStatus): List<Refund>
     fun existsByOrderIdAndStatusInAndDeletedAtIsNull(orderId: Long, statuses: Collection<RefundStatus>): Boolean
     fun existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId: Long, status: RefundStatus): Boolean
