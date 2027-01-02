@@ -88,8 +88,8 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertThat(commandService.confirmReservations(listOf(confirmed))).isTrue()
         commandService.cancelReservation(cancelled)
         makeExpired(confirmed, cancelled, expired)
-        makeCreatedBefore(confirmed, FLOOR_SECONDS + 1)
-        makeCreatedBefore(cancelled, FLOOR_SECONDS + 1)
+        makeCreatedBefore(confirmed, LAST_RESORT_SECONDS + 1)
+        makeCreatedBefore(cancelled, LAST_RESORT_SECONDS + 1)
 
         val result = job().runCycle(LocalDateTime.now())
 
@@ -112,7 +112,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
             "UPDATE inventory_buckets SET stock_quantity = stock_quantity + 3 WHERE product_id = ? AND bucket_no = 0", PRODUCT_ID
         )
         makeExpired(alreadyExpired)
-        makeCreatedBefore(alreadyExpired, FLOOR_SECONDS + 1)
+        makeCreatedBefore(alreadyExpired, LAST_RESORT_SECONDS + 1)
 
         val result = job().runCycle(LocalDateTime.now())
 
@@ -154,22 +154,166 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
     }
 
     @Test
-    fun 포트가_실패해도_생성된_지_바닥_시간이_지난_예약은_묻지_않고_만료된다() {
+    fun 연결_확인이_600초_넘게_실패해도_예약을_그대로_두고_다시_답하는_첫_주기에_연결된_예약을_CLAIMED로_바꿔_확정된다() {
         seed(PRODUCT_ID)
-        val old = reserve(PRODUCT_ID, 3)
-        val recent = reserve(PRODUCT_ID, 2)
-        makeExpired(old, recent)
-        makeCreatedBefore(old, FLOOR_SECONDS + 1)
+        val linked = reserve(PRODUCT_ID, 3)
+        val unlinked = reserve(PRODUCT_ID, 2)
+        makeExpired(linked, unlinked)
+        makeCreatedBefore(linked, OLD_FLOOR_SECONDS + 1)
+        makeCreatedBefore(unlinked, OLD_FLOOR_SECONDS + 1)
+        port.linked = setOf(linked)
         port.failure = IllegalStateException("연결 조회 실패")
+        val job = job()
 
-        val result = job().runCycle(LocalDateTime.now())
+        val failing = (1..3).map { job.runCycle(LocalDateTime.now()) }
 
-        assertThat(result.floor).isEqualTo(1)
-        assertThat(result.failed).isTrue()
-        assertThat(port.askedIds()).containsExactly(recent)
-        assertThat(status(old)).isEqualTo("EXPIRED")
+        assertThat(failing.map { it.failed }).containsOnly(true)
+        assertThat(failing.sumOf { it.floor }).isZero()
+        assertThat(listOf(status(linked), status(unlinked))).containsOnly("RESERVED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(75)
+
+        port.failure = null
+        val recovered = job.runCycle(LocalDateTime.now())
+
+        assertThat(recovered.linked).isEqualTo(1)
+        assertThat(recovered.aborted).isEqualTo(1)
+        assertThat(recovered.floor).isZero()
+        assertThat(status(linked)).isEqualTo("CLAIMED")
+        assertThat(status(unlinked)).isEqualTo("EXPIRED")
+        assertThat(commandService.confirmReservations(listOf(linked))).isTrue()
+        assertThat(status(linked)).isEqualTo("CONFIRMED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 연결되지_않았다는_답을_받은_예약은_나이와_관계없이_만료되고_재고는_한_번만_돌아온다() {
+        seed(PRODUCT_ID)
+        val reservations = (1..3).map { reserve(PRODUCT_ID, it) }
+        makeExpired(*reservations.toTypedArray())
+        makeCreatedBefore(reservations[1], OLD_FLOOR_SECONDS + 1)
+        makeCreatedBefore(reservations[2], LAST_RESORT_SECONDS + 60)
+
+        val first = job().runCycle(LocalDateTime.now())
+        val second = job().runCycle(LocalDateTime.now())
+
+        assertThat(port.askedIds()).containsExactlyInAnyOrderElementsOf(reservations)
+        assertThat(first.aborted).isEqualTo(3)
+        assertThat(first.floor + second.aborted + second.floor).isZero()
+        assertThat(reservations.map { status(it) }).containsOnly("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 만든_지_24시간이_지나도록_답을_받지_못한_예약은_물어본_뒤에_만료되고_재고가_한_번만_돌아온다() {
+        seed(PRODUCT_ID)
+        val unanswered = reserve(PRODUCT_ID, 3)
+        val recent = reserve(PRODUCT_ID, 2)
+        makeExpired(unanswered, recent)
+        makeCreatedBefore(unanswered, LAST_RESORT_SECONDS + 60)
+        makeCreatedBefore(recent, LAST_RESORT_SECONDS - 60)
+        port.failure = IllegalStateException("연결 조회 실패")
+        val job = job()
+
+        val first = job.runCycle(LocalDateTime.now())
+        val second = job.runCycle(LocalDateTime.now())
+
+        assertThat(port.asked.first()).containsExactlyInAnyOrder(unanswered, recent)
+        assertThat(first.failed).isTrue()
+        assertThat(first.floor).isEqualTo(1)
+        assertThat(second.floor).isZero()
+        assertThat(status(unanswered)).isEqualTo("EXPIRED")
         assertThat(status(recent)).isEqualTo("RESERVED")
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(78)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 만든_지_24시간이_지난_예약도_연결됐다는_답을_받으면_풀지_않고_CLAIMED로_바꾼다() {
+        seed(PRODUCT_ID)
+        val linked = reserve(PRODUCT_ID, 3)
+        makeExpired(linked)
+        makeCreatedBefore(linked, LAST_RESORT_SECONDS + 60)
+        port.linked = setOf(linked)
+
+        val first = job().runCycle(LocalDateTime.now())
+        val second = job().runCycle(LocalDateTime.now())
+
+        assertThat(first.linked).isEqualTo(1)
+        assertThat(first.floor + second.floor).isZero()
+        assertThat(status(linked)).isEqualTo("CLAIMED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
+        assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 예약_하나가_물을_때마다_실패하게_해도_나머지_예약은_몇_주기_안에_모두_처리된다() {
+        seed(PRODUCT_ID)
+        seed(OTHER_PRODUCT_ID)
+        val reservations = (1..8).map { reserve(PRODUCT_ID, 1) } + (1..4).map { reserve(OTHER_PRODUCT_ID, 1) }
+        makeExpired(*reservations.toTypedArray())
+        val failing = reservations[2]
+        val linked = reservations.filterIndexed { index, _ -> index % 2 == 1 }.toSet()
+        port.linked = linked
+        port.failsWith = failing
+        val job = job(batchSize = 4)
+
+        repeat(12) { job.runCycle(LocalDateTime.now()) }
+
+        assertThat(status(failing)).isEqualTo("RESERVED")
+        assertThat(linked.map { status(it) }).containsOnly("CLAIMED")
+        assertThat((reservations - linked - failing).map { status(it) }).containsOnly("EXPIRED")
+        assertConserved(PRODUCT_ID)
+        assertConserved(OTHER_PRODUCT_ID)
+    }
+
+    @Test
+    fun 바닥_시간이_지난_예약을_잡_두_개가_동시에_물어도_연결된_예약은_풀리지_않고_나머지는_한_번만_복원된다() {
+        seed(PRODUCT_ID)
+        val reservations = (1..10).map { reserve(PRODUCT_ID, 1) }
+        makeExpired(*reservations.toTypedArray())
+        reservations.forEach { makeCreatedBefore(it, LAST_RESORT_SECONDS + 60) }
+        val linked = reservations.filterIndexed { index, _ -> index % 2 == 0 }.toSet()
+        port.linked = linked
+        val deadlocksBefore = deadlocks()
+        val start = CountDownLatch(1)
+        val now = LocalDateTime.now()
+
+        val futures = (1..2).map {
+            val job = job()
+            executor.submit<ReservationLinkCheckJob.CycleResult> { start.await(); job.runCycle(now) }
+        }
+        start.countDown()
+        val results = futures.map { it.get(60, TimeUnit.SECONDS) }
+
+        assertThat(results.sumOf { it.linked }).isEqualTo(5)
+        assertThat(results.sumOf { it.aborted + it.floor }).isEqualTo(5)
+        assertThat(linked.map { status(it) }).containsOnly("CLAIMED")
+        assertThat((reservations - linked).map { status(it) }).containsOnly("EXPIRED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(75)
+        assertConserved(PRODUCT_ID)
+        assertThat(deadlocks() - deadlocksBefore).isZero()
+    }
+
+    @Test
+    fun 만료_시각이_지났지만_아직_묻지_않은_예약은_확정이_거듭_오거나_동시에_와도_모두_true이고_재고는_한_번만_빠진다() {
+        seed(PRODUCT_ID)
+        val reservationId = reserve(PRODUCT_ID, 3)
+        makeExpired(reservationId)
+        makeCreatedBefore(reservationId, OLD_FLOOR_SECONDS + 1)
+        val start = CountDownLatch(1)
+
+        val futures = (1..8).map {
+            executor.submit<Boolean> { start.await(); commandService.confirmReservations(listOf(reservationId)) }
+        }
+        start.countDown()
+
+        assertThat(futures.map { it.get(60, TimeUnit.SECONDS) }).containsOnly(true)
+        assertThat((1..3).map { commandService.confirmReservations(listOf(reservationId)) }).containsOnly(true)
+        assertThat(job().runCycle(LocalDateTime.now()).batches).isZero()
+        assertThat(status(reservationId)).isEqualTo("CONFIRMED")
+        assertThat(bucketSum(PRODUCT_ID)).isEqualTo(77)
         assertConserved(PRODUCT_ID)
     }
 
@@ -356,7 +500,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         seed(PRODUCT_ID)
         val reservations = (1..5).map { reserve(PRODUCT_ID, 1) }
         makeExpired(*reservations.toTypedArray())
-        reservations.forEachIndexed { index, reservationId -> makeCreatedBefore(reservationId, FLOOR_SECONDS + 60 + index * 10) }
+        reservations.forEachIndexed { index, reservationId -> makeCreatedBefore(reservationId, LAST_RESORT_SECONDS + 60 + index * 10) }
         port.failure = IllegalStateException("연결 조회 실패")
         val job = job(batchSize = 3)
 
@@ -401,7 +545,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
 
     private fun job(batchSize: Int = 500, budgetMs: Long = 2500) = ReservationLinkCheckJob(
         reservationRepository, bucketStockService, port, transactionManager, SimpleMeterRegistry(),
-        batchSize, budgetMs, FLOOR_SECONDS, 24
+        batchSize, budgetMs, OLD_FLOOR_SECONDS, 24
     )
 
     private fun seed(productId: Long) {
@@ -483,6 +627,9 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         var failure: RuntimeException? = null
 
         @Volatile
+        var failsWith: String? = null
+
+        @Volatile
         var delayMs: Long = 0
 
         fun askedIds(): List<String> = asked.flatten()
@@ -491,6 +638,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
             asked.add(reservationIds.toList())
             if (delayMs > 0) Thread.sleep(delayMs)
             failure?.let { throw it }
+            check(failsWith !in reservationIds) { "연결 조회 실패" }
             return ReservationLinkPort.LinkResult(
                 reservationIds.filter { it in linked },
                 reservationIds.filterNot { it in linked }
@@ -503,6 +651,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         private const val OTHER_PRODUCT_ID = 14_002L
         private const val FINISHED_PRODUCT_ID_BASE = 14_100L
         private const val INITIAL = 80
-        private const val FLOOR_SECONDS = 600L
+        private const val OLD_FLOOR_SECONDS = 600L
+        private const val LAST_RESORT_SECONDS = 24 * 3600L
     }
 }
