@@ -17,6 +17,7 @@ import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingPaymentUnavailableExceptionHandler
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
@@ -62,7 +63,7 @@ class ShippingStartPaymentCheckTest {
     }
     private val service = ShippingCommandServiceImpl(
         shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), mock(), ObjectMapper(),
-        paymentQueryPort, transactionManager
+        paymentQueryPort, confirmedStockWindow(), transactionManager
     )
 
     private val order = order(OrderStatus.PAID)

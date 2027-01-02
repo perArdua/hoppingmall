@@ -25,6 +25,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
@@ -98,7 +99,7 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
         shippingCommandService = beanFactory.initializeBean(
             ShippingCommandServiceImpl(
                 shippingRepository, orderRepository, orderItemRepository, refundRepository, transactionalEventPublisher, ObjectMapper(),
-                paymentQueryPort, transactionManager
+                paymentQueryPort, confirmedStockWindow(), transactionManager
             ),
             "shippingCommandService"
         ) as ShippingCommandServiceImpl

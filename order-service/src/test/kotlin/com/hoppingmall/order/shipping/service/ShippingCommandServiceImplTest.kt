@@ -17,6 +17,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
@@ -69,7 +70,7 @@ class ShippingCommandServiceImplTest {
     fun setUp() {
         service = ShippingCommandServiceImpl(
             shippingRepository, orderRepository, orderItemRepository, refundRepository, transactionalEventPublisher, objectMapper,
-            paymentQueryPort, stubTransactionManager()
+            paymentQueryPort, confirmedStockWindow(), stubTransactionManager()
         )
     }
 

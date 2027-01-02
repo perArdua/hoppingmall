@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -18,6 +19,12 @@ class StockConfirmationWindow(
         val open = sagaEventLogRepository.findOpenStockConfirmation(orderId) ?: return null
         val openedAt = open.createdAt ?: return null
         return retryAfterSeconds(openedAt, open.nextConfirmAt, LocalDateTime.now())
+    }
+
+    fun orderIdsAwaitingConfirmation(paidItems: Collection<OrderItem>): Set<Long> {
+        val reservedOrderIds = paidItems.filter { it.reservationId != null }.map { it.orderId }.toSet()
+        if (reservedOrderIds.isEmpty()) return emptySet()
+        return sagaEventLogRepository.findOrderIdsWithOpenStockConfirmation(reservedOrderIds).toSet()
     }
 
     internal fun retryAfterSeconds(openedAt: LocalDateTime, nextConfirmAt: LocalDateTime?, now: LocalDateTime): Long {

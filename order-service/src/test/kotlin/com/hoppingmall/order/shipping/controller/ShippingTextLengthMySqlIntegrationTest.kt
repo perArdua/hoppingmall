@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.order.shipping.service.ShippingQueryService
@@ -40,7 +41,7 @@ import java.math.BigDecimal
 
 @DisplayName("배송 등록의 택배사·송장 번호 길이 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@Import(ShippingCommandServiceImpl::class, ShippingTextLengthMySqlIntegrationTest.TestConfig::class)
+@Import(ShippingCommandServiceImpl::class, StockConfirmationWindow::class, ShippingTextLengthMySqlIntegrationTest.TestConfig::class)
 class ShippingTextLengthMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @Autowired

@@ -39,11 +39,12 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     private lateinit var shippingRepository: ShippingRepository
 
     @Test
-    fun 확정_거절_보상이_주문을_잠그기_전에_배송이_시작되면_재고를_돌리지_않는다() {
+    fun 확정_거절_보상이_주문을_잠그기_전에_옛_인스턴스가_배송을_시작하면_재고를_돌리지_않는다() {
         val orderId = savePaidOrder()
-        saveShipping(orderId)
 
-        refuseConfirmationWhile(orderId) { startShipping(orderId) }
+        refuseConfirmationWhile(orderId) {
+            jdbcTemplate.update("UPDATE orders SET status = 'SHIPPED' WHERE id = ?", orderId)
+        }
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
         assertStockHeld()

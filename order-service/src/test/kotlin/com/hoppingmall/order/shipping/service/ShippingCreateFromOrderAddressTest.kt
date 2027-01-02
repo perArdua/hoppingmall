@@ -12,6 +12,7 @@ import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.paidPaymentQueryPort
 import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -39,7 +40,7 @@ class ShippingCreateFromOrderAddressTest {
     private val orderItemRepository: OrderItemRepository = mock()
     private val service = ShippingCommandServiceImpl(
         shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), mock<TransactionalEventPublisher>(), ObjectMapper(),
-        paidPaymentQueryPort(), stubTransactionManager()
+        paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
     )
 
     @Test

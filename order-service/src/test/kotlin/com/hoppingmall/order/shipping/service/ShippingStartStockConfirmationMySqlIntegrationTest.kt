@@ -5,10 +5,12 @@ import com.hoppingmall.order.metrics.StockConfirmationMetrics
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.LiveOrderStockConfirmation
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
+import com.hoppingmall.order.support.ProductStockServer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -17,6 +19,11 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
@@ -34,6 +41,9 @@ class ShippingStartStockConfirmationMySqlIntegrationTest : StockRestoreMySqlTest
 
     @Autowired
     private lateinit var shippingRepository: ShippingRepository
+
+    @Autowired
+    private lateinit var stockConfirmationWindow: StockConfirmationWindow
 
     @ParameterizedTest
     @EnumSource(Entry::class)
@@ -83,6 +93,88 @@ class ShippingStartStockConfirmationMySqlIntegrationTest : StockRestoreMySqlTest
         saveSaga(orderId) { it.claimTimeout() }
 
         assertThat(codeOf { start(Entry.BY_SHIPPING, orderId) }).isEqualTo("SHP010")
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry::class)
+    fun 재고_확정이_먼저_주문을_잠그면_기다리던_배송_시작은_확정을_보고_시작한다(entry: Entry) {
+        val orderId = savePreparingOrder()
+        saveSaga(orderId)
+
+        val starting = TransactionTemplate(transactionManager).execute {
+            stockConfirmation().confirmDue()
+            submitAndAwaitOrderLock("배송 시작") { start(entry, orderId) }
+        }!!
+
+        assertThat(starting.get(20, TimeUnit.SECONDS)).isNull()
+        assertState(orderId, OrderStatus.SHIPPED, ShippingStatus.IN_TRANSIT)
+    }
+
+    @ParameterizedTest
+    @EnumSource(Entry::class)
+    fun 확정이_거절돼_취소하는_중이면_기다리던_배송_시작은_취소된_배송이라_거절된다(entry: Entry) {
+        val orderId = savePreparingOrder()
+        saveSaga(orderId)
+        var starting: Future<String?>? = null
+        doAnswer {
+            starting = submitAndAwaitOrderLock("배송 시작") { start(entry, orderId) }
+        }.whenever(transactionalEventPublisher).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), anyOrNull())
+        productServer.answerNext(ProductStockServer.Answer.NOT_CONFIRMED)
+
+        stockConfirmation().confirmDue()
+
+        assertThat(starting!!.get(20, TimeUnit.SECONDS)).isEqualTo("SHP003")
+        assertState(orderId, OrderStatus.CANCELLED, ShippingStatus.CANCELLED)
+    }
+
+    enum class StartableShape(val sql: String?) {
+        NO_ROW(null),
+        CONFIRMED_BY_COLUMN("UPDATE saga_event_logs SET remote_completed = true"),
+        CONFIRMED_BY_STEP_BEFORE_THE_COLUMN(
+            "INSERT INTO saga_event_log_steps (saga_event_log_id, step) SELECT id, 'REMOTE_COMPLETED' FROM saga_event_logs"
+        ),
+        TIMED_OUT("UPDATE saga_event_logs SET timed_out = true"),
+        OTHER_EVENT_TYPE("UPDATE saga_event_logs SET event_type = 'PAYMENT_COMPENSATION'")
+    }
+
+    @ParameterizedTest
+    @EnumSource(StartableShape::class)
+    fun 기다리는_결제_완료_행이_없으면_시작하고_판매자에게도_기다린다고_하지_않는다(shape: StartableShape) {
+        val orderId = savePreparingOrder()
+        shape.sql?.let {
+            saveSaga(orderId)
+            jdbcTemplate.update(it)
+        }
+
+        assertThat(stockConfirmationWindow.orderIdsAwaitingConfirmation(orderItemRepository.findByOrderId(orderId))).isEmpty()
+        assertThat(codeOf { start(Entry.BY_SHIPPING, orderId) }).isNull()
+        assertState(orderId, OrderStatus.SHIPPED, ShippingStatus.IN_TRANSIT)
+    }
+
+    @Test
+    fun 예약한_상품이_없는_주문은_행이_열려_있어도_시작한다() {
+        val orderId = savePreparingOrder(reservationId = null)
+        saveSaga(orderId)
+
+        assertThat(codeOf { start(Entry.BY_SHIPPING, orderId) }).isNull()
+    }
+
+    @Test
+    fun 판매자에게_기다린다고_알려_주는_주문은_시작이_거절되는_주문과_같다() {
+        val open = savePreparingOrder("rsv-open")
+        saveSaga(open, "first") { it.markStepCompleted(SagaEventLog.REMOTE_COMPLETED) }
+        saveSaga(open, "second")
+        saveSaga(open, "third")
+        val claimed = savePreparingOrder("rsv-claimed")
+        saveSaga(claimed) { it.claimTimeout() }
+        val confirmed = savePreparingOrder("rsv-confirmed")
+        saveSaga(confirmed) { it.markStepCompleted(SagaEventLog.REMOTE_COMPLETED) }
+        val orderIds = listOf(open, claimed, confirmed)
+
+        val awaiting = stockConfirmationWindow.orderIdsAwaitingConfirmation(orderItemRepository.findByOrderIdIn(orderIds))
+
+        assertThat(awaiting).containsExactlyInAnyOrder(open, claimed)
+        assertThat(orderIds.filter { codeOf { start(Entry.BY_ORDER, it) } == "SHP010" }).containsExactlyInAnyOrder(open, claimed)
     }
 
     private fun submitAndAwaitOrderLock(name: String, action: () -> Unit): Future<String?> {

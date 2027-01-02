@@ -15,6 +15,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -42,7 +43,7 @@ class SellerOrderQueryMySqlIntegrationTest : MySqlJpaTestSupport() {
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
-    private val service by lazy { OrderQueryServiceImpl(orderRepository, orderItemRepository) }
+    private val service by lazy { OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()) }
 
     @Test
     fun 목록은_자기_상품이_든_결제_뒤_주문만_최신순으로_주고_항목은_자기_것만_준다() {

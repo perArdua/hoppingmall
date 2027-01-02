@@ -13,6 +13,7 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.order.service.StockRestorationDelivery
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -107,6 +108,9 @@ class OrderRefundedStatusRequestTest {
 
     @MockitoBean
     private lateinit var shippingRepository: ShippingRepository
+
+    @MockitoBean
+    private lateinit var stockConfirmationWindow: StockConfirmationWindow
 
     @MockitoBean
     private lateinit var reservationFence: ReservationFence

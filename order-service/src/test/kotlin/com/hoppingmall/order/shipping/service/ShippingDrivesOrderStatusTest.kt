@@ -22,6 +22,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.paidPaymentQueryPort
 import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -55,7 +56,7 @@ class ShippingDrivesOrderStatusTest {
 
     private val shippingService = ShippingCommandServiceImpl(
         shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
-        paidPaymentQueryPort(), stubTransactionManager()
+        paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
     )
     private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)

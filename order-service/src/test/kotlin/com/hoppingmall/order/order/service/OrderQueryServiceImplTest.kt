@@ -4,6 +4,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import org.assertj.core.api.Assertions.assertThat
@@ -17,6 +18,7 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageRequest
@@ -35,6 +37,9 @@ class OrderQueryServiceImplTest {
 
     @Mock
     private lateinit var orderItemRepository: OrderItemRepository
+
+    @Mock
+    private lateinit var stockConfirmationWindow: StockConfirmationWindow
 
     @InjectMocks
     private lateinit var service: OrderQueryServiceImpl
@@ -106,6 +111,42 @@ class OrderQueryServiceImplTest {
         val result = service.getMyOrders(buyerId, pageable)
 
         assertThat(result.content).isEmpty()
+    }
+
+    @Test
+    fun 판매자_목록은_결제_완료_주문만_한_번에_물어_재고_확정을_기다리는_주문을_표시한다() {
+        val pageable = PageRequest.of(0, 10)
+        val waiting = paidOrder(1L)
+        val confirmed = paidOrder(2L)
+        val shipped = paidOrder(3L).apply { updateStatus(OrderStatus.SHIPPED) }
+        val items = listOf(1L, 2L, 3L).map { createOrderItem(id = it * 10, orderId = it) }
+        whenever(orderRepository.findSellerOrders(eq(5L), any(), any())).thenReturn(SliceImpl(listOf(waiting, confirmed, shipped), pageable, false))
+        whenever(orderItemRepository.findByOrderIdInAndSellerId(listOf(1L, 2L, 3L), 5L)).thenReturn(items)
+        whenever(stockConfirmationWindow.orderIdsAwaitingConfirmation(items.take(2))).thenReturn(setOf(1L))
+
+        val result = service.getSellerOrders(5L, null, pageable)
+
+        assertThat(result.content.map { it.awaitingStockConfirmation }).containsExactly(true, false, false)
+        verify(stockConfirmationWindow).orderIdsAwaitingConfirmation(any())
+    }
+
+    @Test
+    fun 판매자_상세도_재고_확정을_기다리는_결제_완료_주문을_표시하고_떠난_주문은_표시하지_않는다() {
+        val order = paidOrder(1L)
+        val items = listOf(createOrderItem(id = 10L, orderId = 1L))
+        whenever(orderRepository.findById(1L)).thenReturn(Optional.of(order))
+        whenever(orderItemRepository.findByOrderIdInAndSellerId(listOf(1L), 5L)).thenReturn(items)
+        whenever(stockConfirmationWindow.orderIdsAwaitingConfirmation(items)).thenReturn(setOf(1L))
+
+        assertThat(service.getSellerOrder(1L, 5L).awaitingStockConfirmation).isTrue()
+
+        order.updateStatus(OrderStatus.SHIPPED)
+        assertThat(service.getSellerOrder(1L, 5L).awaitingStockConfirmation).isFalse()
+    }
+
+    private fun paidOrder(id: Long): Order = createOrder(id, buyerId = 1L).apply {
+        updateStatus(OrderStatus.PAYING)
+        updateStatus(OrderStatus.PAID)
     }
 
     private fun createOrder(id: Long, buyerId: Long): Order {
