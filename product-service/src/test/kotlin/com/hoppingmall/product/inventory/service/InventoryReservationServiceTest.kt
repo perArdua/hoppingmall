@@ -5,6 +5,7 @@ import com.hoppingmall.product.inventory.domain.repository.InventoryReservationR
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.support.cancelReservation
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
@@ -71,7 +72,6 @@ class InventoryReservationServiceTest {
     fun setUp() {
         val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
         val reservationAttempt = InventoryReservationAttempt(
-            inventoryReservationRepository,
             keyedReservationInserter,
             bucketStockService,
             inventoryCacheEvictor,
@@ -91,9 +91,7 @@ class InventoryReservationServiceTest {
             inventoryReservationRepository,
             productRepository,
             bucketStockService,
-            reservationGate,
             inventoryCacheEvictor,
-            reservationAttempt,
             requestKeyReservation,
             InventoryCancelGate(meterRegistry, 4, 2000, 100),
             transactionManager

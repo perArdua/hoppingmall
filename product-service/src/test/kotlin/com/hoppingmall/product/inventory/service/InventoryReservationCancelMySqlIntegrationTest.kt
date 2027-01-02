@@ -4,6 +4,8 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.cancelReservation
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration

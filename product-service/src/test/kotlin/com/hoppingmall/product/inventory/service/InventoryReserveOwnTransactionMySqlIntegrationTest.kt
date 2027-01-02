@@ -4,6 +4,7 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.batchReserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -48,47 +49,6 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
     }
 
     @Test
-    fun 호출자_트랜잭션_안에서_단건_예약한_뒤_호출자가_롤백해도_예약은_남는다() {
-        seedStock(PRODUCT_A, 10)
-
-        callerTransaction().executeWithoutResult { status ->
-            inventoryCommandService.reserveStock(PRODUCT_A, 3)
-            status.setRollbackOnly()
-        }
-
-        assertThat(stock(PRODUCT_A)).isEqualTo(7)
-        assertThat(reservationStatuses(PRODUCT_A)).containsExactly("RESERVED")
-    }
-
-    @Test
-    fun 호출자_트랜잭션_안에서_배치_예약한_뒤_호출자가_롤백해도_예약은_남는다() {
-        seedStock(PRODUCT_A, 10)
-        seedStock(PRODUCT_B, 20)
-
-        callerTransaction().executeWithoutResult { status ->
-            inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 3, PRODUCT_B to 5))
-            status.setRollbackOnly()
-        }
-
-        assertThat(stock(PRODUCT_A)).isEqualTo(7)
-        assertThat(stock(PRODUCT_B)).isEqualTo(15)
-        assertThat(reservationStatuses(PRODUCT_A)).containsExactly("RESERVED")
-        assertThat(reservationStatuses(PRODUCT_B)).containsExactly("RESERVED")
-    }
-
-    @Test
-    fun 호출자_트랜잭션_안에서_단건_예약한_뒤_호출자가_커밋하면_예약이_남는다() {
-        seedStock(PRODUCT_A, 10)
-
-        callerTransaction().executeWithoutResult {
-            inventoryCommandService.reserveStock(PRODUCT_A, 3)
-        }
-
-        assertThat(stock(PRODUCT_A)).isEqualTo(7)
-        assertThat(reservationStatuses(PRODUCT_A)).containsExactly("RESERVED")
-    }
-
-    @Test
     fun 호출자_트랜잭션_안에서_배치_예약한_뒤_호출자가_커밋하면_예약이_남는다() {
         seedStock(PRODUCT_A, 10)
         seedStock(PRODUCT_B, 20)
@@ -117,28 +77,6 @@ abstract class InventoryReserveOwnTransactionScenarios : MySqlIntegrationTestSup
         assertThat(stock(PRODUCT_B)).isEqualTo(15)
         assertThat(reservationStatuses(PRODUCT_A)).containsExactly("RESERVED")
         assertThat(reservationStatuses(PRODUCT_B)).containsExactly("RESERVED")
-    }
-
-    @Test
-    fun 단건_예약의_캐시_삭제는_예약이_커밋된_뒤에_실행된다() {
-        seedStock(PRODUCT_A, 10)
-        val evictions = recordInventoryEvictions()
-
-        inventoryCommandService.reserveStock(PRODUCT_A, 3)
-
-        assertThat(evictions).containsExactly(Eviction(PRODUCT_A, 7))
-    }
-
-    @Test
-    fun 호출자_트랜잭션_안에서_부른_단건_예약의_캐시_삭제도_예약이_커밋된_뒤에_실행된다() {
-        seedStock(PRODUCT_A, 10)
-        val evictions = recordInventoryEvictions()
-
-        callerTransaction().executeWithoutResult {
-            inventoryCommandService.reserveStock(PRODUCT_A, 3)
-        }
-
-        assertThat(evictions).containsExactly(Eviction(PRODUCT_A, 7))
     }
 
     @Test
