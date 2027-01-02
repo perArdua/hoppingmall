@@ -29,7 +29,9 @@ data class SettlementDetailResponse(
     @field:Schema(description = "이번 정산에서 지급액(0 바닥)으로 다 빼지 못해 다음 정산으로 넘긴 금액. 0 이상.")
     val carryOverAmount: BigDecimal = BigDecimal.ZERO,
     @field:Schema(description = "이 정산에서 차감한 완료 환불. 한 환불은 한 정산에서만 차감한다.")
-    val refunds: List<SettlementRefundResponse> = emptyList()
+    val refunds: List<SettlementRefundResponse> = emptyList(),
+    @field:Schema(description = "이 정산에서 차감한 환불의 구매자가 낸 반품 배송비 합. 수수료 없이 지급액에 더한다. 0 이상. 이 값을 따로 남기기 전에 만든 정산은 0이고, 그때는 총환불에서 이미 뺀 금액이다.")
+    val returnShippingFeeAmount: BigDecimal = BigDecimal.ZERO
 ) {
     companion object {
         fun from(
@@ -54,7 +56,8 @@ data class SettlementDetailResponse(
                 items = items.map { SettlementItemResponse.from(it) },
                 carriedInAmount = settlement.carriedInAmount,
                 carryOverAmount = settlement.carryOverAmount,
-                refunds = refunds.map { SettlementRefundResponse.from(it) }
+                refunds = refunds.map { SettlementRefundResponse.from(it) },
+                returnShippingFeeAmount = settlement.returnShippingFeeAmount
             )
         }
     }
@@ -84,10 +87,15 @@ data class SettlementItemResponse(
 
 data class SettlementRefundResponse(
     val refundId: Long,
-    val refundAmount: BigDecimal
+    val refundAmount: BigDecimal,
+    val returnShippingFee: BigDecimal
 ) {
     companion object {
         fun from(refund: SettlementRefund): SettlementRefundResponse =
-            SettlementRefundResponse(refundId = refund.refundId, refundAmount = refund.refundAmount)
+            SettlementRefundResponse(
+                refundId = refund.refundId,
+                refundAmount = refund.refundAmount,
+                returnShippingFee = refund.returnShippingFee
+            )
     }
 }

@@ -38,7 +38,14 @@ class GrpcRefundQueryAdapter(
                 .setPeriodEnd(endDate.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
                 .build()
         )
-        return response.refundsList.map { RefundInfo(id = it.refundId, refundAmount = it.refundAmount.toBigDecimal()) }
+        return response.refundsList.map {
+            val returnShippingFee = it.returnShippingFee.toBigDecimal()
+            RefundInfo(
+                id = it.refundId,
+                refundAmount = it.refundAmount.toBigDecimal().add(returnShippingFee),
+                returnShippingFee = returnShippingFee
+            )
+        }
     }
 
     fun findCompletedBySellerAndPeriodFallback(

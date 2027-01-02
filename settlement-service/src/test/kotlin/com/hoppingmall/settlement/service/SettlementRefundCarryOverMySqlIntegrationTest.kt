@@ -33,6 +33,9 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Autowired
     private lateinit var settlementCommandService: SettlementCommandService
 
+    @Autowired
+    private lateinit var settlementSnapshotService: SettlementSnapshotService
+
     @MockitoBean
     private lateinit var orderItemQueryPort: OrderItemQueryPort
 
@@ -93,6 +96,28 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         assertThat(january.commissionAmount).isEqualByComparingTo("4000")
         assertThat(january.settlementAmount).isEqualByComparingTo("76000")
+    }
+
+    @Test
+    fun 반품_배송비는_정산과_요약과_환불에_따로_남고_다음_달로_넘기는_금액을_줄인다() {
+        sales[1] = listOf(sale(601L, "100000"))
+        refunds[2] = listOf(RefundInfo(id = 906L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000")))
+        sales[3] = listOf(sale(602L, "100000"))
+
+        create(1)
+        val february = create(2)
+        val march = create(3)
+        settlementSnapshotService.createSnapshot()
+
+        assertThat(february.carryOverAmount).isEqualByComparingTo("47350")
+        assertThat(march.settlementAmount).isEqualByComparingTo("47650")
+        assertThat(
+            listOf(
+                "SELECT return_shipping_fee_amount FROM settlements WHERE id = ${february.id}",
+                "SELECT return_shipping_fee_amount FROM settlement_summaries WHERE settlement_id = ${february.id}",
+                "SELECT return_shipping_fee FROM settlement_refunds WHERE refund_id = 906"
+            ).map { jdbcTemplate.queryForObject(it, BigDecimal::class.java) }
+        ).containsOnly(BigDecimal("3000.00"))
     }
 
     @Test

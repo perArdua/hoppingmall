@@ -98,6 +98,7 @@ class SettlementCommandServiceImpl(
             val amounts = SettlementAmounts.calculate(
                 totalSalesAmount = orderItems.sumOf { it.totalPrice },
                 totalRefundAmount = newRefunds.sumOf { it.refundAmount },
+                returnShippingFeeAmount = newRefunds.sumOf { it.returnShippingFee },
                 commissionRate = request.commissionRate,
                 carriedInAmount = pendingCarryOvers.sumOf { it.amount }
             )
@@ -113,7 +114,8 @@ class SettlementCommandServiceImpl(
                     commissionAmount = amounts.commissionAmount,
                     settlementAmount = amounts.settlementAmount,
                     carriedInAmount = amounts.carriedInAmount,
-                    carryOverAmount = amounts.carryOverAmount
+                    carryOverAmount = amounts.carryOverAmount,
+                    returnShippingFeeAmount = amounts.returnShippingFeeAmount
                 )
             )
             val settlementId = settlement.id!!
@@ -130,7 +132,7 @@ class SettlementCommandServiceImpl(
             }
             settlementItemRepository.saveAll(settlementItems)
             settlementRefundRepository.saveAll(
-                newRefunds.map { SettlementRefund.create(settlementId, it.id, it.refundAmount) }
+                newRefunds.map { SettlementRefund.create(settlementId, it.id, it.refundAmount, it.returnShippingFee) }
             )
             pendingCarryOvers.forEach { it.applyTo(settlementId) }
             if (amounts.carryOverAmount.signum() > 0) {

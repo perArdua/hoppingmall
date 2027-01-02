@@ -13,5 +13,6 @@ interface RefundQueryPort {
 
 data class RefundInfo(
     val id: Long,
-    val refundAmount: BigDecimal
+    val refundAmount: BigDecimal,
+    val returnShippingFee: BigDecimal = BigDecimal.ZERO
 )
