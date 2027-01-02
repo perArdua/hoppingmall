@@ -50,6 +50,8 @@ class DLQCommandService(
         private const val EXHAUSTED_BATCH_SIZE = 100
         private const val EVENT_TYPE_FIELD = "eventType"
         private const val NO_PUBLISHER_NOTE = "재발행 수단 없음 (Kafka 재발행기 미설정)"
+        private val AUTO_RETRYABLE_STATUSES = setOf(DLQStatus.PENDING)
+        private val ADMIN_RETRYABLE_STATUSES = setOf(DLQStatus.PENDING, DLQStatus.FAILED)
         private val objectMapper = ObjectMapper()
     }
 
@@ -137,9 +139,12 @@ class DLQCommandService(
         }
     }
 
-    fun retryDLQMessage(dlqMessageId: Long): Boolean = retry(dlqMessageId) == DLQRetryOutcome.SUCCEEDED
+    fun retryDLQMessage(dlqMessageId: Long): Boolean =
+        retry(dlqMessageId, AUTO_RETRYABLE_STATUSES) == DLQRetryOutcome.SUCCEEDED
 
-    fun retry(dlqMessageId: Long): DLQRetryOutcome {
+    fun retry(dlqMessageId: Long): DLQRetryOutcome = retry(dlqMessageId, ADMIN_RETRYABLE_STATUSES)
+
+    private fun retry(dlqMessageId: Long, retryableStatuses: Set<DLQStatus>): DLQRetryOutcome {
         val messageKey = "dlq:$dlqMessageId"
 
         if (processingMessages.putIfAbsent(messageKey, true) != null) {
@@ -154,9 +159,9 @@ class DLQCommandService(
                 return DLQRetryOutcome.NOT_FOUND
             }
 
-            if (dlqMessage.status != DLQStatus.PENDING) {
+            if (dlqMessage.status !in retryableStatuses) {
                 logger.warn("재처리할 수 없는 상태의 DLQ 메시지: id={}, status={}", dlqMessageId, dlqMessage.status)
-                return DLQRetryOutcome.NOT_PENDING
+                return DLQRetryOutcome.NOT_RETRYABLE
             }
 
             if (canReprocessDirectly(dlqMessage)) {
@@ -164,13 +169,14 @@ class DLQCommandService(
             }
 
             if (dlqMessagePublisher is NoOpDLQMessagePublisher) {
+                dlqMessage.lastRetryAt = System.currentTimeMillis()
                 dlqMessage.markAsFailed(NO_PUBLISHER_NOTE)
                 dlqMessageRepository.save(dlqMessage)
                 logger.warn("재발행 수단이 없어 DLQ 메시지를 FAILED로 전환: id={}", dlqMessageId)
                 return DLQRetryOutcome.FAILED
             }
 
-            if (dlqMessage.retryCount >= MAX_RETRY_COUNT) {
+            if (isExhaustedPending(dlqMessage)) {
                 dlqMessage.markAsFailed("최대 재시도 횟수 초과")
                 dlqMessageRepository.save(dlqMessage)
                 logger.warn("최대 재시도 횟수 초과: id={}, retryCount={}", dlqMessageId, dlqMessage.retryCount)
@@ -180,6 +186,7 @@ class DLQCommandService(
             val originalValue = try {
                 reconstructOriginalMessage(dlqMessage)
             } catch (e: UnrepublishableMessageException) {
+                dlqMessage.lastRetryAt = System.currentTimeMillis()
                 dlqMessage.markAsFailed("재발행 불가: ${e.message}")
                 dlqMessageRepository.save(dlqMessage)
                 dlqMetrics.recordDlqRetryFailed()
@@ -188,7 +195,7 @@ class DLQCommandService(
             }
 
             val claimed = dlqMessageRepository.claimForRetry(
-                dlqMessageId, DLQStatus.PENDING, dlqMessage.retryCount, DLQStatus.RETRYING
+                dlqMessageId, dlqMessage.status, dlqMessage.retryCount, DLQStatus.RETRYING
             )
             if (claimed == 0) {
                 logger.info("다른 인스턴스가 먼저 집은 DLQ 메시지: id={}", dlqMessageId)
@@ -264,19 +271,13 @@ class DLQCommandService(
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun retryDLQMessagesByTopic(topic: String, maxCount: Int = 50): DLQRetryResultResponse {
         val limit = maxCount.coerceAtMost(bulkRetryProperties.bulkRetryMaxCount)
-        val pendingMessages = if (limit > 0) {
-            dlqMessageRepository.findByOriginalTopicAndStatusOrderByCreatedAtDesc(
-                topic, DLQStatus.PENDING, PageRequest.of(0, limit)
-            ).content
-        } else {
-            emptyList()
-        }
+        val messages = if (limit > 0) findAdminRetryableMessages(topic, limit) else emptyList()
 
         var successCount = 0
         var failureCount = 0
         val errors = mutableListOf<String>()
 
-        pendingMessages.forEach { message ->
+        messages.forEach { message ->
             if (retryInOwnTransaction(message.id!!)) {
                 successCount++
             } else {
@@ -287,17 +288,28 @@ class DLQCommandService(
 
         return DLQRetryResultResponse(
             topic = topic,
-            totalAttempted = pendingMessages.size,
+            totalAttempted = messages.size,
             successCount = successCount,
             failureCount = failureCount,
             errors = errors.take(10)
         )
     }
 
+    private fun findAdminRetryableMessages(topic: String, limit: Int): List<DLQMessage> {
+        val pending = dlqMessageRepository.findByOriginalTopicAndStatusOrderByCreatedAtDesc(
+            topic, DLQStatus.PENDING, PageRequest.of(0, limit)
+        ).content
+        if (pending.size >= limit) return pending
+
+        return pending + dlqMessageRepository.findByOriginalTopicAndStatusOrderByLastRetryAtAscIdAsc(
+            topic, DLQStatus.FAILED, PageRequest.of(0, limit - pending.size)
+        )
+    }
+
     private fun retryInOwnTransaction(dlqMessageId: Long): Boolean {
-        val transaction = perMessageTransaction ?: return retryDLQMessage(dlqMessageId)
+        val transaction = perMessageTransaction ?: return retry(dlqMessageId) == DLQRetryOutcome.SUCCEEDED
         return try {
-            transaction.execute { retryDLQMessage(dlqMessageId) } == true
+            transaction.execute { retry(dlqMessageId) } == DLQRetryOutcome.SUCCEEDED
         } catch (e: Exception) {
             logger.error("DLQ 메시지 일괄 재처리 중 트랜잭션 실패: id={}, error={}", dlqMessageId, e.message, e)
             false
@@ -330,6 +342,9 @@ class DLQCommandService(
         }
     }
 
+    private fun isExhaustedPending(dlqMessage: DLQMessage): Boolean =
+        dlqMessage.status == DLQStatus.PENDING && dlqMessage.retryCount >= MAX_RETRY_COUNT
+
     private fun canReprocessDirectly(dlqMessage: DLQMessage): Boolean =
         dlqReprocessors?.supports(dlqMessage.originalTopic, dlqMessage.consumerGroup) == true
 
@@ -337,7 +352,7 @@ class DLQCommandService(
         val dlqMessageId = dlqMessage.id!!
         val consumerGroup = dlqMessage.consumerGroup!!
 
-        if (dlqMessage.retryCount >= MAX_RETRY_COUNT) {
+        if (isExhaustedPending(dlqMessage)) {
             dlqMessage.markAsFailed("최대 재시도 횟수 초과")
             dlqMessageRepository.save(dlqMessage)
             logger.warn("최대 재시도 횟수 초과: id={}, retryCount={}", dlqMessageId, dlqMessage.retryCount)
@@ -345,7 +360,7 @@ class DLQCommandService(
         }
 
         val claimed = dlqMessageRepository.claimForRetry(
-            dlqMessageId, DLQStatus.PENDING, dlqMessage.retryCount, DLQStatus.RETRYING
+            dlqMessageId, dlqMessage.status, dlqMessage.retryCount, DLQStatus.RETRYING
         )
         if (claimed == 0) {
             logger.info("다른 인스턴스가 먼저 집은 DLQ 메시지: id={}", dlqMessageId)

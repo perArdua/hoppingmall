@@ -32,6 +32,12 @@ interface DLQMessageRepository : JpaRepository<DLQMessage, Long> {
         pageable: Pageable
     ): Page<DLQMessage>
 
+    fun findByOriginalTopicAndStatusOrderByLastRetryAtAscIdAsc(
+        originalTopic: String,
+        status: DLQStatus,
+        pageable: Pageable
+    ): List<DLQMessage>
+
     fun countByOriginalTopic(originalTopic: String): Long
 
     fun countByStatus(status: DLQStatus): Long
