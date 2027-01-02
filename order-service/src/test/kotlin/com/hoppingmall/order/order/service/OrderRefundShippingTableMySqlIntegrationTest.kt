@@ -1,7 +1,6 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.BusinessException
-import com.hoppingmall.order.internal.InternalOrderCloseService
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
@@ -62,9 +61,6 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     @Autowired
     private lateinit var shippingRepository: ShippingRepository
-
-    @Autowired
-    private lateinit var internalOrderCloseService: InternalOrderCloseService
 
     @MockitoBean
     private lateinit var refundEventPublisher: RefundEventPublisher
