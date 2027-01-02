@@ -545,7 +545,7 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
 
     private fun job(batchSize: Int = 500, budgetMs: Long = 2500) = ReservationLinkCheckJob(
         reservationRepository, bucketStockService, port, transactionManager, SimpleMeterRegistry(),
-        batchSize, budgetMs, OLD_FLOOR_SECONDS, 24
+        batchSize, budgetMs, 24
     )
 
     private fun seed(productId: Long) {

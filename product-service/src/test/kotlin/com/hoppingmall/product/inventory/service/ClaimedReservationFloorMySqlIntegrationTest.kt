@@ -164,7 +164,7 @@ class ClaimedReservationFloorMySqlIntegrationTest : MySqlIntegrationTestSupport(
 
     private fun job() = ReservationLinkCheckJob(
         reservationRepository, bucketStockService, port, transactionManager, SimpleMeterRegistry(),
-        500, 2500, FLOOR_SECONDS, 24
+        500, 2500, 24
     )
 
     private fun claimed(productId: Long, quantity: Int): String {
@@ -237,6 +237,5 @@ class ClaimedReservationFloorMySqlIntegrationTest : MySqlIntegrationTestSupport(
         private const val PRODUCT_ID = 15_001L
         private const val OTHER_PRODUCT_ID = 15_002L
         private const val INITIAL = 80
-        private const val FLOOR_SECONDS = 600L
     }
 }

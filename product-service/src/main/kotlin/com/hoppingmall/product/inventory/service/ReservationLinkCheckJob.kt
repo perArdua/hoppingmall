@@ -1,5 +1,6 @@
 package com.hoppingmall.product.inventory.service
 
+import com.hoppingmall.product.inventory.domain.repository.ExpiredReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Gauge
@@ -8,6 +9,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Profile
+import org.springframework.data.domain.Limit
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -26,7 +28,6 @@ class ReservationLinkCheckJob(
     meterRegistry: MeterRegistry,
     @Value("\${inventory.link-check.batch-size:500}") private val batchSize: Int,
     @Value("\${inventory.link-check.budget-ms:2500}") private val budgetMs: Long,
-    @Value("\${inventory.link-check.floor-seconds:600}") private val floorSeconds: Long,
     @Value("\${inventory.link-check.claim-hours:24}") private val claimHours: Long
 ) {
     private val logger = LoggerFactory.getLogger(ReservationLinkCheckJob::class.java)
@@ -41,11 +42,15 @@ class ReservationLinkCheckJob(
     private val failedProducts = Counter.builder("inventory.linkcheck.failed_products").register(meterRegistry)
     private val cycles = Counter.builder("inventory.linkcheck.cycles").register(meterRegistry)
     private val oldestAgeMs = AtomicLong(0)
+    private val linkBatches = LinkCheckBatches(batchSize)
 
     @Autowired
     private var inventoryCacheEvictor: InventoryCacheEvictor? = null
 
     init {
+        require(claimHours > ORDER_ENDS_WITHIN_HOURS) {
+            "inventory.link-check.claim-hours must be longer than the $ORDER_ENDS_WITHIN_HOURS hours order-service may keep a paid order open: $claimHours"
+        }
         Gauge.builder("inventory.linkcheck.queue_oldest_age_seconds", oldestAgeMs) { it.get() / 1000.0 }
             .description("now - oldest expires_at among RESERVED rows past expiry")
             .register(meterRegistry)
@@ -60,30 +65,39 @@ class ReservationLinkCheckJob(
         cycles.increment()
         val started = System.currentTimeMillis()
         updateOldestAge(now)
-        val floor = expireFloor(now)
         expireClaimedFloor(now)
         var linkedTotal = 0
         var abortedTotal = 0
         var batches = 0
         var failed = false
+        var onLastPass = linkBatches.resumeAfter == null
         val failedProductIds = mutableSetOf<Long>()
         while (System.currentTimeMillis() - started < budgetMs) {
-            val candidates = collectCandidates(now, failedProductIds)
-            if (candidates.isEmpty()) break
-            batches++
-            val result = try {
-                linkPort.check(candidates.map { it.first })
-            } catch (e: Exception) {
-                failedCycles.increment()
-                failed = true
-                logger.warn("연결 확인 실패, 이번 주기 변경 없음: n={}, error={}", candidates.size, e.toString())
-                break
+            val limit = linkBatches.size
+            val candidates = collectCandidates(now, failedProductIds, linkBatches.resumeAfter, limit)
+            if (candidates.isNotEmpty()) {
+                batches++
+                val result = try {
+                    linkPort.check(candidates.map { it.reservationId })
+                } catch (e: Exception) {
+                    failedCycles.increment()
+                    failed = true
+                    linkBatches.failed(candidates)
+                    logger.warn("연결 확인 실패, 물어본 예약은 그대로 두고 다음 주기에 그 뒤부터 물음: n={}, error={}", candidates.size, e.toString())
+                    break
+                }
+                linkBatches.answered(candidates)
+                checked.increment(candidates.size.toDouble())
+                linkedTotal += claim(result.linked, now)
+                abortedTotal += abort(candidates, result.aborted, failedProductIds)
             }
-            checked.increment(candidates.size.toDouble())
-            linkedTotal += claim(result.linked, now)
-            abortedTotal += abort(candidates, result.aborted, failedProductIds)
-            if (candidates.size < batchSize) break
+            if (candidates.size < limit) {
+                linkBatches.restart()
+                if (onLastPass) break
+                onLastPass = true
+            }
         }
+        val floor = expireFloor(now)
         return CycleResult(batches, linkedTotal, abortedTotal, floor, failed)
     }
 
@@ -92,17 +106,25 @@ class ReservationLinkCheckJob(
         oldestAgeMs.set(if (oldest == null) 0 else Duration.between(oldest, now).toMillis())
     }
 
-    private fun collectCandidates(now: LocalDateTime, excludedProductIds: Set<Long>): List<Pair<String, Long>> {
-        val out = mutableListOf<Pair<String, Long>>()
+    private fun collectCandidates(
+        now: LocalDateTime,
+        excludedProductIds: Set<Long>,
+        resumeAfter: ExpiredReservation?,
+        limit: Int
+    ): List<ExpiredReservation> {
+        val out = mutableListOf<ExpiredReservation>()
         val products = inventoryReservationRepository.countExpiredGroupByProduct(now)
             .map { (it[0] as Number).toLong() }
             .filterNot { it in excludedProductIds }
+            .filter { resumeAfter == null || it >= resumeAfter.productId }
             .sorted()
         for (productId in products) {
-            val remaining = batchSize - out.size
+            val remaining = limit - out.size
             if (remaining <= 0) break
-            inventoryReservationRepository.findExpiredReservationIds(productId, now, remaining)
-                .forEach { out.add(it to productId) }
+            val after = resumeAfter?.takeIf { it.productId == productId }
+            out += inventoryReservationRepository.findExpiredAfter(
+                productId, now, after?.expiresAt ?: BEFORE_ALL, after?.id ?: 0, Limit.of(remaining)
+            )
         }
         return out
     }
@@ -120,11 +142,11 @@ class ReservationLinkCheckJob(
         return n
     }
 
-    private fun abort(candidates: List<Pair<String, Long>>, aborted: List<String>, failedProductIds: MutableSet<Long>): Int {
+    private fun abort(candidates: List<ExpiredReservation>, aborted: List<String>, failedProductIds: MutableSet<Long>): Int {
         if (aborted.isEmpty()) return 0
         val abortedSet = aborted.toSet()
         val total = expireByProduct(
-            candidates.filter { it.first in abortedSet }.groupBy({ it.second }, { it.first }),
+            candidates.filter { it.reservationId in abortedSet }.groupBy({ it.productId }, { it.reservationId }),
             failedProductIds
         )
         abortedCounter.increment(total.toDouble())
@@ -132,10 +154,11 @@ class ReservationLinkCheckJob(
     }
 
     private fun expireFloor(now: LocalDateTime): Int {
-        val rows = inventoryReservationRepository.findReservedCreatedBefore(now.minusSeconds(floorSeconds), batchSize)
+        val rows = inventoryReservationRepository.findReservedCreatedBefore(now.minusHours(claimHours), batchSize)
         if (rows.isEmpty()) return 0
         val total = expireByProduct(rows.groupBy({ (it[1] as Number).toLong() }, { it[0] as String }))
         floorCounter.increment(total.toDouble())
+        if (total > 0) logger.warn("{}시간 동안 연결 여부를 확인하지 못한 예약 만료: n={}", claimHours, total)
         return total
     }
 
@@ -199,5 +222,7 @@ class ReservationLinkCheckJob(
     companion object {
         private const val RESERVED = "RESERVED"
         private const val CLAIMED = "CLAIMED"
+        private const val ORDER_ENDS_WITHIN_HOURS = 23L
+        private val BEFORE_ALL: LocalDateTime = LocalDateTime.of(1970, 1, 1, 0, 0)
     }
 }
