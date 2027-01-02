@@ -111,6 +111,9 @@ grpc:
     order-service:
       address: dns:///localhost:9094
       negotiation-type: plaintext
+    user-service:
+      address: dns:///localhost:9082
+      negotiation-type: plaintext
 
 resilience4j:
   circuitbreaker:
@@ -136,6 +139,9 @@ resilience4j:
         baseConfig: default
         waitDurationInOpenState: 10s
       order-item-query:
+        baseConfig: default
+        waitDurationInOpenState: 10s
+      seller-query:
         baseConfig: default
         waitDurationInOpenState: 10s
   retry:

@@ -6,6 +6,7 @@ import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.exception.ProductException
 import com.hoppingmall.product.product.exception.code.ProductErrorCode
+import com.hoppingmall.product.product.port.SellerQueryPort
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -29,6 +30,9 @@ class ProductOwnershipPolicyTest {
     @Mock
     private lateinit var productRepository: ProductRepository
 
+    @Mock
+    private lateinit var sellerQueryPort: SellerQueryPort
+
     @InjectMocks
     private lateinit var policy: ProductOwnershipPolicy
 
@@ -48,15 +52,28 @@ class ProductOwnershipPolicyTest {
     fun 판매자가_만드는_상품의_판매자는_본문과_상관없이_로그인_사용자다() {
         assertThat(policy.sellerIdForCreate(seller, 20L)).isEqualTo(10L)
         assertThat(policy.sellerIdForCreate(seller, null)).isEqualTo(10L)
+        verifyNoInteractions(sellerQueryPort)
     }
 
     @Test
     fun 관리자가_만드는_상품의_판매자는_본문_값이고_없으면_판매자_필수_예외를_던진다() {
+        whenever(sellerQueryPort.isApprovedSeller(20L)).thenReturn(true)
+
         assertThat(policy.sellerIdForCreate(admin, 20L)).isEqualTo(20L)
         assertThatThrownBy { policy.sellerIdForCreate(admin, null) }
             .isInstanceOf(ProductException::class.java)
             .extracting("errorCode")
             .isEqualTo(ProductErrorCode.PRODUCT_SELLER_REQUIRED)
+    }
+
+    @Test
+    fun 관리자가_승인된_판매자가_아닌_id를_주면_거절한다() {
+        whenever(sellerQueryPort.isApprovedSeller(20L)).thenReturn(false)
+
+        assertThatThrownBy { policy.sellerIdForCreate(admin, 20L) }
+            .isInstanceOf(ProductException::class.java)
+            .extracting("errorCode")
+            .isEqualTo(ProductErrorCode.PRODUCT_SELLER_NOT_APPROVED)
     }
 
     @Test

@@ -62,6 +62,9 @@ grpc:
     order-service:
       address: dns:///order-service.hoppingmall.svc.cluster.local:9094
       negotiation-type: plaintext
+    user-service:
+      address: dns:///user-service.hoppingmall.svc.cluster.local:9082
+      negotiation-type: plaintext
 
 cache:
   hot-key:
