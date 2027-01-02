@@ -5,9 +5,13 @@ import com.google.protobuf.Descriptors.EnumDescriptor
 import com.google.protobuf.Descriptors.FieldDescriptor
 import com.google.protobuf.Descriptors.FileDescriptor
 import com.google.protobuf.Descriptors.ServiceDescriptor
+import com.hoppingmall.order.grpc.OrderCommand
 import com.hoppingmall.order.grpc.OrderQuery
+import com.hoppingmall.payment.grpc.PaymentCommand
 import com.hoppingmall.payment.grpc.PaymentQuery
+import com.hoppingmall.product.grpc.InventoryCommand
 import com.hoppingmall.product.grpc.ProductQuery
+import com.hoppingmall.product.grpc.ProductStatisticsCommand
 import com.hoppingmall.reservation.grpc.ReservationLink
 import com.hoppingmall.user.grpc.MembershipQuery
 import com.hoppingmall.user.grpc.SellerQuery
@@ -23,10 +27,14 @@ import java.io.File
 class GrpcContractTest {
 
     private val files: List<FileDescriptor> = listOf(
+        InventoryCommand.getDescriptor(),
         MembershipQuery.getDescriptor(),
+        OrderCommand.getDescriptor(),
         OrderQuery.getDescriptor(),
+        PaymentCommand.getDescriptor(),
         PaymentQuery.getDescriptor(),
         ProductQuery.getDescriptor(),
+        ProductStatisticsCommand.getDescriptor(),
         ReservationLink.getDescriptor(),
         SellerQuery.getDescriptor()
     )

@@ -33,7 +33,7 @@ class InternalOrderControllerTest {
 
     @BeforeEach
     fun setUp() {
-        controller = InternalOrderController(orderRepository, refundRepository)
+        controller = InternalOrderController(InternalOrderCloseService(orderRepository, refundRepository))
     }
 
     @Test

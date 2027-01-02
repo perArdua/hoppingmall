@@ -1,7 +1,6 @@
 package com.hoppingmall.product.inventory.domain.repository
 
 import com.hoppingmall.product.inventory.domain.InventoryReservation
-import com.hoppingmall.product.inventory.enums.ReservationStatus
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -10,9 +9,33 @@ import java.time.LocalDateTime
 
 interface InventoryReservationRepository : JpaRepository<InventoryReservation, Long> {
 
-    fun findByReservationIdIn(reservationIds: List<String>): List<InventoryReservation>
-
     fun findByRequestKey(requestKey: String): List<InventoryReservation>
+
+    @Query(
+        """
+        SELECT new com.hoppingmall.product.inventory.domain.repository.HeldQuantity(
+            r.productId, SUM(r.quantity), MAX(r.createdAt)
+        )
+        FROM InventoryReservation r
+        WHERE r.productId IN :productIds AND r.status IN (
+            com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED,
+            com.hoppingmall.product.inventory.enums.ReservationStatus.CLAIMED
+        )
+        GROUP BY r.productId
+        """
+    )
+    fun sumHeldByProduct(@Param("productIds") productIds: Collection<Long>): List<HeldQuantity>
+
+    @Query(
+        value = """
+            SELECT COUNT(*) FROM (
+                SELECT 1 FROM inventory_reservations
+                WHERE status IN ('RESERVED', 'CLAIMED') LIMIT :limit
+            ) held
+        """,
+        nativeQuery = true
+    )
+    fun countHeldUpTo(@Param("limit") limit: Long): Long
 
     @Query("SELECT r.id FROM InventoryReservation r WHERE r.reservationId IN :reservationIds")
     fun findIdsByReservationIdIn(@Param("reservationIds") reservationIds: List<String>): List<Long>
@@ -32,21 +55,22 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
     ): Int
 
     @Modifying(clearAutomatically = true)
-    @Query("""
-        UPDATE InventoryReservation r
-        SET r.status = com.hoppingmall.product.inventory.enums.ReservationStatus.CONFIRMED, r.updatedAt = :updatedAt
-        WHERE r.id IN :ids
-        AND r.status IN :expectedStatuses
-    """)
+    @Query(
+        value = """
+            UPDATE inventory_reservations FORCE INDEX (PRIMARY) SET status = 'CONFIRMED', updated_at = :updatedAt
+            WHERE id IN (:ids) AND status IN (:expectedStatuses)
+        """,
+        nativeQuery = true
+    )
     fun batchConfirmByCas(
         @Param("ids") ids: List<Long>,
-        @Param("expectedStatuses") expectedStatuses: List<ReservationStatus>,
+        @Param("expectedStatuses") expectedStatuses: List<String>,
         @Param("updatedAt") updatedAt: LocalDateTime
     ): Int
 
     @Query(
         value = """
-            SELECT id, product_id, quantity FROM inventory_reservations
+            SELECT id, product_id, quantity FROM inventory_reservations FORCE INDEX (PRIMARY)
             WHERE id IN (:ids) AND status IN ('RESERVED', 'CLAIMED')
             ORDER BY id
             FOR UPDATE
@@ -57,7 +81,7 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
 
     @Query(
         value = """
-            SELECT id, product_id, quantity FROM inventory_reservations
+            SELECT id, product_id, quantity FROM inventory_reservations FORCE INDEX (PRIMARY)
             WHERE id IN (:ids) AND status = 'CONFIRMED'
             ORDER BY id
             FOR UPDATE

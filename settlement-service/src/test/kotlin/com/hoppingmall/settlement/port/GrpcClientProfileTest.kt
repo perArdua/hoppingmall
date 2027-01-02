@@ -3,6 +3,8 @@ package com.hoppingmall.settlement.port
 import com.google.protobuf.ByteString
 import com.hoppingmall.common.grpc.GrpcServerErrorLogConfig
 import com.hoppingmall.common.grpc.GrpcServerHealthConfig
+import com.hoppingmall.common.grpc.GrpcServerInternalTokenConfig
+import com.hoppingmall.common.grpc.GrpcServerTelemetryConfig
 import com.hoppingmall.order.grpc.CompletedRefundListResponse
 import com.hoppingmall.order.grpc.CompletedRefundResponse
 import com.hoppingmall.order.grpc.OrderItemListResponse
@@ -13,7 +15,9 @@ import com.hoppingmall.settlement.grpc.GrpcSellerQueryAdapter
 import com.hoppingmall.user.grpc.SellerByUserIdRequest
 import com.hoppingmall.user.grpc.SellerQueryServiceGrpc
 import net.devh.boot.grpc.client.config.GrpcChannelsProperties
+import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.client.inject.GrpcClient
+import net.devh.boot.grpc.client.interceptor.GlobalClientInterceptorRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -59,6 +63,50 @@ class GrpcClientProfileTest {
             assertThat(it.header("traceparent")).isNotBlank()
             assertThat(it.millisLeft).isBetween(9_000L, 10_000L)
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [DOCKER, K8S])
+    fun 요청의_traceId와_globalTraceId를_싣고_추적_안쪽에서_한_번만_싣는다(profile: String) {
+        val context = startedWith(profile)
+        context.callee.answers(SettlementQuery.SELLER.bytes)
+        val span = context.beans.getBean(OpenTelemetry::class.java).getTracer("test").spanBuilder("request").startSpan()
+        val traceId = span.spanContext.traceId
+
+        try {
+            span.makeCurrent().use {
+                MDC.put("traceId", traceId)
+                MDC.put("globalTraceId", "global-trace-1")
+                SettlementQuery.SELLER.ask(context)
+            }
+        } finally {
+            span.end()
+            MDC.clear()
+        }
+
+        val call = context.callee.calls.single()
+        assertThat(call.header("x-trace-id")).isEqualTo(traceId)
+        assertThat(call.header("x-global-trace-id")).isEqualTo("global-trace-1")
+        assertThat(
+            context.beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName }
+        )
+            .filteredOn { it in setOf("TracingClientInterceptor", "GrpcRequestContextClientInterceptor") }
+            .containsExactly("TracingClientInterceptor", "GrpcRequestContextClientInterceptor")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [DOCKER, K8S])
+    fun 추적을_꺼_둔_운영_설정에서도_보내는_쪽은_추적까지_이_순서로_한_번씩_거친다(profile: String) {
+        val beans = startedWith(profile).beans
+
+        assertThat(beans.environment.getProperty("management.tracing.enabled")).isEqualTo("false")
+        assertThat(beans.getBean(GlobalClientInterceptorRegistry::class.java).clientInterceptors.map { it.javaClass.simpleName })
+            .containsExactly(
+                "TracingClientInterceptor",
+                "GrpcRequestContextClientInterceptor",
+                "DeadlineClientInterceptor",
+                "InternalTokenClientInterceptor"
+            )
     }
 
     @ParameterizedTest
@@ -125,6 +173,8 @@ class GrpcClientProfileTest {
 
         assertThat(beans.getBeansOfType(GrpcServerErrorLogConfig::class.java)).isEmpty()
         assertThat(beans.getBeansOfType(GrpcServerHealthConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerInternalTokenConfig::class.java)).isEmpty()
+        assertThat(beans.getBeansOfType(GrpcServerTelemetryConfig::class.java)).isEmpty()
     }
 
     @Test

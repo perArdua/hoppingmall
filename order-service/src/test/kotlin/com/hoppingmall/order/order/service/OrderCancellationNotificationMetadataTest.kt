@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -111,8 +112,8 @@ class OrderCancellationNotificationMetadataTest {
     }
 
     private fun cancellationResultConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, paymentQueryPort
     )
 

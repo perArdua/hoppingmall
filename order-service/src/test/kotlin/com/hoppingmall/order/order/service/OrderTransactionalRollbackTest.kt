@@ -47,6 +47,8 @@ import java.math.BigDecimal
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     OrderSagaConsumer::class,
     OrderTransactionalRollbackTest.TestConfig::class

@@ -1,10 +1,12 @@
 package com.hoppingmall.order.support
 
+import com.hoppingmall.order.config.JpaConfig
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
+import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -18,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
 @DataJpaTest(properties = ["spring.jpa.hibernate.ddl-auto=create"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Import(JpaConfig::class)
 abstract class MySqlJpaTestSupport {
 
     @Autowired

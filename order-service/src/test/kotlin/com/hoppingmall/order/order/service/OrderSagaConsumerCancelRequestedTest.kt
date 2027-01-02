@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -28,6 +29,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -93,7 +95,7 @@ class OrderSagaConsumerCancelRequestedTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             KafkaEventMapper(objectMapper),
@@ -102,9 +104,8 @@ class OrderSagaConsumerCancelRequestedTest {
         )
         resultConsumer = OrderCancellationResultConsumer(
             orderRepository,
-            orderItemRepository,
             sagaEventLogRepository,
-            inventoryCommandPort,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             transactionTemplate,
@@ -133,7 +134,7 @@ class OrderSagaConsumerCancelRequestedTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, times(1)).cancelReservations(any())
         verify(transactionalEventPublisher, never()).publishEvent(
             any(), any(), any(), any(), eq(KafkaTopics.NOTIFICATION), anyOrNull()
         )

@@ -56,6 +56,8 @@ import javax.sql.DataSource
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,
     ShippingCommandServiceImpl::class,
@@ -138,6 +140,18 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
         assertThat(shippingStatus(shippingId)).isEqualTo(ShippingStatus.PREPARING.name)
+    }
+
+    @Test
+    fun 시간_초과_보상이_선점한_사이에_재고가_확정된_주문은_배송을_시작할_수_있다() {
+        val orderId = savePaidOrder()
+        val eventId = savePaymentCompletedSaga(orderId, claimed = true)
+        saveShipping(orderId)
+        jdbcTemplate.update("UPDATE saga_event_logs SET remote_completed = true WHERE event_id = ?", eventId)
+
+        shippingCommandService.updateStatusByOrder(ADMIN_ID, orderId, OrderStatus.SHIPPED, true)
+
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
     }
 
     @Test

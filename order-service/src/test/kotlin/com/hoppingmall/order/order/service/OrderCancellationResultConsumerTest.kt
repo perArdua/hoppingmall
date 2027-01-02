@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.mockito.kotlin.mock
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
@@ -51,8 +53,8 @@ class OrderCancellationResultConsumerTest {
     private val objectMapper = ObjectMapper()
 
     private fun createConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, mock()
     )
 

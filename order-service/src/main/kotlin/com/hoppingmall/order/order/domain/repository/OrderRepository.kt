@@ -46,10 +46,33 @@ interface OrderRepository : JpaRepository<Order, Long> {
         FROM SagaEventLog s JOIN s.completedSteps step
         WHERE s.orderId = :orderId
         AND s.timedOut = false
+        AND s.remoteCompleted = false
         AND step = 'TIMEOUT_CLAIMED'
     """
     )
     fun isHeldBySagaTimeout(@Param("orderId") orderId: Long): Boolean
+
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+        FROM Refund r
+        WHERE r.orderId = :orderId
+        AND r.status <> com.hoppingmall.order.refund.enum.RefundStatus.REJECTED
+        AND r.deletedAt IS NULL
+    """
+    )
+    fun hasUnrejectedRefund(@Param("orderId") orderId: Long): Boolean
+
+    @Query(
+        """
+        SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+        FROM Refund r
+        WHERE r.orderId = :orderId
+        AND r.status = com.hoppingmall.order.refund.enum.RefundStatus.COMPLETED
+        AND r.deletedAt IS NULL
+    """
+    )
+    fun hasCompletedRefund(@Param("orderId") orderId: Long): Boolean
 
     @Modifying(flushAutomatically = true)
     @Query(

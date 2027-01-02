@@ -29,8 +29,8 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Import
 import java.math.BigDecimal
 
 @DisplayName("gRPC 조회의 일시 장애 재시도")
@@ -152,7 +152,7 @@ class GrpcQueryTransientRetryTest {
         EarningRateResponse.newBuilder().setEarningRate(rate).build()
 
     @Configuration(proxyBeanMethods = false)
-    @Import(GrpcRetryConfig::class)
+    @ComponentScan(basePackageClasses = [QueryRetryConfig::class], resourcePattern = "QueryRetryConfig.class")
     class TestConfig {
         @Bean
         fun orderQueryStub(): OrderQueryServiceGrpc.OrderQueryServiceBlockingStub = mock()

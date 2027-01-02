@@ -46,6 +46,7 @@ import java.util.Optional
     SecurityConfig::class,
     GatewayHeaderAuthenticationFilter::class,
     InternalTokenFilter::class,
+    InternalOrderCloseService::class,
     InternalOrderQueryService::class
 )
 class InternalApiPathsTest {

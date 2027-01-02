@@ -5,11 +5,9 @@ import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.common.NotificationType
 import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.slf4j.LoggerFactory
@@ -21,9 +19,9 @@ import org.springframework.transaction.support.TransactionTemplate
 @Service
 class OrderCancellationResultConsumer(
     private val orderRepository: OrderRepository,
-    private val orderItemRepository: OrderItemRepository,
     private val sagaEventLogRepository: SagaEventLogRepository,
-    private val inventoryCommandPort: InventoryCommandPort,
+    private val stockRestorationRecorder: StockRestorationRecorder,
+    private val stockRestorationDelivery: StockRestorationDelivery,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val objectMapper: ObjectMapper,
     private val transactionTemplate: TransactionTemplate,
@@ -57,20 +55,24 @@ class OrderCancellationResultConsumer(
     }
 
     private fun completeCancellation(eventId: String, orderId: Long, existingLog: SagaEventLog?) {
-        val log = if (existingLog == null || !existingLog.isStepCompleted(SagaEventLog.LOCAL_COMPLETED)) {
-            executeCompletedLocalPhase(eventId, orderId, existingLog) ?: return
+        if (existingLog != null && existingLog.isStepCompleted(SagaEventLog.LOCAL_COMPLETED)) {
+            recordRestorationOfCancelledOrder(orderId, existingLog)
         } else {
-            existingLog
+            executeCompletedLocalPhase(eventId, orderId, existingLog) ?: return
         }
 
-        restoreInventory(orderId)
+        stockRestorationDelivery.deliverNow(orderId)
 
+        logger.info("결제 취소 완료 처리: orderId=$orderId, CANCELLED 전환 + 재고 복원 기록")
+    }
+
+    private fun recordRestorationOfCancelledOrder(orderId: Long, existingLog: SagaEventLog) {
         transactionTemplate.execute {
-            log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
-            sagaEventLogRepository.save(log)
+            orderRepository.lockById(orderId)
+            stockRestorationRecorder.record(orderId)
+            existingLog.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+            sagaEventLogRepository.save(existingLog)
         }
-
-        logger.info("결제 취소 완료 처리: orderId=$orderId, CANCELLED 전환 + 재고 복구")
     }
 
     private fun executeCompletedLocalPhase(eventId: String, orderId: Long, existingLog: SagaEventLog?): SagaEventLog? {
@@ -93,6 +95,7 @@ class OrderCancellationResultConsumer(
             }
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
+            stockRestorationRecorder.record(orderId)
 
             val log = existingLog ?: SagaEventLog(
                 eventId = eventId,
@@ -100,19 +103,8 @@ class OrderCancellationResultConsumer(
                 orderId = orderId
             )
             log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
+            log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
             sagaEventLogRepository.save(log)
-        }
-    }
-
-    private fun restoreInventory(orderId: Long) {
-        val orderItems = orderItemRepository.findByOrderId(orderId)
-        val reservationIds = orderItems.mapNotNull { it.reservationId }
-        if (reservationIds.isNotEmpty()) {
-            inventoryCommandPort.cancelConfirmedReservations(reservationIds)
-        } else {
-            orderItems.forEach { item ->
-                inventoryCommandPort.increaseStock(item.productId, item.quantity)
-            }
         }
     }
 
@@ -134,6 +126,7 @@ class OrderCancellationResultConsumer(
         }
 
         val transitioned = transactionTemplate.execute {
+            orderRepository.lockById(orderId)
             val order = orderRepository.findByIdOrNull(orderId)
             if (order == null) {
                 logger.error("주문을 찾을 수 없음: orderId=$orderId")

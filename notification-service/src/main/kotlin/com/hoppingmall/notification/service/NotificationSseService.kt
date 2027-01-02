@@ -47,7 +47,10 @@ class NotificationSseService(
         sseEmitterRepository.save(userId, emitter)
 
         emitter.onCompletion { sseEmitterRepository.remove(userId, emitter) }
-        emitter.onTimeout { sseEmitterRepository.remove(userId, emitter) }
+        emitter.onTimeout {
+            sseEmitterRepository.remove(userId, emitter)
+            emitter.complete()
+        }
         emitter.onError { sseEmitterRepository.remove(userId, emitter) }
 
         try {

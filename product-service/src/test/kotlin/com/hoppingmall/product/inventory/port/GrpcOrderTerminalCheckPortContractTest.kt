@@ -1,18 +1,28 @@
 package com.hoppingmall.product.inventory.port
 
+import com.hoppingmall.common.grpc.GrpcClientCallConfig
+import com.hoppingmall.common.grpc.GrpcClientRequestContextConfig
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.order.grpc.TerminalCheckRequest
 import com.hoppingmall.order.grpc.TerminalCheckResponse
 import com.hoppingmall.product.grpc.GrpcOrderTerminalCheckAdapter
+import com.hoppingmall.product.grpc.reservationQueue
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort.TerminalCheck
+import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
+import com.hoppingmall.product.inventory.service.HeldStockReader
+import com.hoppingmall.product.inventory.service.InventoryCommandService
+import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStatisticsCommandService
 import com.hoppingmall.product.product.service.ProductStockReader
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.channelfactory.GrpcChannelFactory
@@ -238,9 +248,17 @@ class GrpcOrderTerminalCheckPortContractTest : OrderTerminalCheckPortContract() 
 
         private fun registerGrpcBeans(context: GenericApplicationContext) {
             context.registerBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
+            context.registerBean(GrpcClientRequestContextConfig::class.java, Supplier { GrpcClientRequestContextConfig() })
+            context.registerBean(GrpcClientCallConfig::class.java, Supplier { GrpcClientCallConfig() })
             context.registerBean(ProductRepository::class.java, Supplier { mock<ProductRepository>() })
             context.registerBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
             context.registerBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
+            context.registerBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+            context.registerBean(InventoryReservationQueue::class.java, Supplier { reservationQueue() })
+            context.registerBean(HeldStockReader::class.java, Supplier { mock<HeldStockReader>() })
+            context.registerBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
+            context.registerBean(ProductStatisticsCommandService::class.java, Supplier { mock<ProductStatisticsCommandService>() })
+            context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))
             }.scan(GrpcOrderTerminalCheckAdapter::class.java.packageName)

@@ -9,10 +9,12 @@ import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.mockingDetails
@@ -47,6 +50,12 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
     private lateinit var sagaEventLogRepository: SagaEventLogRepository
 
     @Autowired
+    private lateinit var stockRestorationRepository: StockRestorationRepository
+
+    @Autowired
+    private lateinit var refundRepository: RefundRepository
+
+    @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
 
     private val transactionalEventPublisher: TransactionalEventPublisher = mock()
@@ -67,13 +76,16 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
     fun setUp() {
         jdbcTemplate.update("DELETE FROM saga_event_log_steps")
         jdbcTemplate.update("DELETE FROM saga_event_logs")
+        jdbcTemplate.update("DELETE FROM stock_restorations")
         inventory = FakeInventory()
         val transactionTemplate = TransactionTemplate(transactionManager)
+        val recorder = StockRestorationRecorder(stockRestorationRepository, orderItemRepository, refundRepository, 10_000)
+        val delivery = StockRestorationDelivery(stockRestorationRepository, orderItemRepository, inventory)
         consumer = OrderSagaConsumer(
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventory,
+            inventory, recorder, delivery,
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -83,12 +95,12 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventory,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            recorder,
+            delivery
         )
     }
 
@@ -124,6 +136,18 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         releaseRestore.countDown()
         timeout.get(AWAIT_SECONDS, TimeUnit.SECONDS)
 
+        assertOneSideWon(round)
+    }
+
+    @Test
+    fun 결제_완료가_확정을_보내기_전에_시간_초과가_주문을_취소하면_거절을_받고_취소로_끝난다() {
+        val round = prepareRound(3)
+        inventory.beforeConfirmReservations = { scheduler.checkTimedOutSagas() }
+
+        consumer.handlePaymentCompleted(round.message)
+
+        assertThat(orderStatus(round.orderId)).isEqualTo(OrderStatus.CANCELLED.name)
+        assertThat(inventory.confirmCalls(round.reservationId)).isEqualTo(1)
         assertOneSideWon(round)
     }
 
@@ -249,6 +273,9 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         @Volatile
         var beforeCancelReservations: (() -> Unit)? = null
 
+        @Volatile
+        var beforeConfirmReservations: (() -> Unit)? = null
+
         @Synchronized
         fun reserve(reservationId: String, productId: Long, quantity: Int) {
             reservations[reservationId] = Reservation(productId, quantity, ReservationState.RESERVED)
@@ -264,12 +291,17 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         @Synchronized
         fun confirmCalls(reservationId: String): Int = confirmCalls[reservationId] ?: 0
 
-        @Synchronized
         override fun confirmReservations(reservationIds: List<String>): Boolean {
+            beforeConfirmReservations?.invoke()
+            return confirm(reservationIds)
+        }
+
+        @Synchronized
+        private fun confirm(reservationIds: List<String>): Boolean {
             reservationIds.forEach { confirmCalls[it] = (confirmCalls[it] ?: 0) + 1 }
             val targets = reservationIds.mapNotNull { reservations[it] }
             if (targets.size != reservationIds.size || targets.any { it.state == ReservationState.CANCELLED }) {
-                throw IllegalStateException("INV004")
+                return false
             }
             targets.forEach { it.state = ReservationState.CONFIRMED }
             return true
@@ -278,10 +310,6 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         override fun cancelReservations(reservationIds: List<String>) {
             beforeCancelReservations?.invoke()
             release(reservationIds, ReservationState.RESERVED)
-        }
-
-        override fun cancelReservation(reservationId: String) {
-            release(listOf(reservationId), ReservationState.RESERVED)
         }
 
         override fun cancelConfirmedReservations(reservationIds: List<String>) {
@@ -296,11 +324,7 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             }
         }
 
-        override fun decreaseStock(productId: Long, quantity: Int) = throw UnsupportedOperationException()
-
-        override fun increaseStock(productId: Long, quantity: Int) = throw UnsupportedOperationException()
-
-        override fun reserveStock(productId: Long, quantity: Int): String = throw UnsupportedOperationException()
+        override fun increaseStock(productId: Long, quantity: Int, requestKey: String) = throw UnsupportedOperationException()
 
         override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> = throw UnsupportedOperationException()
     }

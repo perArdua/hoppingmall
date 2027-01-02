@@ -254,7 +254,7 @@ class GrpcQueryCircuitBreakerStatusTest {
 
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
-    @Import(GrpcRetryConfig::class)
+    @Import(QueryRetryConfig::class)
     class TestConfig {
         private val serverName = InProcessServerBuilder.generateName()
 

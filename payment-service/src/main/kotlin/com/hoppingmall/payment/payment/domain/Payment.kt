@@ -131,7 +131,7 @@ class Payment private constructor(
     private fun validateTransition(newStatus: PaymentStatus) {
         val allowed = allowedTransitions[this.status] ?: emptySet()
         if (newStatus !in allowed) {
-            throw PaymentInvalidStateException()
+            throw PaymentInvalidStateException(this.status)
         }
     }
 

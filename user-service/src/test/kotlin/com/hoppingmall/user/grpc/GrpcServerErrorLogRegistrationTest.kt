@@ -4,7 +4,9 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.user.UserServiceApplication
 import com.hoppingmall.user.domain.repository.MembershipRepository
 import com.hoppingmall.user.domain.repository.SellerRepository
@@ -63,11 +65,11 @@ class GrpcServerErrorLogRegistrationTest {
         whenever(sellerRepository.findNullableByUserId(any())).thenThrow(failure)
 
         val errors = errorsWhile { channel ->
-            assertThat(statusOf { stub(channel).findSellerByUserId(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
+            assertEndsAsUnexpectedFailure { stub(channel).findSellerByUserId(REQUEST) }
         }
 
         assertThat(errors.map { it.formattedMessage }).containsExactly(
-            "UnhandledException: method=hoppingmall.seller.SellerQueryService/FindSellerByUserId, status=UNKNOWN, message=연결 실패"
+            "UnhandledException: method=hoppingmall.seller.SellerQueryService/FindSellerByUserId, status=INTERNAL, message=연결 실패"
         )
         assertThat(errors.map { it.throwableProxy.className })
             .containsOnly(DataAccessResourceFailureException::class.java.name)
@@ -108,6 +110,12 @@ class GrpcServerErrorLogRegistrationTest {
         ClassPathBeanDefinitionScanner(registry).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
         }.scan(*scanned)
+    }
+
+    private fun assertEndsAsUnexpectedFailure(call: () -> Any) {
+        val received = assertThrows<StatusRuntimeException> { call() }
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)).isEqualTo("S001")
     }
 
     private fun statusOf(call: () -> Any): Status.Code =

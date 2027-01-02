@@ -37,6 +37,13 @@ class SagaCompensationMetricsTest {
     }
 
     @Test
+    fun 환불이_있어_건너뛴_보상_카운터를_증가시킨다() {
+        metrics.recordSkippedForRefund()
+
+        assertThat(registry.counter("saga.compensation.skipped.refund").count()).isEqualTo(1.0)
+    }
+
+    @Test
     fun 타임아웃_보상_트리거_카운터를_증가시킨다() {
         metrics.recordTimeoutTriggered()
 

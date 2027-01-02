@@ -17,6 +17,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -49,7 +51,9 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))"
+              expr: "histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[5m])))"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -82,7 +86,9 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "histogram_quantile(0.99, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))"
+              expr: "histogram_quantile(0.99, sum by (job, le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[5m])))"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -105,6 +111,76 @@ groups:
         annotations:
           summary: "{{ $labels.job }} P99 응답시간 5초 초과"
 
+      - uid: grpc-error-rate-high
+        title: "gRPC Error Rate > 5%"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "(sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) * 100) and sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) >= 3"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} gRPC {{ $labels.grpc_method }} 오류율 5% 초과"
+
+      - uid: grpc-latency-high
+        title: "gRPC Calls Slower Than 2s > 5%"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "((1 - sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_bucket{grpc_method!~\"grpc.health.*\",le=\"2.0\"}[5m])) / sum by (job, grpc_method) (rate(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m]))) * 100) and (sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_count{grpc_method!~\"grpc.health.*\"}[5m])) - sum by (job, grpc_method) (increase(grpc_server_call_duration_seconds_bucket{grpc_method!~\"grpc.health.*\",le=\"2.0\"}[5m]))) >= 3"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} gRPC {{ $labels.grpc_method }} 호출의 5% 이상이 2초 초과"
+
       - uid: dlq-messages-detected
         title: "DLQ Messages Detected"
         condition: C
@@ -116,6 +192,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(dlq_message_saved_count_total[5m]) * 300"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -149,6 +227,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "up{job=~\".*-service|api-gateway\"}"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -182,6 +262,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (job) (rate(http_server_requests_seconds_count{status=~\"4..\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -215,6 +297,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"} * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -248,6 +332,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "jvm_memory_used_bytes{area=\"heap\"} / jvm_memory_max_bytes{area=\"heap\"} * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -281,6 +367,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(jvm_gc_pause_seconds_sum[5m])"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -314,6 +402,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (consumergroup, topic) (kafka_consumergroup_lag)"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -347,6 +437,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "sum by (consumergroup, topic) (kafka_consumergroup_lag)"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -380,6 +472,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "redis_memory_used_bytes / redis_memory_max_bytes * 100 and redis_memory_max_bytes > 0"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -413,6 +507,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(redis_evicted_keys_total[5m])"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -446,6 +542,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "hikaricp_connections_pending"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -478,7 +576,9 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "outbox_event_failed_count_total / (outbox_event_published_count_total + outbox_event_failed_count_total) * 100"
+              expr: "rate(outbox_event_failed_count_total[5m]) / (rate(outbox_event_published_count_total[5m]) + rate(outbox_event_failed_count_total[5m])) * 100"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C
@@ -499,7 +599,42 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.job }} Outbox 이벤트 실패율 10% 초과 (Kafka 발행 장애)"
+          summary: "{{ $labels.job }} Outbox 이벤트 실패율 10% 초과 (메시지 쪽 오류, 브로커 장애는 세지 않음)"
+
+      - uid: outbox-publish-blocked
+        title: "Outbox Publishing Blocked"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "increase(outbox_broker_failure_count_total[5m]) * (increase(outbox_event_published_count_total[5m]) == bool 0)"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} 이벤트 발행이 브로커 쪽 오류로 막힘, 최근 5분 동안 발행 성공 없음 (Kafka와 스키마 레지스트리 확인)"
 
       - uid: payment-failure-spike
         title: "Payment Failure Detected"
@@ -512,6 +647,8 @@ groups:
             datasourceUid: prometheus
             model:
               expr: "rate(payment_failed_count_total[5m]) * 300"
+              instant: true
+              range: false
               intervalMs: 60000
               maxDataPoints: 43200
           - refId: C

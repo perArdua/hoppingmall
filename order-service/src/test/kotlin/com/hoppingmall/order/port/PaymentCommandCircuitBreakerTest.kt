@@ -1,5 +1,13 @@
 package com.hoppingmall.order.port
 
+import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.cancelled
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.failure
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.noPayment
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.notCancellable
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.outcome
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.pending
+import com.hoppingmall.payment.grpc.PaymentCommandServiceGrpc
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
@@ -12,30 +20,18 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.aop.support.AopUtils
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer
-import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.context.ApplicationContext
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.StandardEnvironment
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
-import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
-import org.springframework.test.web.client.ExpectedCount
-import org.springframework.test.web.client.match.MockRestRequestMatchers.method
-import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
-import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
-import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
-import org.springframework.web.client.HttpClientErrorException
 import java.util.concurrent.CopyOnWriteArrayList
 
 @DisplayName("결제 취소 호출의 응답별 결과와 결제 명령 서킷 브레이커")
@@ -49,7 +45,6 @@ class PaymentCommandCircuitBreakerTest {
     private val contextRunner = ApplicationContextRunner()
         .withInitializer(withoutOsEnvironment)
         .withInitializer(ConfigDataApplicationContextInitializer())
-        .withPropertyValues("services.payment-service.url=$PAYMENT_URL")
         .withConfiguration(
             AutoConfigurations.of(
                 AopAutoConfiguration::class.java,
@@ -57,168 +52,116 @@ class PaymentCommandCircuitBreakerTest {
                 RetryAutoConfiguration::class.java
             )
         )
-        .withUserConfiguration(PaymentServer::class.java, HttpPaymentCommandAdapter::class.java)
+        .withUserConfiguration(PaymentServer::class.java, GrpcPaymentCommandAdapter::class.java)
 
     @Test
-    fun 결제_명령_포트는_서킷_브레이커가_걸린_어댑터_프록시다() {
-        contextRunner.run { context ->
-            val port = context.getBean(PaymentCommandPort::class.java)
-
-            assertThat(AopUtils.isAopProxy(port)).isTrue()
-            assertThat(AopUtils.getTargetClass(port)).isEqualTo(HttpPaymentCommandAdapter::class.java)
-        }
-    }
-
-    @Test
-    fun 결제_진행_중_409를_창_크기만큼_받아도_서킷은_무시_오류로_보아_성공으로도_실패로도_세지_않고_부른_쪽은_FAILED를_받는다() {
+    fun 결제_진행_중과_취소할_수_없는_결제를_창_크기만큼_받아도_서킷은_무시_오류로_보아_성공으로도_실패로도_세지_않고_부른_쪽은_FAILED를_받는다() {
         contextRunner.run { context ->
             val circuitBreaker = circuitBreaker(context)
             val ignored = ignoredErrors(circuitBreaker)
             val calls = circuitBreaker.circuitBreakerConfig.slidingWindowSize
-            respond(context, calls, HttpStatus.CONFLICT, PAYMENT_CANCEL_IN_PROGRESS)
 
+            server(context).answers(pending())
+            repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
+            server(context).answers(notCancellable())
             repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
 
-            assertThat(ignored.map { it.javaClass.name })
-                .hasSize(calls)
-                .containsOnly(HttpClientErrorException.Conflict::class.java.name)
+            assertThat(ignored.map { it.javaClass }).isEqualTo(
+                List(calls) { PaymentCancelPendingException::class.java } + List(calls) { PaymentNotCancellableException::class.java }
+            )
             assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isZero()
-            assertThat(circuitBreaker.metrics.numberOfSuccessfulCalls).isZero()
-            server(context).verify()
+            assertThat(circuitBreaker.record()).isEqualTo(BreakerRecord())
         }
     }
 
     @Test
-    fun 결제_진행_중_409가_이어진_뒤에도_서킷이_닫혀_있어_다음_결제_취소를_보낸다() {
+    fun 결제_진행_중이_이어진_뒤에도_서킷이_닫혀_있어_다음_결제_취소를_보낸다() {
         contextRunner.run { context ->
-            val calls = circuitBreaker(context).circuitBreakerConfig.slidingWindowSize
-            respond(context, calls, HttpStatus.CONFLICT, PAYMENT_CANCEL_IN_PROGRESS)
-            respondSuccess(context)
+            server(context).answers(pending())
+            repeat(circuitBreaker(context).circuitBreakerConfig.slidingWindowSize) { cancelPayment(context) }
 
-            repeat(calls) { cancelPayment(context) }
+            server(context).answers(cancelled())
 
             assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.CANCELLED)
-            server(context).verify()
+            assertThat(server(context).received).hasSize(1)
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["C002", "C003", "PAY010"])
-    fun 다른_오류_코드의_409는_실패로_세어_서킷이_열리고_그_뒤로는_결제_취소를_보내지_않는다(code: String) {
-        contextRunner.run { context ->
-            val circuitBreaker = circuitBreaker(context)
-            val calls = circuitBreaker.circuitBreakerConfig.minimumNumberOfCalls
-            respond(context, calls, HttpStatus.CONFLICT, code)
+    @CsvSource(
+        "INTERNAL, S001", "INTERNAL, C002", "INTERNAL, C003", "INTERNAL, ",
+        "UNKNOWN, ", "UNIMPLEMENTED, ", "UNAVAILABLE, ", "DEADLINE_EXCEEDED, "
+    )
+    fun 답이_아닌_실패는_실패로_세어_서킷이_열리고_그_뒤로는_결제_취소를_보내지_않는다(code: Status.Code, errorCode: String?) {
+        contextRunner.run { context -> assertOpensAfterFailures(context) { server(context).answers(failure(code, errorCode)) } }
+    }
 
-            repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
-
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isEqualTo(calls)
-            assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.OPEN)
-            assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED)
-            server(context).verify()
-        }
+    @Test
+    fun 결과가_정해지지_않은_답은_실패로_세어_서킷이_열린다() {
+        contextRunner.run { context -> assertOpensAfterFailures(context) { server(context).answers(outcome {}) } }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["", "conflict", "<html>conflict</html>", "{}", """{"code":null,"message":"오류"}"""])
-    fun 오류_코드를_읽을_수_없는_409는_실패로_센다(body: String) {
+    @EnumSource(
+        Status.Code::class,
+        names = ["INVALID_ARGUMENT", "NOT_FOUND", "UNAUTHENTICATED", "PERMISSION_DENIED", "FAILED_PRECONDITION", "ABORTED"]
+    )
+    fun 요청에_대한_답으로_온_상태는_무시_오류로_보아_세지_않고_부른_쪽은_FAILED를_받는다(code: Status.Code) {
         contextRunner.run { context ->
             val circuitBreaker = circuitBreaker(context)
-            val calls = circuitBreaker.circuitBreakerConfig.minimumNumberOfCalls
-            server(context)
-                .expect(ExpectedCount.times(calls), requestTo(CANCEL_URL))
-                .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.TEXT_PLAIN).body(body))
+            val ignored = ignoredErrors(circuitBreaker)
+            val calls = circuitBreaker.circuitBreakerConfig.slidingWindowSize
+            server(context).answers(failure(code))
 
             repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
 
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isEqualTo(calls)
-            assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.OPEN)
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = [401, 500, 503])
-    fun 내부_토큰_거절과_서버_오류는_지금처럼_실패로_세어_서킷이_열린다(status: Int) {
-        contextRunner.run { context ->
-            val circuitBreaker = circuitBreaker(context)
-            val calls = circuitBreaker.circuitBreakerConfig.minimumNumberOfCalls
-            respond(context, calls, HttpStatus.valueOf(status), "C999")
-
-            repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
-
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isEqualTo(calls)
-            assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.OPEN)
-            assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED)
-            server(context).verify()
+            assertThat(ignored).hasSize(calls).hasOnlyElementsOfType(StatusRuntimeException::class.java)
+            assertThat(circuitBreaker.record()).isEqualTo(BreakerRecord())
+            assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
+            assertThat(server(context).received).hasSize(calls)
         }
     }
 
     @Test
-    fun 결제_없음_404는_지금처럼_NOT_FOUND로_돌려주고_서킷은_성공으로_센다() {
+    fun 결제_없음은_NOT_FOUND로_돌려주고_서킷은_성공으로_센다() {
         contextRunner.run { context ->
             val circuitBreaker = circuitBreaker(context)
             val calls = circuitBreaker.circuitBreakerConfig.slidingWindowSize
-            respond(context, calls, HttpStatus.NOT_FOUND, "PAY001")
+            server(context).answers(noPayment())
 
             repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.NOT_FOUND) }
 
-            assertThat(circuitBreaker.metrics.numberOfSuccessfulCalls).isEqualTo(calls)
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isZero()
+            assertThat(circuitBreaker.record().copy(slow = 0)).isEqualTo(BreakerRecord(succeeded = calls))
             assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
-            server(context).verify()
-        }
-    }
-
-    @Test
-    fun 요청_거절_400은_지금처럼_무시_오류로_보아_세지_않고_부른_쪽은_FAILED를_받는다() {
-        contextRunner.run { context ->
-            val circuitBreaker = circuitBreaker(context)
-            val ignored = ignoredErrors(circuitBreaker)
-            val calls = circuitBreaker.circuitBreakerConfig.slidingWindowSize
-            respond(context, calls, HttpStatus.BAD_REQUEST, "PAY006")
-
-            repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
-
-            assertThat(ignored.map { it.javaClass.name })
-                .hasSize(calls)
-                .containsOnly(HttpClientErrorException.BadRequest::class.java.name)
-            assertThat(circuitBreaker.metrics.numberOfFailedCalls).isZero()
-            assertThat(circuitBreaker.metrics.numberOfSuccessfulCalls).isZero()
-            assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
-            server(context).verify()
         }
     }
 
     @Test
     fun 결제_취소_성공은_CANCELLED로_돌려주고_서킷은_성공으로_센다() {
         contextRunner.run { context ->
-            respondSuccess(context)
+            server(context).answers(cancelled())
 
             assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.CANCELLED)
 
             assertThat(circuitBreaker(context).metrics.numberOfSuccessfulCalls).isEqualTo(1)
-            server(context).verify()
         }
     }
 
     @Test
-    fun 결제_명령_서킷은_404와_400을_세지_않는_기본_설정을_이어받고_판정_클래스만_결제_진행_중_409를_가리는_것으로_바뀐다() {
+    fun 결제_명령_서킷은_기본_판정에_결제_취소의_두_거절만_더해_세지_않는다() {
         contextRunner.run { context ->
             val registry = context.getBean(CircuitBreakerRegistry::class.java)
             val ignored = registry.circuitBreaker(PAYMENT_COMMAND).circuitBreakerConfig.ignoreExceptionPredicate
             val ignoredByDefault = registry.circuitBreaker("name-not-in-application-yml").circuitBreakerConfig.ignoreExceptionPredicate
-            val answer = clientError(HttpStatus.CONFLICT, """{"code":"$PAYMENT_CANCEL_IN_PROGRESS"}""")
-            val grpcNotFound = StatusRuntimeException(Status.NOT_FOUND)
 
-            listOf(HttpStatus.NOT_FOUND, HttpStatus.BAD_REQUEST).forEach { status ->
-                assertThat(ignored.test(clientError(status, ""))).describedAs("%s", status).isTrue()
-                assertThat(ignoredByDefault.test(clientError(status, ""))).describedAs("%s", status).isTrue()
+            Status.Code.entries.map { StatusRuntimeException(it.toStatus()) }.forEach {
+                assertThat(ignored.test(it)).describedAs("%s", it.status.code).isEqualTo(ignoredByDefault.test(it))
             }
-            assertThat(ignored.test(answer)).isTrue()
-            assertThat(ignoredByDefault.test(answer)).isFalse()
-            assertThat(ignored.test(grpcNotFound)).isFalse()
-            assertThat(ignoredByDefault.test(grpcNotFound)).isTrue()
+            listOf(PaymentCancelPendingException(), PaymentNotCancellableException("FAILED")).forEach {
+                assertThat(ignored.test(it)).isTrue()
+                assertThat(ignoredByDefault.test(it)).isFalse()
+            }
+            assertThat(ignored.test(RuntimeException("결제 취소 응답 없음"))).isFalse()
         }
     }
 
@@ -243,6 +186,19 @@ class PaymentCommandCircuitBreakerTest {
         }
     }
 
+    private fun assertOpensAfterFailures(context: ApplicationContext, fail: () -> Unit) {
+        val circuitBreaker = circuitBreaker(context)
+        val calls = circuitBreaker.circuitBreakerConfig.minimumNumberOfCalls
+        fail()
+
+        repeat(calls) { assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED) }
+
+        assertThat(circuitBreaker.metrics.numberOfFailedCalls).isEqualTo(calls)
+        assertThat(circuitBreaker.state).isEqualTo(CircuitBreaker.State.OPEN)
+        assertThat(cancelPayment(context)).isEqualTo(PaymentCancellationResult.FAILED)
+        assertThat(server(context).received).hasSize(calls)
+    }
+
     private fun cancelPayment(context: ApplicationContext): PaymentCancellationResult =
         context.getBean(PaymentCommandPort::class.java).cancelPayment(ORDER_ID)
 
@@ -255,45 +211,20 @@ class PaymentCommandCircuitBreakerTest {
         return seen
     }
 
-    private fun clientError(status: HttpStatus, body: String): HttpClientErrorException =
-        HttpClientErrorException.create(status, "", HttpHeaders(), body.toByteArray(), Charsets.UTF_8)
-
-    private fun server(context: ApplicationContext) =
-        context.getBean(MockServerRestTemplateCustomizer::class.java).server
-
-    private fun respond(context: ApplicationContext, calls: Int, status: HttpStatus, code: String) {
-        server(context)
-            .expect(ExpectedCount.times(calls), requestTo(CANCEL_URL))
-            .andExpect(method(HttpMethod.POST))
-            .andRespond(
-                withStatus(status)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body("""{"code":"$code","message":"오류","data":null}""")
-            )
-    }
-
-    private fun respondSuccess(context: ApplicationContext) {
-        server(context)
-            .expect(ExpectedCount.once(), requestTo(CANCEL_URL))
-            .andExpect(method(HttpMethod.POST))
-            .andRespond(withSuccess())
-    }
+    private fun server(context: ApplicationContext): PaymentCancelAnswerServer =
+        context.getBean(PaymentCancelAnswerServer::class.java)
 
     @Configuration(proxyBeanMethods = false)
     class PaymentServer {
         @Bean
-        fun mockServerRestTemplateCustomizer(): MockServerRestTemplateCustomizer = MockServerRestTemplateCustomizer()
+        fun paymentCancelAnswerServer(): PaymentCancelAnswerServer = PaymentCancelAnswerServer()
 
         @Bean
-        fun restTemplateBuilder(customizer: MockServerRestTemplateCustomizer): RestTemplateBuilder =
-            RestTemplateBuilder(customizer)
+        fun paymentCommandStub(server: PaymentCancelAnswerServer): PaymentCommandServiceGrpc.PaymentCommandServiceBlockingStub = server.stub
     }
 
     companion object {
         private const val PAYMENT_COMMAND = "payment-command"
-        private const val PAYMENT_CANCEL_IN_PROGRESS = "PAY013"
         private const val ORDER_ID = 10L
-        private const val PAYMENT_URL = "http://payment-service.test"
-        private const val CANCEL_URL = "$PAYMENT_URL/internal/api/v1/payments/by-order/$ORDER_ID/cancel"
     }
 }

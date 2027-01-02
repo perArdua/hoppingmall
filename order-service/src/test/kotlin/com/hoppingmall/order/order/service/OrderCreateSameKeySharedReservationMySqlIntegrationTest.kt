@@ -71,6 +71,8 @@ import java.util.concurrent.atomic.AtomicReference
     OrderCommandServiceImpl::class,
     OrderStockReservation::class,
     OrderCancellation::class,
+    StockRestorationRecorder::class,
+    StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,
     IdempotencyService::class,

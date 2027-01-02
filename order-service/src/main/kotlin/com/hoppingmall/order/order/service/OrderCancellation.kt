@@ -1,7 +1,6 @@
 package com.hoppingmall.order.order.service
 
 import org.springframework.data.repository.findByIdOrNull
-import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.response.OrderResponse
@@ -12,7 +11,6 @@ import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.order.exception.OrderPartiallyRefundedException
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.common.KafkaTopics
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -26,7 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate
 class OrderCancellation(
     private val orderRepository: OrderRepository,
     private val orderItemRepository: OrderItemRepository,
-    private val inventoryCommandPort: InventoryCommandPort,
+    private val stockRestorationRecorder: StockRestorationRecorder,
+    private val stockRestorationDelivery: StockRestorationDelivery,
     private val paymentCommandPort: PaymentCommandPort,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val orderMetrics: OrderMetrics,
@@ -53,16 +52,21 @@ class OrderCancellation(
 
         when (order.status) {
             OrderStatus.PAYING -> {
-                if (!cancelPaying(orderId, orderItems)) {
+                if (!cancelPayingOrder(orderId)) {
                     throw OrderInvalidStatusException()
                 }
             }
             OrderStatus.CREATED -> {
                 transactionTemplate.execute {
-                    val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException() 
+                    orderRepository.lockById(orderId)
+                    val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
+                    if (target.status != OrderStatus.CREATED) {
+                        throw OrderInvalidStatusException()
+                    }
                     target.updateStatus(OrderStatus.CANCELLED)
+                    stockRestorationRecorder.record(orderId)
                 }
-                restoreInventory(orderItems)
+                stockRestorationDelivery.deliverNow(orderId)
             }
             OrderStatus.PAID, OrderStatus.CANCEL_FAILED -> {
                 val expectedStatus = order.status
@@ -100,10 +104,7 @@ class OrderCancellation(
         return OrderResponse.from(updatedOrder, orderItems)
     }
 
-    fun cancelPayingOrder(orderId: Long): Boolean =
-        cancelPaying(orderId, orderItemRepository.findByOrderId(orderId))
-
-    private fun cancelPaying(orderId: Long, orderItems: List<OrderItem>): Boolean {
+    fun cancelPayingOrder(orderId: Long): Boolean {
         val won = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
@@ -111,6 +112,7 @@ class OrderCancellation(
                 return@execute false
             }
             target.updateStatus(OrderStatus.CANCELLED)
+            stockRestorationRecorder.record(orderId)
             true
         } ?: false
         if (!won) {
@@ -124,18 +126,7 @@ class OrderCancellation(
         } else {
             log.info("결제 전 주문 취소: orderId={}, payment={}", orderId, result)
         }
-        restoreInventory(orderItems)
+        stockRestorationDelivery.deliverNow(orderId)
         return true
-    }
-
-    private fun restoreInventory(orderItems: List<OrderItem>) {
-        val reservationIds = orderItems.mapNotNull { it.reservationId }
-        if (reservationIds.isNotEmpty()) {
-            inventoryCommandPort.cancelReservations(reservationIds)
-        } else {
-            orderItems.forEach { orderItem ->
-                inventoryCommandPort.increaseStock(orderItem.productId, orderItem.quantity)
-            }
-        }
     }
 }

@@ -114,18 +114,35 @@ abstract class InventoryStockAdjustmentScenarios : MySqlIntegrationTestSupport()
     }
 
     @Test
-    fun 주문_차감이_재고를_잡은_동안_들어온_증감은_차감을_지우지_않는다() {
+    fun 주문_차감이_재고를_잡은_동안_들어온_줄이기는_기다렸다가_차감을_지우지_않고_뺀다() {
         seedStock(PRODUCT_ID, 80)
 
         val result = runWhileHolding(
             holdingChanges = { holdOrderDecrease(it, PRODUCT_ID, 3) },
-            actionName = "증감",
+            actionName = "줄이기",
             waitTable = orderLockTable()
         ) {
-            inventoryCommandService.adjustStock(PRODUCT_ID, InventoryAdjustRequest(delta = 10))
+            inventoryCommandService.adjustStock(PRODUCT_ID, InventoryAdjustRequest(delta = -10))
         }
 
         assertThat(result.exceptionOrNull()).isNull()
+        assertThat(committedStock(PRODUCT_ID)).isEqualTo(67)
+    }
+
+    @Test
+    fun 주문_차감이_재고를_잡은_동안_들어온_늘리기는_기다리지_않고_끝나고_차감도_지우지_않는다() {
+        seedStock(PRODUCT_ID, 80)
+
+        withConnectionOutsidePool { order ->
+            holdOrderDecrease(order, PRODUCT_ID, 3)
+
+            executor.submit(Callable { inventoryCommandService.adjustStock(PRODUCT_ID, InventoryAdjustRequest(delta = 10)) })
+                .get(10, TimeUnit.SECONDS)
+
+            assertThat(committedStock(PRODUCT_ID)).isEqualTo(90)
+            order.commit()
+        }
+
         assertThat(committedStock(PRODUCT_ID)).isEqualTo(87)
     }
 

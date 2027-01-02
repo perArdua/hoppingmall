@@ -1,5 +1,6 @@
 package com.hoppingmall.settlement.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
 import com.hoppingmall.order.grpc.OrderItemResponse
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
@@ -41,7 +42,7 @@ class GrpcOrderItemQueryAdapter(
         return response.itemsList.map { it.toOrderItemInfo() }
     }
 
-    private fun findDeliveredItemsBySellerAndPeriodFallback(
+    fun findDeliveredItemsBySellerAndPeriodFallback(
         sellerId: Long,
         startDate: LocalDateTime,
         endDate: LocalDateTime,

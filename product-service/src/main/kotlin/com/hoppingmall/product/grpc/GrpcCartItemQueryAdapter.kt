@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.grpc.CartItemQueryServiceGrpc
 import com.hoppingmall.order.grpc.Empty
 import com.hoppingmall.product.statistics.port.CartAggregation
@@ -29,7 +30,7 @@ class GrpcCartItemQueryAdapter(
         }
     }
 
-    private fun aggregateCartByProductFallback(e: Exception): List<CartAggregation> {
+    fun aggregateCartByProductFallback(e: Exception): List<CartAggregation> {
         log.warn("장바구니 통계 조회 실패(재시도 뒤)", e)
         return emptyList()
     }
