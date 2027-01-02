@@ -88,7 +88,8 @@ class OrderSagaConsumerAvroRoundTripTest {
             objectMapper,
             KafkaEventMapper(objectMapper),
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
     }
 

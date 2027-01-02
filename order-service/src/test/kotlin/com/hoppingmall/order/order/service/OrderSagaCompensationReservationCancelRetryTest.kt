@@ -106,7 +106,8 @@ class OrderSagaCompensationReservationCancelRetryTest {
             ObjectMapper(),
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
     }
 

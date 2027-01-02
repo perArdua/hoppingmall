@@ -62,6 +62,7 @@ import javax.sql.DataSource
     OrderStockReservation::class,
     OrderCancellation::class,
     StockRestorationRecorder::class,
+    PaymentReturnRecorder::class,
     StockRestorationDelivery::class,
     OrderCreationCheck::class,
     ReservationFence::class,

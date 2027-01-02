@@ -60,7 +60,7 @@ class OrderCancellationResultConfirmedReservationTest {
     private fun createConsumer() = OrderCancellationResultConsumer(
         orderRepository, sagaEventLogRepository,
         mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
-        objectMapper, transactionTemplate, mock()
+        objectMapper, transactionTemplate, mock(), paymentReturnRecorder = mock()
     )
 
     private fun paidOrder(): Order {

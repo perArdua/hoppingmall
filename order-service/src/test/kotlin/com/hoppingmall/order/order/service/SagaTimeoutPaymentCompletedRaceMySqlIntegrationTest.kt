@@ -90,7 +90,8 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             ObjectMapper(),
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
@@ -100,7 +101,8 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
             transactionTemplate,
             sagaCompensationMetrics,
             recorder,
-            delivery
+            delivery,
+            paymentReturnRecorder = mock()
         )
     }
 

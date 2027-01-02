@@ -77,7 +77,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
     private val sagaTimeoutScheduler by lazy {
         SagaTimeoutScheduler(
             sagaEventLogRepository, orderRepository, paymentQueryPort, transactionalEventPublisher,
-            TransactionTemplate(transactionManager), sagaCompensationMetrics, stockRestorationRecorder, stockRestorationDelivery
+            TransactionTemplate(transactionManager), sagaCompensationMetrics, stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
         )
     }
 
@@ -285,7 +285,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 expireOrder(orderId)
             }
             Event.SAGA_TIMEOUT -> sagaTimeoutScheduler.checkTimedOutSagas()
-            Event.TIME_PASSES -> runStockRestorationWhenDue()
+            Event.TIME_PASSES -> runPaymentReturnWhenDue()
             Event.CANCEL -> orderCommandService.cancelOrder(BUYER_ID, orderId)
             Event.CLOSE -> internalOrderCloseService.close(orderId)
             Event.REQUEST -> request(orderId, RefundReason.CHANGE_OF_MIND, PRODUCT_A to 1)

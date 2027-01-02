@@ -70,6 +70,8 @@ class SagaTimeoutSchedulerReservationRestoreTest {
 
     private lateinit var order: Order
 
+    private val paymentReturnRecorder = mock<PaymentReturnRecorder>()
+
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer { invocation ->
@@ -87,7 +89,8 @@ class SagaTimeoutSchedulerReservationRestoreTest {
             transactionTemplate,
             sagaCompensationMetrics,
             recorder,
-            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort)
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
+            paymentReturnRecorder
         )
         saga = SagaEventLog(
             eventId = "payment-completed-txn-746",
@@ -125,6 +128,13 @@ class SagaTimeoutSchedulerReservationRestoreTest {
         }
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(saga.isTimedOut()).isTrue()
+    }
+
+    @Test
+    fun 타임아웃으로_주문을_취소하면_결제_취소를_다시_요청할_행을_남긴다() {
+        scheduler.checkTimedOutSagas()
+
+        verify(paymentReturnRecorder).record(1L)
     }
 
     @Test

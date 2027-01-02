@@ -83,7 +83,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
             transactionTemplate,
             sagaCompensationMetrics,
             recorder,
-            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort)
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), paymentReturnRecorder = mock()
         )
         saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply {

@@ -76,6 +76,8 @@ class OrderSagaPaymentCompletedOrderStatusTest {
         transactionId = "txn-745"
     )
 
+    private val paymentReturnRecorder = mock<PaymentReturnRecorder>()
+
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer { invocation ->
@@ -92,7 +94,8 @@ class OrderSagaPaymentCompletedOrderStatusTest {
             ObjectMapper(),
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder
         )
         sagaLog = SagaEventLog(eventId = EVENT_ID, eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply { markStepCompleted(SagaEventLog.LOCAL_COMPLETED) }
@@ -133,6 +136,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
         verify(inventoryCommandPort, never()).cancelReservations(any())
         verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+        verify(paymentReturnRecorder, never()).record(any())
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()
     }
 
@@ -147,6 +151,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
         verify(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
         verifyPublished("PaymentCancellationRequested")
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), any())
+        verify(paymentReturnRecorder).record(ORDER_ID)
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()
     }
 

@@ -91,7 +91,7 @@ class OrderCancellationFailedPaymentCheckTest {
         consumer = OrderCancellationResultConsumer(
             orderRepository, sagaEventLogRepository,
             mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
-            objectMapper, transactionTemplate, paymentQueryPort
+            objectMapper, transactionTemplate, paymentQueryPort, paymentReturnRecorder = mock()
         )
     }
 
