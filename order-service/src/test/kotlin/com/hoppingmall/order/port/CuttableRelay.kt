@@ -6,7 +6,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-class CuttableRelay(private val targetPort: Int) : AutoCloseable {
+class CuttableRelay(@Volatile var targetPort: Int) : AutoCloseable {
 
     private val connections = CopyOnWriteArrayList<Socket>()
     private var listener: ServerSocket? = listen(0)
