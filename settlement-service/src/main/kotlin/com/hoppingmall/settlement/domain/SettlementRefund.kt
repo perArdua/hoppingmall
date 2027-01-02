@@ -41,7 +41,7 @@ class SettlementRefund private constructor(
             settlementId: Long,
             refundId: Long,
             refundAmount: BigDecimal,
-            returnShippingFee: BigDecimal = BigDecimal.ZERO
+            returnShippingFee: BigDecimal
         ): SettlementRefund =
             SettlementRefund(
                 settlementId = settlementId,
