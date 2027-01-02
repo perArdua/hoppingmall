@@ -115,6 +115,21 @@ class ShippingDrivesOrderStatusTest {
     }
 
     @Test
+    fun 배송_중에_환불로_닫힌_주문도_도착하면_구매자에게_배송_완료_알림이_한_번_나간다() {
+        changeShippingStatus(ShippingStatus.IN_TRANSIT)
+        order.completeRefund()
+
+        changeShippingStatus(ShippingStatus.DELIVERED)
+
+        assertThat(order.status).isEqualTo(OrderStatus.REFUNDED)
+        val eventData = argumentCaptor<Map<String, Any>>()
+        verify(transactionalEventPublisher).publishEvent(
+            any(), any(), eq("SHIPPING_DELIVEREDNotificationRequested"), eventData.capture(), any(), eq(BUYER_ID.toString())
+        )
+        assertThat(eventData.firstValue["userId"]).isEqualTo(BUYER_ID)
+    }
+
+    @Test
     fun 배송이_없는_주문은_주문_상태_API로_SHIPPED가_되지_않는다() {
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
 
