@@ -12,6 +12,8 @@ import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -30,7 +32,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.ResourceAccessException
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.Optional
@@ -130,7 +131,7 @@ class SagaTimeoutSchedulerReservationRestoreTest {
     @Test
     fun 재고_복원이_실패해도_주문은_취소하고_복원은_다시_보내기에_맡긴다() {
         whenever(inventoryCommandPort.cancelReservations(listOf("rsv-1")))
-            .thenThrow(ResourceAccessException("Connection refused"))
+            .thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
 
         scheduler.checkTimedOutSagas()
 

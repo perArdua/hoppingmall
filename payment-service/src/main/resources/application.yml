@@ -108,9 +108,6 @@ resilience4j:
         slowCallRateThreshold: 80
         recordExceptions:
           - java.lang.Exception
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
         ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       membership-query:

@@ -17,6 +17,7 @@ import com.hoppingmall.order.refund.dto.request.RefundApprovalRequest
 import com.hoppingmall.order.refund.dto.request.RefundCreateRequest
 import com.hoppingmall.order.refund.dto.request.RefundItemRequest
 import com.hoppingmall.order.refund.enum.RefundReason
+import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.order.refund.exception.RefundAccessDeniedException
 import com.hoppingmall.order.refund.exception.RefundException
 import com.hoppingmall.order.refund.exception.RefundNotFoundException
@@ -38,6 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.Mockito
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.test.util.ReflectionTestUtils
@@ -311,6 +313,31 @@ class RefundCommandServiceImplTest {
 
         assertThat(result.approvedBy).isEqualTo(999L)
         assertThat(result.sellerId).isEqualTo(5L)
+    }
+
+    @Test
+    fun 사유_없이_거절하면_사유를_빈_글로_남긴다() {
+        val refund = createRefund()
+        whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
+
+        val result = service.rejectRefund(1L, 5L, RefundApprovalRequest())
+
+        assertThat(result.status).isEqualTo(RefundStatus.REJECTED)
+        assertThat(result.rejectionReason).isEmpty()
+    }
+
+    @Test
+    fun 주문을_잠근_뒤_환불이_보이지_않으면_처음_읽은_환불을_거절하지_않는다() {
+        val refund = createRefund()
+        Mockito.`when`(refundRepository.findById(1L))
+            .thenReturn(Optional.of(refund))
+            .thenReturn(Optional.empty())
+
+        assertThatThrownBy { service.rejectRefund(1L, 5L, RefundApprovalRequest(rejectionReason = "사유 불충분")) }
+            .isInstanceOf(RefundNotFoundException::class.java)
+
+        assertThat(refund.status).isEqualTo(RefundStatus.REQUESTED)
+        verify(refundRepository, never()).save(any<Refund>())
     }
 
     @Test

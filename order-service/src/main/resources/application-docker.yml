@@ -47,10 +47,6 @@ management:
     tracing:
       endpoint: http://tempo:4318/v1/traces
 
-services:
-  product-service:
-    url: http://product-service:8083
-
 springdoc:
   api-docs:
     enabled: ${API_DOCS_ENABLED:false}

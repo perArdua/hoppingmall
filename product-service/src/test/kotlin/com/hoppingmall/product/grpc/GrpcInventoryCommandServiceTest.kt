@@ -128,13 +128,12 @@ class GrpcInventoryCommandServiceTest {
     }
 
     @Test
-    fun 비어_있는_요청_키도_키가_있는_예약으로_넘겨_키_없는_예약이_되지_않는다() {
+    fun 비어_있는_요청_키도_그대로_넘겨_서비스가_거절하게_한다() {
         whenever(inventoryCommandService.batchReserveStock(any(), any())).thenReturn(mapOf(1L to "rsv-1"))
 
         server.stub().batchReserveStock(reserveRequest("", 1L to 2))
 
         verify(inventoryCommandService).batchReserveStock(any(), eq(""))
-        verify(inventoryCommandService, never()).batchReserveStock(any())
     }
 
     @Test

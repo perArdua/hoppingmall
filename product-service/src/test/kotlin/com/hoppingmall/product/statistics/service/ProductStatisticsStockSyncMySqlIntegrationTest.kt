@@ -11,6 +11,9 @@ import com.hoppingmall.product.product.service.ProductStockReader
 import com.hoppingmall.product.statistics.port.CartAggregation
 import com.hoppingmall.product.statistics.port.CartItemQueryPort
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.batchReserveStock
+import com.hoppingmall.product.support.cancelReservation
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName

@@ -14,7 +14,8 @@ import java.time.LocalDateTime
     name = "payments",
     indexes = [
         Index(name = "idx_payments_user_id", columnList = "userId"),
-        Index(name = "idx_payments_order_id", columnList = "orderId")
+        Index(name = "idx_payments_order_id", columnList = "orderId"),
+        Index(name = "idx_payments_status_created_at", columnList = "status, created_at")
     ],
     uniqueConstraints = [UniqueConstraint(name = "uk_payments_active_order_id", columnNames = ["active_order_id"])]
 )

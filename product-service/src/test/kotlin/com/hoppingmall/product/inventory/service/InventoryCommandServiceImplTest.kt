@@ -1,7 +1,6 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.Inventory
-import com.hoppingmall.product.inventory.domain.InventoryReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
@@ -10,6 +9,7 @@ import com.hoppingmall.product.inventory.exception.InventoryNotFoundException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.exception.ProductNotFoundException
+import com.hoppingmall.product.support.batchReserveStock
 import com.hoppingmall.product.support.withId
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -81,7 +81,6 @@ class InventoryCommandServiceImplTest {
     fun setUp() {
         val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
         val reservationAttempt = InventoryReservationAttempt(
-            inventoryReservationRepository,
             keyedReservationInserter,
             bucketStockService,
             inventoryCacheEvictor,
@@ -101,9 +100,7 @@ class InventoryCommandServiceImplTest {
             inventoryReservationRepository,
             productRepository,
             bucketStockService,
-            reservationGate,
             inventoryCacheEvictor,
-            reservationAttempt,
             requestKeyReservation,
             InventoryCancelGate(meterRegistry, 4, 2000, 100),
             transactionManager
@@ -218,12 +215,10 @@ class InventoryCommandServiceImplTest {
     }
 
     private fun stubBucketReservable() {
-        whenever(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
+        whenever(reservationGate.withPermits<Any>(any(), any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
-            (it.arguments[1] as () -> Any).invoke()
+            (it.arguments[2] as () -> Any).invoke()
         }
-        whenever(inventoryReservationRepository.save(any<InventoryReservation>()))
-            .thenAnswer { it.arguments[0] as InventoryReservation }
     }
 
     @Test

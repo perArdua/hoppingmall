@@ -6,6 +6,7 @@ import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.HikariPoolMXBean
+import com.hoppingmall.product.support.cancelReservation
 import io.micrometer.core.instrument.MeterRegistry
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat

@@ -1,7 +1,6 @@
 package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.domain.InventoryReservation
-import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.inventory.domain.repository.KeyedReservationInserter
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -11,7 +10,6 @@ import java.time.LocalDateTime
 
 @Component
 class InventoryReservationAttempt(
-    private val inventoryReservationRepository: InventoryReservationRepository,
     private val keyedReservationInserter: KeyedReservationInserter,
     private val bucketStockService: BucketStockService,
     private val inventoryCacheEvictor: InventoryCacheEvictor,
@@ -27,7 +25,7 @@ class InventoryReservationAttempt(
     fun batchReserveInTransaction(
         items: List<Pair<Long, Int>>,
         lockAll: Boolean,
-        requestKey: String? = null
+        requestKey: String
     ): Map<Long, String> {
         val sorted = items.sortedBy { it.first }
         val reservationMap = mutableMapOf<Long, String>()
@@ -49,7 +47,7 @@ class InventoryReservationAttempt(
         }
     }
 
-    fun reserveOne(productId: Long, quantity: Int, lockAll: Boolean, requestKey: String? = null): String {
+    fun reserveOne(productId: Long, quantity: Int, lockAll: Boolean, requestKey: String): String {
         val deadline = ReserveDeadline.current()
         val reservation = if (deadline != null) {
             InventoryReservation.create(
@@ -66,11 +64,7 @@ class InventoryReservationAttempt(
             bucketStockService.reserve(productId, quantity, reservation.reservationId)
         }
 
-        if (requestKey != null) {
-            keyedReservationInserter.insert(reservation)
-        } else {
-            inventoryReservationRepository.save(reservation)
-        }
+        keyedReservationInserter.insert(reservation)
         return reservation.reservationId
     }
 }

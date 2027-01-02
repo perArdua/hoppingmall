@@ -237,7 +237,6 @@ class RateLimitGlobalFilter(
 
     private fun isExcluded(path: String): Boolean {
         return path.startsWith("/actuator") ||
-            path.startsWith("/internal") ||
             path.startsWith("/swagger-ui") ||
             path.startsWith("/v3/api-docs") ||
             path.startsWith("/webjars")
