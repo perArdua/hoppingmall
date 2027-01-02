@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.domain.Limit
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Duration
@@ -544,6 +545,25 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertThat(reservations.map { status(it) }).containsOnly("EXPIRED")
         assertThat(bucketSum(PRODUCT_ID)).isEqualTo(80)
         assertConserved(PRODUCT_ID)
+    }
+
+    @Test
+    fun 이어서_찾으면_만료_시각이_같은_예약도_마지막으로_찾은_것_다음부터_빠짐없이_한_번씩_나온다() {
+        seed(PRODUCT_ID)
+        val expiresLater = reserve(PRODUCT_ID, 1)
+        val sameExpiry = (1..4).map { reserve(PRODUCT_ID, 1) }
+        makeExpired(expiresLater)
+        val sameExpiresAt = LocalDateTime.now().minusMinutes(2)
+        sameExpiry.forEach {
+            jdbcTemplate.update("UPDATE inventory_reservations SET expires_at = ? WHERE reservation_id = ?", sameExpiresAt, it)
+        }
+        val now = LocalDateTime.now()
+
+        val first = reservationRepository.findExpiredAfter(PRODUCT_ID, now, now.minusDays(1), 0, Limit.of(2))
+        val rest = reservationRepository.findExpiredAfter(PRODUCT_ID, now, first.last().expiresAt, first.last().id, Limit.of(10))
+
+        assertThat(first.map { it.reservationId }).containsExactlyElementsOf(sameExpiry.take(2))
+        assertThat(rest.map { it.reservationId }).containsExactlyElementsOf(sameExpiry.drop(2) + expiresLater)
     }
 
     private fun job(batchSize: Int = 500, budgetMs: Long = 2500) = ReservationLinkCheckJob(

@@ -151,6 +151,18 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(sagaEventLogRepository.findDueConfirmations(LocalDateTime.now(), LocalDateTime.now(), 100)).hasSize(100)
     }
 
+    @Test
+    fun 결제된_주문은_5분이_아니라_23시간이_지나야_시간_초과로_찾는다() {
+        savePaidOrder()
+        assertThat(timedOutEventIds()).isEmpty()
+
+        jdbcTemplate.update("UPDATE saga_event_logs SET created_at = ?", LocalDateTime.now().minusHours(24))
+        assertThat(timedOutEventIds()).containsExactly("payment-completed-$TRANSACTION_ID")
+    }
+
+    private fun timedOutEventIds(): List<String> =
+        sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5), LocalDateTime.now().minusHours(23)).map { it.eventId }
+
     private fun runSchedulers() {
         timeoutScheduler.checkTimedOutSagas()
         confirmation.confirmDue()
