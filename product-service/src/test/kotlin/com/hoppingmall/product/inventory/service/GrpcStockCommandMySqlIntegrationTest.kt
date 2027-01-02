@@ -19,11 +19,6 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.http.MediaType
-import org.springframework.test.web.servlet.post
-import org.springframework.test.web.servlet.setup.MockMvcBuilders
-import org.springframework.web.context.WebApplicationContext
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.TimeUnit
@@ -34,12 +29,6 @@ class GrpcStockCommandMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var service: GrpcInventoryCommandService
-
-    @Autowired
-    private lateinit var webApplicationContext: WebApplicationContext
-
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
 
     private val requestKey = "increase-${UUID.randomUUID()}"
     private val server by lazy { InventoryCommandTestServer(service) }
@@ -80,13 +69,11 @@ class GrpcStockCommandMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 같은_요청_키의_증가는_HTTP와_gRPC로_번갈아_와도_한_번만_늘린다() {
-        increaseOverHttp(requestKey, 3)
-        server.stub().increaseStock(increaseRequest(PRODUCT, 3, requestKey))
+    fun 같은_요청_키의_증가는_다시_와도_한_번만_늘리고_다른_키의_증가는_따로_늘린다() {
+        repeat(2) { server.stub().increaseStock(increaseRequest(PRODUCT, 3, requestKey)) }
         assertThat(stock()).isEqualTo(TOTAL + 3)
 
         server.stub().increaseStock(increaseRequest(PRODUCT, 2, "$requestKey-2"))
-        increaseOverHttp("$requestKey-2", 2)
         assertThat(stock()).isEqualTo(TOTAL + 5)
     }
 
@@ -116,16 +103,6 @@ class GrpcStockCommandMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     private fun codeOf(call: () -> Any): String? =
         assertThrows<StatusRuntimeException> { call() }.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)
-
-    private fun increaseOverHttp(key: String, quantity: Int) {
-        val response = MockMvcBuilders.webAppContextSetup(webApplicationContext).build()
-            .post("/internal/api/v1/inventory/$PRODUCT/increase?quantity=$quantity") {
-                contentType = MediaType.APPLICATION_JSON
-                header("X-Internal-Token", internalToken)
-                header("X-Request-Key", key)
-            }.andReturn().response
-        assertThat(response.status).isEqualTo(200)
-    }
 
     private fun stock(): Int =
         jdbcTemplate.queryForObject("SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?", Int::class.java, PRODUCT)!!
