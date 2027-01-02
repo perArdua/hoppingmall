@@ -72,7 +72,8 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
             transactionalEventPublisher,
             objectMapper,
             TransactionTemplate(transactionManager),
-            mock()
+            mock(),
+            paymentReturnRecorder = mock()
         )
     }
 

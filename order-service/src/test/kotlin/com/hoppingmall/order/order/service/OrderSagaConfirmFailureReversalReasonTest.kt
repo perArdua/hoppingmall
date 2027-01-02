@@ -82,7 +82,8 @@ class OrderSagaConfirmFailureReversalReasonTest {
             ObjectMapper(),
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
         val order = Order.create(buyerId = 10L, totalAmount = BigDecimal("50000"))
         order.updateStatus(OrderStatus.PAYING)

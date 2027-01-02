@@ -43,6 +43,7 @@ class RefundControllerTest {
 
     private val buyerPrincipal = UserPrincipal.of(1L, "BUYER")
     private val sellerPrincipal = UserPrincipal.of(5L, "SELLER")
+    private val adminPrincipal = UserPrincipal.of(99L, "ADMIN")
 
     private fun createRefundResponse(
         id: Long = 1L,
@@ -89,11 +90,18 @@ class RefundControllerTest {
     fun 환불을_단건_조회한다() {
         val response = createRefundResponse()
 
-        whenever(refundQueryService.getRefund(1L, 1L)).thenReturn(response)
+        whenever(refundQueryService.getRefund(1L, 1L, false)).thenReturn(response)
 
         val result = controller.getRefund(1L, buyerPrincipal)
 
         assertThat(result.data!!.id).isEqualTo(1L)
+    }
+
+    @Test
+    fun 관리자가_환불을_단건_조회하면_관리자라고_알린다() {
+        whenever(refundQueryService.getRefund(1L, 99L, true)).thenReturn(createRefundResponse())
+
+        assertThat(controller.getRefund(1L, adminPrincipal).data!!.id).isEqualTo(1L)
     }
 
     @Test
@@ -143,6 +151,16 @@ class RefundControllerTest {
         val result = controller.rejectRefund(1L, request, sellerPrincipal).body!!
 
         assertThat(result.data!!.status).isEqualTo(RefundStatus.REJECTED)
+    }
+
+    @Test
+    fun 관리자가_승인하거나_거절하면_관리자라고_알린다() {
+        val request = RefundApprovalRequest(rejectionReason = "사유 불충분")
+        whenever(refundCommandService.approveRefund(1L, 99L, true)).thenReturn(createRefundResponse(status = RefundStatus.COMPLETED))
+        whenever(refundCommandService.rejectRefund(1L, 99L, request, true)).thenReturn(createRefundResponse(status = RefundStatus.REJECTED))
+
+        assertThat(controller.approveRefund(1L, adminPrincipal).body!!.data!!.status).isEqualTo(RefundStatus.COMPLETED)
+        assertThat(controller.rejectRefund(1L, request, adminPrincipal).body!!.data!!.status).isEqualTo(RefundStatus.REJECTED)
     }
 
     @Test

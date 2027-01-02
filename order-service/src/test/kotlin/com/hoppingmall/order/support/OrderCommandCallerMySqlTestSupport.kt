@@ -21,6 +21,7 @@ import com.hoppingmall.order.order.service.OrderSagaConsumer
 import com.hoppingmall.order.order.service.OrderTimeoutScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.order.service.StockRestorationDelivery
+import com.hoppingmall.order.order.service.PaymentReturnRecorder
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.port.CommandCallee
@@ -70,6 +71,7 @@ import java.nio.charset.StandardCharsets
     ReservationFence::class,
     OrderSagaConsumer::class,
     StockRestorationRecorder::class,
+    PaymentReturnRecorder::class,
     StockRestorationDelivery::class,
     GrpcPaymentCommandTransport::class,
     OrderCommandCallerMySqlTestSupport.TestConfig::class
@@ -213,6 +215,6 @@ abstract class OrderCommandCallerMySqlTestSupport : MySqlJpaTestSupport() {
         const val PRODUCT_A = 100L
         const val PRODUCT_B = 200L
         private val CALLER_TABLES =
-            listOf("cart_items", "idempotency_records", "stock_restorations", "saga_event_log_steps", "saga_event_logs")
+            listOf("cart_items", "idempotency_records", "stock_restorations", "payment_returns", "saga_event_log_steps", "saga_event_logs")
     }
 }

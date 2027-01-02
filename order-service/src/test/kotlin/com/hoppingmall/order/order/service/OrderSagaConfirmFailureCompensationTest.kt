@@ -86,6 +86,8 @@ class OrderSagaConfirmFailureCompensationTest {
         transactionId = "txn-744"
     )
 
+    private val paymentReturnRecorder = mock<PaymentReturnRecorder>()
+
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer { invocation ->
@@ -104,7 +106,8 @@ class OrderSagaConfirmFailureCompensationTest {
             objectMapper,
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder
         )
         order = Order.create(buyerId = 10L, totalAmount = BigDecimal("50000"))
         order.updateStatus(OrderStatus.PAYING)
@@ -153,6 +156,15 @@ class OrderSagaConfirmFailureCompensationTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         verify(orderRepository).cancelPreparingShipping(1L)
+    }
+
+    @Test
+    fun 확정_실패로_결제_완료_주문을_취소하면_결제_취소를_다시_요청할_행을_남긴다() {
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(false)
+
+        consumer.handlePaymentCompleted("{}")
+
+        verify(paymentReturnRecorder).record(1L)
     }
 
     @Test

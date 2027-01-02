@@ -57,17 +57,6 @@ interface OrderRepository : JpaRepository<Order, Long> {
         SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
         FROM Refund r
         WHERE r.orderId = :orderId
-        AND r.status <> com.hoppingmall.order.refund.enum.RefundStatus.REJECTED
-        AND r.deletedAt IS NULL
-    """
-    )
-    fun hasUnrejectedRefund(@Param("orderId") orderId: Long): Boolean
-
-    @Query(
-        """
-        SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
-        FROM Refund r
-        WHERE r.orderId = :orderId
         AND r.status = com.hoppingmall.order.refund.enum.RefundStatus.COMPLETED
         AND r.deletedAt IS NULL
     """

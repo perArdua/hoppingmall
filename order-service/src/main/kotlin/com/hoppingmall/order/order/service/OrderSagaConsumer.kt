@@ -31,7 +31,8 @@ class OrderSagaConsumer(
     private val objectMapper: ObjectMapper,
     private val kafkaEventMapper: KafkaEventMapper,
     private val transactionTemplate: TransactionTemplate,
-    private val sagaCompensationMetrics: SagaCompensationMetrics
+    private val sagaCompensationMetrics: SagaCompensationMetrics,
+    private val paymentReturnRecorder: PaymentReturnRecorder
 ) {
     private val logger = LoggerFactory.getLogger(OrderSagaConsumer::class.java)
 
@@ -108,6 +109,7 @@ class OrderSagaConsumer(
     }
 
     private fun requestLatePaymentCancellation(event: PaymentCompletedEvent) {
+        paymentReturnRecorder.record(event.orderId)
         transactionalEventPublisher.publishEvent(
             aggregateType = "Order",
             aggregateId = event.orderId.toString(),
@@ -211,6 +213,7 @@ class OrderSagaConsumer(
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(event.orderId)
             restorationRecorded = stockRestorationRecorder.recordForSagaCancel(event.orderId)
+            paymentReturnRecorder.record(event.orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",

@@ -17,6 +17,8 @@ import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.order.shipping.service.ShippingQueryServiceImpl
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -45,7 +47,8 @@ class ShippingSelfOrderAccessTest {
 
     private val shippingController = ShippingController(
         ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
+            paidPaymentQueryPort(), stubTransactionManager()
         ),
         ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )
@@ -66,6 +69,7 @@ class ShippingSelfOrderAccessTest {
         )
         ReflectionTestUtils.setField(shipping, "id", SHIPPING_ID)
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
+        whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
         whenever(shippingRepository.save(any<Shipping>())).thenReturn(shipping)

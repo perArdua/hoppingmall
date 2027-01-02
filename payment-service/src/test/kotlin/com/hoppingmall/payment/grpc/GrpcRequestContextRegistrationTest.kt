@@ -6,6 +6,7 @@ import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.exception.PaymentNotFoundException
 import com.hoppingmall.payment.payment.service.PaymentCommandService
+import com.hoppingmall.payment.payment.service.PaymentStatusReader
 import io.grpc.CallOptions
 import io.grpc.ClientInterceptors
 import io.grpc.ManagedChannel
@@ -205,6 +206,7 @@ class GrpcRequestContextRegistrationTest {
             }
         }
         context.registerBean(PaymentRepository::class.java, Supplier { repository })
+        context.registerBean(PaymentStatusReader::class.java, Supplier { mock<PaymentStatusReader>() })
         context.registerBean(PaymentCommandService::class.java, Supplier { paymentCommandService })
         context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         val scanned = PaymentServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
