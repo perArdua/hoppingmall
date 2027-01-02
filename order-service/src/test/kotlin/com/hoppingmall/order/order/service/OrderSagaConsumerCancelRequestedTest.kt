@@ -100,7 +100,8 @@ class OrderSagaConsumerCancelRequestedTest {
             objectMapper,
             KafkaEventMapper(objectMapper),
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
         resultConsumer = OrderCancellationResultConsumer(
             orderRepository,
@@ -109,7 +110,8 @@ class OrderSagaConsumerCancelRequestedTest {
             transactionalEventPublisher,
             objectMapper,
             transactionTemplate,
-            mock()
+            mock(),
+            paymentReturnRecorder = mock()
         )
     }
 

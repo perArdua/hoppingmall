@@ -71,6 +71,7 @@ import java.util.concurrent.atomic.AtomicBoolean
     OrderStockReservation::class,
     OrderCancellation::class,
     StockRestorationRecorder::class,
+    PaymentReturnRecorder::class,
     StockRestorationDelivery::class,
     OrderCreationCheck::class,
     OrderSagaConsumer::class,

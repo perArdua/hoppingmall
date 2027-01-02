@@ -72,7 +72,7 @@ class PartialRefundSagaCancelStockMySqlIntegrationTest : StockRestoreMySqlTestSu
             SagaCancel.TIMEOUT -> SagaTimeoutScheduler(
                 sagaEventLogRepository, orderRepository,
                 paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
-                stockRestorationRecorder, stockRestorationDelivery
+                stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
             ).checkTimedOutSagas()
             SagaCancel.CONFIRM_REFUSED -> {
                 productServer.answerNext(Answer.NOT_CONFIRMED)

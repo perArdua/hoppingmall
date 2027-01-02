@@ -1,5 +1,9 @@
 package com.hoppingmall.order.grpc
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.order.port.PaymentCancelAnswerServer
 import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.cancelled
 import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.failure
@@ -22,6 +26,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
 import java.time.Duration
 
 @DisplayName("결제 취소를 gRPC로 보내는 어댑터")
@@ -89,6 +94,24 @@ class GrpcPaymentCommandAdapterTest {
         assertThat(payment.timeLeft).hasSize(2).allSatisfy {
             assertThat(it).isBetween(Duration.ofMillis(4_500), Duration.ofSeconds(5))
         }
+    }
+
+    @Test
+    fun 실패를_대신_답할_때는_스택_없이_이유만_한_줄로_남긴다() {
+        val logger = LoggerFactory.getLogger(GrpcPaymentCommandAdapter::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+
+        try {
+            adapter.cancelPaymentFallback(ORDER_ID, PaymentNotCancellableException("REFUNDED"))
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        val event = appender.list.single()
+        assertThat(event.level).isEqualTo(Level.WARN)
+        assertThat(event.formattedMessage).contains("orderId=$ORDER_ID", "REFUNDED")
+        assertThat(event.throwableProxy).isNull()
     }
 
     private fun failureOfCancel(): Throwable {

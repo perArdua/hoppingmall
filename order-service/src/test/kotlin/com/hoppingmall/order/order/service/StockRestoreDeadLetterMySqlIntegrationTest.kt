@@ -353,7 +353,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
-        stockRestorationRecorder, stockRestorationDelivery
+        stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
     )
 
     private fun saveTimedOutSaga(orderId: Long) {

@@ -73,7 +73,8 @@ class SagaTimeoutSchedulerTest {
             transactionTemplate,
             sagaCompensationMetrics,
             mock(),
-            mock()
+            mock(),
+            paymentReturnRecorder = mock()
         )
     }
 

@@ -25,7 +25,8 @@ class OrderCancellationResultConsumer(
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val objectMapper: ObjectMapper,
     private val transactionTemplate: TransactionTemplate,
-    private val paymentQueryPort: PaymentQueryPort
+    private val paymentQueryPort: PaymentQueryPort,
+    private val paymentReturnRecorder: PaymentReturnRecorder
 ) {
     private val logger = LoggerFactory.getLogger(OrderCancellationResultConsumer::class.java)
 
@@ -130,6 +131,12 @@ class OrderCancellationResultConsumer(
             val order = orderRepository.findByIdOrNull(orderId)
             if (order == null) {
                 logger.error("주문을 찾을 수 없음: orderId=$orderId")
+                return@execute false
+            }
+
+            if (order.status == OrderStatus.CANCELLED) {
+                paymentReturnRecorder.record(orderId)
+                logger.warn("이미 취소된 주문의 결제 취소 실패, 결제가 취소될 때까지 다시 요청: orderId=$orderId, eventId=$eventId, 사유=$reason")
                 return@execute false
             }
 

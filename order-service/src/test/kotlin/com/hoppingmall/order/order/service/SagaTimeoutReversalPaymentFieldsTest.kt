@@ -86,7 +86,8 @@ class SagaTimeoutReversalPaymentFieldsTest {
             transactionTemplate,
             sagaCompensationMetrics,
             stockRestorationRecorder,
-            stockRestorationDelivery
+            stockRestorationDelivery,
+            paymentReturnRecorder = mock()
         )
     }
 

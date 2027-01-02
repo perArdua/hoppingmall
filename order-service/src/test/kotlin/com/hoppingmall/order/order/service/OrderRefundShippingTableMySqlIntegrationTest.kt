@@ -4,6 +4,7 @@ import com.hoppingmall.common.BusinessException
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.port.PaymentCancelAnswerServer
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
 import com.hoppingmall.order.refund.domain.Refund
@@ -26,6 +27,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
@@ -43,6 +45,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("주문 하나의 결제·취소·환불·배송을 상황마다 정한 표 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -66,10 +69,15 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     private val sent = CopyOnWriteArrayList<String>()
 
+    private val moneyReturned = AtomicInteger()
+
+    @Volatile
+    private var paymentStatus: String? = null
+
     private val sagaTimeoutScheduler by lazy {
         SagaTimeoutScheduler(
             sagaEventLogRepository, orderRepository, paymentQueryPort, transactionalEventPublisher,
-            TransactionTemplate(transactionManager), sagaCompensationMetrics, stockRestorationRecorder, stockRestorationDelivery
+            TransactionTemplate(transactionManager), sagaCompensationMetrics, stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
         )
     }
 
@@ -89,10 +97,26 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     @ParameterizedTest
     @EnumSource(Request::class)
-    fun 사람이_부르는_일과_주문_닫기는_모든_상황에서_답이_정해져_있다(request: Request) {
+    fun 사람이_부르는_일과_취소_결과와_주문_닫기는_모든_상황에서_답이_정해져_있다(request: Request) {
         val covered = ROWS.filter { it.cell.startsWith("R-") && it.steps.first().event in request.events }.flatMap { it.situations }
 
         assertThat(covered).containsAll(SITUATIONS)
+    }
+
+    @Test
+    fun 표의_모든_칸은_행이_있거나_확인하는_다른_테스트가_적혀_있다() {
+        val withRow = cells().mapNotNull { CELL_NUMBER.find(it)?.value }.toSet()
+
+        assertThat(CELLS_OF_TABLE - withRow - CELLS_TESTED_ELSEWHERE.keys).`as`("행도 없고 확인하는 테스트도 적지 않은 칸").isEmpty()
+        assertThat(CELLS_TESTED_ELSEWHERE.keys.filter { it in withRow || it !in CELLS_OF_TABLE }).`as`("행이 있거나 표에 없는데 다른 테스트를 적은 칸").isEmpty()
+        assertThat(withRow - CELLS_OF_TABLE).`as`("표에 없는 칸의 행").isEmpty()
+    }
+
+    @Test
+    fun 행이_여러_개인_칸은_적어_둔_행_수와_같아_한_행만_사라져도_알_수_있다() {
+        val counts = ROWS.groupingBy { CELL_NUMBER.find(it.cell)!!.value }.eachCount().filterValues { it > 1 }
+
+        assertThat(counts).isEqualTo(CELLS_WITH_SEVERAL_ROWS)
     }
 
     private fun play(situation: Situation, row: Row): Outcome {
@@ -102,7 +126,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         } else {
             row.steps.map { codeOf { fire(it.event, orderId) } }
         }
-        return Outcome(codes, stateOf(orderId), restoration(orderId) != null, sent.toList())
+        return Outcome(codes, stateOf(orderId), restoration(orderId) != null, sent.toList(), moneyReturned.get())
     }
 
     private fun playOverlapped(orderId: Long, first: Event, second: Event): List<String?> {
@@ -132,6 +156,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             save(situation)
         }!!
         givenPaymentOf(orderId, situation.payment)
+        givenPaymentAnswersCancel(situation.payment)
         sent.clear()
         return orderId
     }
@@ -215,6 +240,25 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         doAnswer { status }.whenever(paymentQueryPort).findStatusAfterRunningChange(orderId)
     }
 
+    private fun givenPaymentAnswersCancel(status: String?) {
+        paymentStatus = status
+        moneyReturned.set(0)
+        paymentServer.answers { observer ->
+            val answer = when (paymentStatus) {
+                "SUCCESS" -> PaymentCancelAnswerServer.cancelled()
+                "CANCELLED" -> PaymentCancelAnswerServer.cancelled(already = true)
+                "PENDING" -> PaymentCancelAnswerServer.pending()
+                "REFUNDED" -> PaymentCancelAnswerServer.notCancellable("REFUNDED")
+                else -> PaymentCancelAnswerServer.noPayment()
+            }
+            if (paymentStatus == "SUCCESS") {
+                paymentStatus = "CANCELLED"
+                moneyReturned.incrementAndGet()
+            }
+            answer(observer)
+        }
+    }
+
     private fun givenPaymentUnavailable(orderId: Long) {
         val unavailable = PaymentQueryUnavailableException("결제 응답 없음", RuntimeException())
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findByOrderId(orderId)
@@ -241,6 +285,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 expireOrder(orderId)
             }
             Event.SAGA_TIMEOUT -> sagaTimeoutScheduler.checkTimedOutSagas()
+            Event.TIME_PASSES -> runPaymentReturnWhenDue()
             Event.CANCEL -> orderCommandService.cancelOrder(BUYER_ID, orderId)
             Event.CLOSE -> internalOrderCloseService.close(orderId)
             Event.REQUEST -> request(orderId, RefundReason.CHANGE_OF_MIND, PRODUCT_A to 1)
@@ -323,7 +368,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     enum class Event {
         PAYMENT_COMPLETED, PAYMENT_CANCELLED, STOCK_REFUSED, CANCEL_DONE, CANCEL_FAILED,
-        ORDER_TIMEOUT, ORDER_TIMEOUT_AFTER_RETRIES, SAGA_TIMEOUT,
+        ORDER_TIMEOUT, ORDER_TIMEOUT_AFTER_RETRIES, SAGA_TIMEOUT, TIME_PASSES,
         CANCEL, CLOSE,
         REQUEST, REQUEST_DEFECT, REQUEST_ALL_OF_A, REQUEST_ALL_OF_B, REQUEST_WHOLE_ORDER, REQUEST_LATE, REQUEST_DEFECT_LATE,
         APPROVE, APPROVE_AS_ADMIN, REJECT, REJECT_AGAIN, REJECT_AS_ADMIN,
@@ -334,6 +379,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     enum class Request(vararg val events: Event) {
         CANCEL(Event.CANCEL),
+        RECEIVE_CANCEL_DONE(Event.CANCEL_DONE),
+        RECEIVE_CANCEL_FAILED(Event.CANCEL_FAILED),
         REQUEST_REFUND(Event.REQUEST, Event.REQUEST_DEFECT),
         REGISTER_SHIPPING(Event.REGISTER),
         START_SHIPPING(Event.START),
@@ -372,7 +419,13 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         fun added(status: String) = copy(refunds = refunds + status)
     }
 
-    data class Outcome(val codes: List<String?>, val state: State, val stockRestored: Boolean, val sent: List<String>)
+    data class Outcome(
+        val codes: List<String?>,
+        val state: State,
+        val stockRestored: Boolean,
+        val sent: List<String>,
+        val moneyReturned: Int
+    )
 
     class Step(val event: Event, val code: String? = null)
 
@@ -383,9 +436,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         val overlapped: Boolean,
         private val stockRestored: Boolean,
         private val sent: List<String>,
+        private val moneyReturned: Int,
         private val end: State.() -> State
     ) {
-        fun expected(situation: Situation) = Outcome(steps.map { it.code }, situation.state.end(), stockRestored, sent)
+        fun expected(situation: Situation) = Outcome(steps.map { it.code }, situation.state.end(), stockRestored, sent, moneyReturned)
     }
 
     companion object {
@@ -443,11 +497,16 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             ) { order("CANCELLED").shipping("CANCELLED") },
             row("R-06", at(5..20) + at(23, 24), +Event.PAYMENT_COMPLETED),
             row("R-07", at(21, 22), +Event.PAYMENT_COMPLETED, sent = listOf(CANCEL_ASKED)),
+            row("R-07", at(21) + at(22).paid("PENDING"), +Event.PAYMENT_COMPLETED, +Event.TIME_PASSES, sent = listOf(CANCEL_ASKED)),
+            row(
+                "R-07", at(22).paid("SUCCESS"), +Event.PAYMENT_COMPLETED, +Event.TIME_PASSES, sent = listOf(CANCEL_ASKED), moneyReturned = 1
+            ),
 
             row("R-08", at(1), +Event.CANCEL, stock = true) { order("CANCELLED") },
             row("R-08", at(1).map { it.copy(order = "CREATED") }, +Event.CANCEL, stock = true) { order("CANCELLED") },
             row("R-09", at(2), +Event.CANCEL, stock = true) { order("CANCELLED") },
-            row("R-10", at(3, 4), +Event.CANCEL, stock = true) { order("CANCELLED") },
+            row("R-10", at(3), +Event.CANCEL, stock = true, moneyReturned = 1) { order("CANCELLED") },
+            row("R-10", at(4), +Event.CANCEL, stock = true) { order("CANCELLED") },
             row("R-11", at(5, 6, 11), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row("R-12", at(7), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row("R-13", at(8), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED").answered("REJECTED:주문 취소") },
@@ -472,8 +531,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-30", at(19).paid("SUCCESS"), +Event.CANCEL_FAILED) { order("CANCEL_FAILED") },
             row("R-30", at(19).paid("CANCELLED"), +Event.CANCEL_FAILED, stock = true) { order("CANCELLED") },
             row("R-31", at(20), +Event.CANCEL_FAILED),
-            row("R-33", at(1..18) + at(21..24), +Event.CANCEL_DONE),
-            row("R-33", at(1..18) + at(21, 23, 24), +Event.CANCEL_FAILED),
+            row("R-32", at(22).paid("SUCCESS"), +Event.CANCEL_FAILED, +Event.TIME_PASSES, moneyReturned = 1),
+            row("R-32", at(22).paid("PENDING"), +Event.CANCEL_FAILED, +Event.TIME_PASSES),
+            row("R-33", at(1..18) + at(21..24), +Event.CANCEL_DONE, +Event.TIME_PASSES),
+            row("R-33", at(1..18) + at(21, 23, 24), +Event.CANCEL_FAILED, +Event.TIME_PASSES),
 
             row("R-34", at(1, 2, 4), +Event.ORDER_TIMEOUT, stock = true) { order("CANCELLED") },
             row("R-35", at(3), +Event.ORDER_TIMEOUT),
@@ -481,12 +542,20 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-37", at(19).paid("SUCCESS"), +Event.ORDER_TIMEOUT, sent = listOf(CANCEL_ASKED)),
             row("R-37", at(19).paid("SUCCESS"), +Event.ORDER_TIMEOUT_AFTER_RETRIES) { order("CANCEL_FAILED") },
             row("R-38", at(5) + at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
-            row("R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING), +Event.SAGA_TIMEOUT),
+            row(
+                "R-38", at(5) + at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES,
+                stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
+            ) { closed("CANCELLED") },
+            row("R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES),
 
             row("R-40", at(5).shipping(null), +Event.PAYMENT_COMPLETED, +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
-            row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_REFUSED),
-            row("R-43", at(9, 10, 14, 18, 19) + at(21..24), +Event.STOCK_REFUSED),
+            row(
+                "R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES,
+                stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
+            ) { closed("CANCELLED") },
+            row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
+            row("R-43", at(9, 10, 14, 18, 19) + at(21..24), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
 
             row("R-44", at(6, 8, 9).shipping(null, "PREPARING"), +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-44", at(6).shipping(null, "PREPARING"), +Event.REQUEST_WHOLE_ORDER, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
@@ -572,7 +641,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-101", at(19).paid("SUCCESS"), +Event.CANCEL_FAILED, +Event.CANCEL_FAILED) { order("CANCEL_FAILED") },
 
             row("P-05 가", at(3), +Event.PAYMENT_COMPLETED, +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { order("CANCEL_REQUESTED") },
-            row("P-05 나", at(3), +Event.CANCEL, +Event.PAYMENT_COMPLETED, stock = true, sent = listOf(CANCEL_ASKED)) { order("CANCELLED") },
+            row(
+                "P-05 나", at(3), +Event.CANCEL, +Event.PAYMENT_COMPLETED, +Event.TIME_PASSES,
+                stock = true, sent = listOf(CANCEL_ASKED), moneyReturned = 1
+            ) { order("CANCELLED") },
             row("P-06 가", at(3), +Event.PAYMENT_COMPLETED, +Event.ORDER_TIMEOUT) { order("PAID") },
             row("P-06 나", at(3), +Event.ORDER_TIMEOUT, +Event.PAYMENT_COMPLETED) { order("PAID") },
             row("P-08 가", at(4), +Event.PAYMENT_COMPLETED, +Event.PAYMENT_CANCELLED, stock = true) { order("CANCELLED") },
@@ -675,6 +747,15 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             ) { order("CANCELLED") },
             row("P-30 가", at(19), +Event.CANCEL_DONE, +Event.CANCEL_FAILED, stock = true) { order("CANCELLED") },
             row("P-30 나", at(19), +Event.CANCEL_FAILED, +Event.CANCEL_DONE, stock = true) { order("CANCELLED") },
+
+            row(
+                "P-31 가", at(22).paid("SUCCESS"), +Event.PAYMENT_COMPLETED, +Event.CANCEL_FAILED, +Event.CANCEL_FAILED, +Event.TIME_PASSES,
+                sent = listOf(CANCEL_ASKED), moneyReturned = 1
+            ),
+            row(
+                "P-31 나", at(22).paid("SUCCESS"), +Event.PAYMENT_COMPLETED, +Event.TIME_PASSES, +Event.CANCEL_FAILED, +Event.TIME_PASSES,
+                sent = listOf(CANCEL_ASKED), moneyReturned = 1
+            ),
 
             row("P-32 가", at(5), +Event.PAYMENT_COMPLETED, +Event.SAGA_TIMEOUT),
             row(
@@ -796,6 +877,55 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("P-60", at(12), +Event.FAIL_SHIPPING, Event.DELIVER refused "SHP003") { order("PAID").shipping("FAILED") }
         )
 
+        private val CELL_NUMBER = Regex("^[RP]-\\d+")
+
+        private val CELLS_OF_TABLE: Set<String> = ((1..102).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
+
+        private val CELLS_WITH_SEVERAL_ROWS: Map<String, Int> = listOf(
+            2 to listOf(
+                "R-08", "R-10", "R-13", "R-30", "R-32", "R-33", "R-38", "R-41", "R-44", "R-47", "R-49", "R-52",
+                "R-61", "R-62", "R-73", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "P-05", "P-06",
+                "P-08", "P-14", "P-15", "P-16", "P-21", "P-22", "P-26", "P-27", "P-29", "P-30", "P-31", "P-32",
+                "P-33", "P-34", "P-36", "P-37", "P-38", "P-42", "P-47", "P-48", "P-52"
+            ),
+            3 to listOf(
+                "R-07", "R-37", "R-54", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
+            ),
+            4 to listOf(
+                "R-101", "P-17", "P-24", "P-25", "P-41"
+            ),
+            5 to listOf(
+                "P-23", "P-28", "P-60"
+            ),
+            8 to listOf(
+                "P-49"
+            )
+        ).flatMap { (count, cells) -> cells.map { it to count } }.toMap()
+
+        private val CELLS_TESTED_ELSEWHERE: Map<String, String> = listOf(
+            listOf("R-01", "R-02", "R-03") to "payment-service PaymentOrderCheckTest, PaymentDuplicateOrderMySqlIntegrationTest",
+            listOf("R-19", "R-23") to "payment-service PaymentDirectCancelOrderStatusTest",
+            listOf("R-20", "R-21", "R-22") to "payment-service PaymentCommandServiceImplTest",
+            listOf("R-36", "P-04") to "payment-service StalePendingPaymentMySqlIntegrationTest",
+            listOf("R-91", "R-92") to "payment-service RefundStockRestoreMySqlIntegrationTest, RefundLocalOperationServiceTest",
+            listOf("R-93") to "payment-service RefundOfCancelledPaymentTest",
+            listOf("R-94", "R-102") to "hoppingmall-dlq DLQBulkRetryMySqlTransactionTest, DLQMultiInstanceRetryTest",
+            listOf("R-99") to StockRestorationMySqlIntegrationTest::class.java.simpleName,
+            listOf("R-100") to StockRestoreAcrossEventsMySqlIntegrationTest::class.java.simpleName,
+            listOf("P-01") to "payment-service PaymentDuplicateOrderMySqlIntegrationTest",
+            listOf("P-02") to OrderPayingCancellationMySqlIntegrationTest::class.java.simpleName,
+            listOf("P-03", "P-09", "P-10") to "payment-service PaymentCancelByOrderMySqlIntegrationTest",
+            listOf("P-07", "P-11") to "payment-service PaymentDirectCancelOrderStatusTest",
+            listOf("P-12", "P-55") to "payment-service RefundDuringPaymentCancelMySqlIntegrationTest",
+            listOf("P-13") to PaidOrderCancelStockRestoreMySqlIntegrationTest::class.java.simpleName,
+            listOf("P-19", "P-56") to "payment-service PointRefundBeforeEarnMySqlIntegrationTest",
+            listOf("P-53") to "payment-service RefundCompletionConcurrentMySqlIntegrationTest",
+            listOf("P-54") to "payment-service RefundPointReclaimMySqlIntegrationTest",
+            listOf("P-57") to StockRestorationOverlapMySqlIntegrationTest::class.java.simpleName,
+            listOf("P-58") to StockRestoreDeadLetterMySqlIntegrationTest::class.java.simpleName,
+            listOf("P-61") to "만나지 않는 짝이라 확인할 것이 없다"
+        ).flatMap { (cells, test) -> cells.map { it to test } }.toMap()
+
         @JvmStatic
         fun cells(): List<String> = ROWS.map { it.cell }.distinct()
 
@@ -808,10 +938,11 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             overlapped: Boolean = false,
             stock: Boolean = false,
             sent: List<String> = emptyList(),
+            moneyReturned: Int = 0,
             end: State.() -> State = { this }
         ): Row {
             require(situations.isNotEmpty()) { "$cell: 상황이 없다" }
-            return Row(cell, situations, steps.toList(), overlapped, stock, sent, end)
+            return Row(cell, situations, steps.toList(), overlapped, stock, sent, moneyReturned, end)
         }
 
         private fun situations(
