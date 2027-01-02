@@ -27,7 +27,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
@@ -92,11 +91,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             }
         }
 
-        if (cell in CELLS_STILL_DIFFERENT) {
-            assertThat(differences).`as`("%s: 표와 같아졌으면 CELLS_STILL_DIFFERENT에서 지운다", cell).isNotEmpty()
-        } else {
-            assertThat(differences).`as`(cell).isEmpty()
-        }
+        assertThat(differences).`as`(cell).isEmpty()
     }
 
     @ParameterizedTest
@@ -105,11 +100,6 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         val covered = ROWS.filter { it.cell.startsWith("R-") && it.steps.first().event in request.events }.flatMap { it.situations }
 
         assertThat(covered).containsAll(SITUATIONS)
-    }
-
-    @Test
-    fun 아직_다른_칸은_모두_표에_있는_칸이다() {
-        assertThat(cells()).containsAll(CELLS_STILL_DIFFERENT)
     }
 
     @Test
@@ -239,6 +229,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         doAnswer { payment }.whenever(paymentQueryPort).findByOrderId(orderId)
         doAnswer { payment }.whenever(paymentQueryPort).findByOrderIdOrThrowIfUnavailable(orderId)
         doAnswer { payment }.whenever(paymentQueryPort).findById(PAYMENT_ID)
+        doAnswer { status }.whenever(paymentQueryPort).findStatusAfterRunningChange(orderId)
     }
 
     private fun givenPaymentAnswersCancel(status: String?) {
@@ -265,6 +256,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findByOrderId(orderId)
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findByOrderIdOrThrowIfUnavailable(orderId)
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findById(PAYMENT_ID)
+        doAnswer { throw unavailable }.whenever(paymentQueryPort).findStatusAfterRunningChange(orderId)
     }
 
     private fun fire(event: Event, orderId: Long) {
@@ -452,10 +444,6 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         private const val CANCEL_ASKED = "PaymentCancellationRequested"
         private const val REVERSAL_ASKED = "PaymentReversalRequested"
         private const val REFUND_DONE = "RefundCompleted"
-
-        private val CELLS_STILL_DIFFERENT = setOf(
-            "R-05", "R-74", "R-75", "R-87", "P-15 나"
-        )
 
         private val WAITING_FOR_SHIPMENT = listOf(null, "PREPARING", "CANCELLED", "FAILED")
         private val NOT_MOVING = listOf(null, "CANCELLED", "FAILED")

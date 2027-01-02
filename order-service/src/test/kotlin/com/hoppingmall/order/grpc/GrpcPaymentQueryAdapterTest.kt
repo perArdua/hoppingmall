@@ -5,6 +5,8 @@ import com.hoppingmall.payment.grpc.PaymentIdRequest
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
 import com.hoppingmall.payment.grpc.PaymentResponse
+import com.hoppingmall.payment.grpc.PaymentStatusResponse
+import io.grpc.Context
 import io.grpc.ManagedChannel
 import io.grpc.Server
 import io.grpc.Status
@@ -86,6 +88,21 @@ class GrpcPaymentQueryAdapterTest {
         assertThat(adapter().findById(PAYMENT_ID)).isNull()
     }
 
+    @Test
+    fun 진행_중인_변경을_기다리는_조회는_주문_id를_보내고_결제_쪽이_3초를_기다려도_끊기지_않을_기한을_준다() {
+        assertThat(adapter().findStatusAfterRunningChange(ORDER_ID)).isEqualTo("CANCELLED")
+
+        assertThat(service.requestedOrderIds).containsExactly(ORDER_ID)
+        assertThat(service.remainingMillis).isBetween(4_000L, 5_000L)
+    }
+
+    @Test
+    fun 진행_중인_변경을_기다리는_조회도_결제가_없으면_null이다() {
+        service.failure = Status.NOT_FOUND
+
+        assertThat(adapter().findStatusAfterRunningChange(ORDER_ID)).isNull()
+    }
+
     private fun adapter() = GrpcPaymentQueryAdapter(PaymentQueryServiceGrpc.newBlockingStub(channel))
 
     private fun payment() = PaymentResponse.newBuilder()
@@ -110,17 +127,29 @@ class GrpcPaymentQueryAdapterTest {
         @Volatile
         var failure: Status? = null
 
+        @Volatile
+        var remainingMillis = 0L
+
         override fun findPaymentByOrderId(request: PaymentOrderIdRequest, responseObserver: StreamObserver<PaymentResponse>) {
             requestedOrderIds.add(request.orderId)
-            reply(responseObserver)
+            reply(responseObserver, response)
         }
 
         override fun findPaymentById(request: PaymentIdRequest, responseObserver: StreamObserver<PaymentResponse>) {
             requestedPaymentIds.add(request.paymentId)
-            reply(responseObserver)
+            reply(responseObserver, response)
         }
 
-        private fun reply(responseObserver: StreamObserver<PaymentResponse>) {
+        override fun findPaymentStatusAfterRunningChange(
+            request: PaymentOrderIdRequest,
+            responseObserver: StreamObserver<PaymentStatusResponse>
+        ) {
+            requestedOrderIds.add(request.orderId)
+            remainingMillis = Context.current().deadline!!.timeRemaining(TimeUnit.MILLISECONDS)
+            reply(responseObserver, PaymentStatusResponse.newBuilder().setStatus("CANCELLED").build())
+        }
+
+        private fun <T> reply(responseObserver: StreamObserver<T>, response: T) {
             val failed = failure
             if (failed != null) {
                 responseObserver.onError(failed.asRuntimeException())

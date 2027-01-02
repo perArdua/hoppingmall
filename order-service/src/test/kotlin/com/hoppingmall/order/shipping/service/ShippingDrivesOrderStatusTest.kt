@@ -22,6 +22,8 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -52,7 +54,8 @@ class ShippingDrivesOrderStatusTest {
     private val transactionalEventPublisher: TransactionalEventPublisher = mock()
 
     private val shippingService = ShippingCommandServiceImpl(
-        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
+        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
+        paidPaymentQueryPort(), stubTransactionManager()
     )
     private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)
@@ -80,6 +83,7 @@ class ShippingDrivesOrderStatusTest {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(orderRepository.lockById(ORDER_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.lockOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
+        whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
         whenever(shippingRepository.save(any<Shipping>())).thenAnswer { it.arguments[0] as Shipping }
@@ -112,6 +116,21 @@ class ShippingDrivesOrderStatusTest {
         verify(transactionalEventPublisher).publishEvent(
             any(), any(), eq("SHIPPING_DELIVEREDNotificationRequested"), any(), any(), any()
         )
+    }
+
+    @Test
+    fun 배송_중에_환불로_닫힌_주문도_도착하면_구매자에게_배송_완료_알림이_한_번_나간다() {
+        changeShippingStatus(ShippingStatus.IN_TRANSIT)
+        order.completeRefund()
+
+        changeShippingStatus(ShippingStatus.DELIVERED)
+
+        assertThat(order.status).isEqualTo(OrderStatus.REFUNDED)
+        val eventData = argumentCaptor<Map<String, Any>>()
+        verify(transactionalEventPublisher).publishEvent(
+            any(), any(), eq("SHIPPING_DELIVEREDNotificationRequested"), eventData.capture(), any(), eq(BUYER_ID.toString())
+        )
+        assertThat(eventData.firstValue["userId"]).isEqualTo(BUYER_ID)
     }
 
     @Test

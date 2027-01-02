@@ -93,6 +93,18 @@ class RefundQueryServiceImplTest {
     }
 
     @Test
+    fun 관리자는_구매자나_판매자가_아니어도_환불의_사유와_상품을_조회한다() {
+        val refund = createRefund()
+        whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
+        whenever(refundItemRepository.findByRefundId(1L)).thenReturn(listOf(createRefundItem()))
+
+        val result = service.getRefund(1L, 999L, isAdmin = true)
+
+        assertThat(result.reason).isEqualTo(refund.reason)
+        assertThat(result.items.map { it.productName }).containsExactly("테스트 상품")
+    }
+
+    @Test
     fun 관련없는_사용자가_환불_조회_시_예외가_발생한다() {
         val refund = createRefund()
 

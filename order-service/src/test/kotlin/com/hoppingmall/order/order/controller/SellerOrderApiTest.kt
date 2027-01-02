@@ -18,6 +18,7 @@ import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
+import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -46,6 +47,7 @@ import org.springframework.data.domain.SliceImpl
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 @DisplayName("판매자 주문 목록·상세 API")
@@ -95,6 +97,12 @@ class SellerOrderApiTest {
 
     @MockitoBean
     private lateinit var transactionTemplate: TransactionTemplate
+
+    @MockitoBean
+    private lateinit var transactionManager: PlatformTransactionManager
+
+    @MockitoBean
+    private lateinit var paymentQueryPort: PaymentQueryPort
 
     @MockitoBean
     private lateinit var tracer: Tracer

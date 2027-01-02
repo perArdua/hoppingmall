@@ -7,7 +7,7 @@ import com.hoppingmall.dlq.exception.DLQErrorCode
 enum class DLQRetryOutcome(val errorCode: DLQErrorCode?) {
     SUCCEEDED(null),
     NOT_FOUND(DLQErrorCode.DLQ_MESSAGE_NOT_FOUND),
-    NOT_PENDING(DLQErrorCode.DLQ_MESSAGE_NOT_PENDING),
+    NOT_RETRYABLE(DLQErrorCode.DLQ_MESSAGE_NOT_RETRYABLE),
     IN_PROGRESS(DLQErrorCode.DLQ_RETRY_IN_PROGRESS),
     FAILED(DLQErrorCode.DLQ_MESSAGE_FAILED),
     RESCHEDULED(DLQErrorCode.DLQ_RETRY_UNAVAILABLE);

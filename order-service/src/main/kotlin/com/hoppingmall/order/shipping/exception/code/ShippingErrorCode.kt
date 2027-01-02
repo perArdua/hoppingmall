@@ -15,4 +15,6 @@ enum class ShippingErrorCode(
     SHIPPING_RECIPIENT_NOT_ALLOWED("SHP005", "배송지가 있는 주문의 배송 등록에는 받는 사람 값을 보낼 수 없습니다.", HttpStatus.BAD_REQUEST),
     SHIPPING_SELF_ORDER("SHP006", "자기 주문의 배송은 등록하거나 바꿀 수 없습니다.", HttpStatus.FORBIDDEN),
     SHIPPING_ORDER_REFUNDED("SHP007", "전체 환불된 주문이라 배송할 수 없습니다.", HttpStatus.CONFLICT),
+    SHIPPING_PAYMENT_NOT_VALID("SHP008", "결제가 취소되었거나 완료되지 않은 주문이라 배송을 시작할 수 없습니다. 상품을 보내지 말고 주문이 취소되는지 확인해 주세요.", HttpStatus.CONFLICT),
+    SHIPPING_PAYMENT_UNAVAILABLE("SHP009", "결제 상태를 지금 확인할 수 없어 배송을 시작하지 않았습니다. 잠시 후 다시 시도해 주세요.", HttpStatus.SERVICE_UNAVAILABLE),
 }

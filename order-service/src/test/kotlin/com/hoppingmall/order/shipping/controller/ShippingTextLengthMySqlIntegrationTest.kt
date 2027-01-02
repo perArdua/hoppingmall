@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.order.shipping.service.ShippingQueryService
 import com.hoppingmall.order.support.MySqlJpaTestSupport
@@ -53,6 +54,9 @@ class ShippingTextLengthMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     @MockitoBean
     private lateinit var transactionalEventPublisher: TransactionalEventPublisher
+
+    @MockitoBean
+    private lateinit var paymentQueryPort: PaymentQueryPort
 
     private val objectMapper: ObjectMapper = Jackson2ObjectMapperBuilder.json()
         .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)

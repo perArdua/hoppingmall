@@ -8,6 +8,7 @@ import com.hoppingmall.order.grpc.OrderSummaryResponse
 import com.hoppingmall.payment.grpc.GrpcOrderSummaryQueryAdapter
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.service.PaymentCommandService
+import com.hoppingmall.payment.payment.service.PaymentStatusReader
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
@@ -250,6 +251,7 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
             context.registerBean(GrpcClientRequestContextConfig::class.java, Supplier { GrpcClientRequestContextConfig() })
             context.registerBean(GrpcClientCallConfig::class.java, Supplier { GrpcClientCallConfig() })
             context.registerBean(PaymentRepository::class.java, Supplier { mock<PaymentRepository>() })
+            context.registerBean(PaymentStatusReader::class.java, Supplier { mock<PaymentStatusReader>() })
             context.registerBean(PaymentCommandService::class.java, Supplier { mock<PaymentCommandService>() })
             context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {

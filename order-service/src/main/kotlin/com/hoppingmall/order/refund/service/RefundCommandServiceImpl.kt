@@ -246,10 +246,6 @@ class RefundCommandServiceImpl(
             orderRepository.lockById(requested.orderId)
             val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
 
-            if (!isAdmin && refund.sellerId != approverId) {
-                throw RefundAccessDeniedException()
-            }
-
             refund.approve(approverId)
 
             val order = orderRepository.findByIdOrNull(refund.orderId) ?: throw OrderNotFoundException()

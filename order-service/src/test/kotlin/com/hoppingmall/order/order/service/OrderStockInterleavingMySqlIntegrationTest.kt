@@ -372,6 +372,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     private fun startShipping(orderId: Long) {
+        givenPayment(orderId, "SUCCESS")
         shippingCommandService.updateStatusByOrder(SELLER_ID, orderId, OrderStatus.SHIPPED, false)
     }
 
