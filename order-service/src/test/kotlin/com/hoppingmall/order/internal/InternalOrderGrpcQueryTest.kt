@@ -161,17 +161,21 @@ class InternalOrderGrpcQueryTest {
     fun 완료_환불은_저장소가_준_순서와_금액을_그대로_준다() {
         whenever(refundItemRepository.findSettlementRefundsBySellerAndPeriod(any(), any(), any())).thenReturn(
             listOf(
-                refund(1L, BigDecimal("50000.00")), refund(2L, BigDecimal("-3000.00")),
+                refund(1L, BigDecimal("50000.00"), BigDecimal("3E+3")), refund(2L, BigDecimal("-3000.00")),
                 refund(3L, BigDecimal("1E+4")), refund(4L, BigDecimal("50000.00"))
             )
         )
 
         assertThat(runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest()) }).isEqualTo(
             completedRefundListResponse {
-                refunds += listOf(1L to "50000.00", 2L to "-3000.00", 3L to "10000", 4L to "50000.00").map { (id, amount) ->
+                refunds += listOf(
+                    Triple(1L, "50000.00", "3000"), Triple(2L, "-3000.00", "0"),
+                    Triple(3L, "10000", "0"), Triple(4L, "50000.00", "0")
+                ).map { (id, amount, fee) ->
                     completedRefundResponse {
                         refundId = id
                         refundAmount = amount
+                        returnShippingFee = fee
                     }
                 }
             }
@@ -238,9 +242,10 @@ class InternalOrderGrpcQueryTest {
         productName = "상품 $id", productPrice = price, quantity = quantity, reservationId = reservationId
     ).also { ReflectionTestUtils.setField(it, "id", id) }
 
-    private fun refund(id: Long, amount: BigDecimal) = object : SettlementRefundProjection {
+    private fun refund(id: Long, amount: BigDecimal, fee: BigDecimal = BigDecimal.ZERO) = object : SettlementRefundProjection {
         override val refundId = id
         override val saleAmount = amount
+        override val returnShippingFee = fee
     }
 
     companion object {

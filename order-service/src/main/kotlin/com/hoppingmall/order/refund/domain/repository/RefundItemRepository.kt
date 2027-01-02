@@ -67,7 +67,8 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
     @Query(
         value = """
             SELECT r.id AS refundId,
-                   SUM(ri.product_price * ri.quantity) - r.return_shipping_fee AS saleAmount
+                   SUM(ri.product_price * ri.quantity) - r.return_shipping_fee AS saleAmount,
+                   r.return_shipping_fee AS returnShippingFee
             FROM refunds r
             JOIN refund_items ri ON ri.refund_id = r.id AND ri.deleted_at IS NULL
             JOIN orders o ON o.id = r.order_id AND o.deleted_at IS NULL
@@ -99,6 +100,7 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
 interface SettlementRefundProjection {
     val refundId: Long
     val saleAmount: BigDecimal
+    val returnShippingFee: BigDecimal
 }
 
 interface RefundedQuantityProjection {

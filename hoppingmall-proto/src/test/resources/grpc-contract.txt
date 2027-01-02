@@ -91,6 +91,7 @@ field hoppingmall.order.SellerPeriodRequest.period_end = 3 singular string
 message hoppingmall.order.CompletedRefundResponse
 field hoppingmall.order.CompletedRefundResponse.refund_id = 1 singular int64
 field hoppingmall.order.CompletedRefundResponse.refund_amount = 2 singular string
+field hoppingmall.order.CompletedRefundResponse.return_shipping_fee = 3 singular string
 
 message hoppingmall.order.CompletedRefundListResponse
 field hoppingmall.order.CompletedRefundListResponse.refunds = 1 repeated hoppingmall.order.CompletedRefundResponse
