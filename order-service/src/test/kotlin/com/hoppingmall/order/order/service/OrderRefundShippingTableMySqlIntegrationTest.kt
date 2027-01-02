@@ -24,6 +24,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.support.ProductStockServer
+import com.hoppingmall.order.support.SeveralShippingsPerOrder
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -105,6 +106,23 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
     }
 
     @ParameterizedTest
+    @EnumSource(TwoSellers::class)
+    fun 판매자가_둘인_주문도_상황과_들어온_일마다_정한_상태와_거절_코드로_끝난다(situation: TwoSellers) {
+        SeveralShippingsPerOrder.allow(jdbcTemplate) {
+            val differences = SellerEvent.entries.mapNotNull { event ->
+                val orderId = prepare(situation)
+                val code = codeOf { fire(event, orderId) }
+                val actual = code ?: stateOfTwoSellers(orderId)
+                val expected = situation.changes[event] ?: situation.refusals[event]
+                if (actual == expected && (code == null || stateOfTwoSellers(orderId) == situation.state)) null
+                else "$event\n  표: $expected\n  실제: $actual, ${stateOfTwoSellers(orderId)}"
+            }
+
+            assertThat(differences).`as`("$situation ${situation.state}").isEmpty()
+        }
+    }
+
+    @ParameterizedTest
     @EnumSource(Request::class)
     fun 사람이_부르는_일과_취소_결과와_주문_닫기는_모든_상황에서_답이_정해져_있다(request: Request) {
         val covered = ROWS.filter { it.cell.startsWith("R-") && it.steps.first().event in request.events }.flatMap { it.situations }
@@ -157,6 +175,61 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         throw AssertionError("뒤에 온 일이 15초 안에 끝나지도 잠금을 기다리지도 않았다")
     }
 
+    private fun prepare(situation: TwoSellers): Long {
+        val orderId = prepare(at(6).shipping(null).first())
+        jdbcTemplate.update("UPDATE order_items SET seller_id = ? WHERE order_id = ? AND product_id = ?", OTHER_SELLER_ID, orderId, PRODUCT_B)
+        listOf(SELLER_ID to situation.shippingOfA, OTHER_SELLER_ID to situation.shippingOfB).forEach { (sellerId, status) ->
+            if (status != null) saveShipping(orderId, status, sellerId)
+        }
+        if (situation.isBRefunded) {
+            saveRefund(orderId, RecordedRefund.ALL_OF_B_DONE)
+            jdbcTemplate.update("UPDATE refunds SET seller_id = ? WHERE order_id = ?", OTHER_SELLER_ID, orderId)
+        }
+        jdbcTemplate.update(
+            "UPDATE orders SET status = ?, delivered_at = ? WHERE id = ?",
+            situation.order, LocalDateTime.now().takeIf { situation.order == "DELIVERED" }, orderId
+        )
+        return orderId
+    }
+
+    private fun fire(event: SellerEvent, orderId: Long) {
+        when (event) {
+            SellerEvent.CANCEL -> fire(Event.CANCEL, orderId)
+            SellerEvent.CLOSE -> fire(Event.CLOSE, orderId)
+            SellerEvent.REFUND_A -> fire(Event.REQUEST_ALL_OF_A, orderId)
+            SellerEvent.REFUND_B -> request(orderId, RefundReason.CHANGE_OF_MIND, PRODUCT_B to QUANTITY_B)
+            SellerEvent.REGISTER_A -> register(orderId, SELLER_ID)
+            SellerEvent.REGISTER_B -> register(orderId, OTHER_SELLER_ID)
+            SellerEvent.START_A -> moveShippingOf(SELLER_ID, orderId, ShippingStatus.IN_TRANSIT)
+            SellerEvent.START_B -> moveShippingOf(OTHER_SELLER_ID, orderId, ShippingStatus.IN_TRANSIT)
+            SellerEvent.DELIVER_A -> moveShippingOf(SELLER_ID, orderId, ShippingStatus.DELIVERED)
+            SellerEvent.DELIVER_B -> moveShippingOf(OTHER_SELLER_ID, orderId, ShippingStatus.DELIVERED)
+            SellerEvent.FAIL_A -> moveShippingOf(SELLER_ID, orderId, ShippingStatus.FAILED)
+            SellerEvent.FAIL_B -> moveShippingOf(OTHER_SELLER_ID, orderId, ShippingStatus.FAILED)
+            SellerEvent.CANCEL_SHIPPING_A -> moveShippingOf(SELLER_ID, orderId, ShippingStatus.CANCELLED)
+            SellerEvent.CANCEL_SHIPPING_B -> moveShippingOf(OTHER_SELLER_ID, orderId, ShippingStatus.CANCELLED)
+        }
+    }
+
+    private fun register(orderId: Long, sellerId: Long) {
+        shippingCommandService.createShipping(
+            sellerId, ShippingCreateRequest(orderId, "택배", "T-NEW", "받는 사람", "010-0000-0000", "서울"), false
+        )
+    }
+
+    private fun moveShippingOf(sellerId: Long, orderId: Long, status: ShippingStatus) {
+        val shippingId = jdbcTemplate.queryForList(
+            "SELECT id FROM shippings WHERE order_id = ? AND seller_id = ?", Long::class.java, orderId, sellerId
+        ).singleOrNull()
+        shippingCommandService.updateShippingStatus(sellerId, shippingId ?: 0L, ShippingStatusUpdateRequest(status), false)
+    }
+
+    private fun stateOfTwoSellers(orderId: Long): String {
+        val shippings = jdbcTemplate.queryForList("SELECT seller_id, status FROM shippings WHERE order_id = ?", orderId)
+            .associate { (it["seller_id"] as Number).toLong() to it["status"] }
+        return "${orderStatus(orderId)} ${shippings[SELLER_ID]} ${shippings[OTHER_SELLER_ID]}"
+    }
+
     private fun prepare(situation: Situation): Long {
         givenPublishers()
         val orderId = TransactionTemplate(transactionManager).execute {
@@ -204,14 +277,14 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         }
     }
 
-    private fun saveShipping(orderId: Long, status: String) {
+    private fun saveShipping(orderId: Long, status: String, sellerId: Long? = null) {
         shippingRepository.saveAndFlush(
             Shipping.create(
                 orderId = orderId, buyerId = BUYER_ID, carrierName = "택배", trackingNumber = "T-$orderId",
-                recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울"
+                recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울", sellerId = sellerId
             )
         )
-        jdbcTemplate.update("UPDATE shippings SET status = ? WHERE order_id = ?", status, orderId)
+        jdbcTemplate.update("UPDATE shippings SET status = ? WHERE order_id = ? AND seller_id <=> ?", status, orderId, sellerId)
     }
 
     private fun saveSaga(orderId: Long, stock: Stock) {
@@ -324,9 +397,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             Event.REJECT -> reject(orderId, SELLER_ID, "첫 사유")
             Event.REJECT_AGAIN -> reject(orderId, SELLER_ID, "둘째 사유")
             Event.REJECT_AS_ADMIN -> reject(orderId, ADMIN_ID, "첫 사유")
-            Event.REGISTER -> shippingCommandService.createShipping(
-                SELLER_ID, ShippingCreateRequest(orderId, "택배", "T-NEW", "받는 사람", "010-0000-0000", "서울"), false
-            )
+            Event.REGISTER -> register(orderId, SELLER_ID)
             Event.START -> moveShipping(orderId, ShippingStatus.IN_TRANSIT)
             Event.START_WITHOUT_PAYMENT_ANSWER -> {
                 givenPaymentUnavailable(orderId)
@@ -396,6 +467,89 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         infix fun refused(code: String) = Step(this, code)
     }
 
+    enum class SellerEvent {
+        CANCEL, CLOSE, REFUND_A, REFUND_B, REGISTER_A, REGISTER_B, START_A, START_B,
+        DELIVER_A, DELIVER_B, FAIL_A, FAIL_B, CANCEL_SHIPPING_A, CANCEL_SHIPPING_B
+    }
+
+    enum class TwoSellers(
+        val order: String,
+        val shippingOfA: String?,
+        val shippingOfB: String?,
+        val changes: Map<SellerEvent, String>,
+        vararg refused: Pair<String, List<SellerEvent>>,
+        val isBRefunded: Boolean = false
+    ) {
+        A_SENT(
+            "SHIPPED", "IN_TRANSIT", null,
+            mapOf(
+                SellerEvent.REFUND_A to "SHIPPED IN_TRANSIT null",
+                SellerEvent.REFUND_B to "SHIPPED IN_TRANSIT null",
+                SellerEvent.REGISTER_B to "SHIPPED IN_TRANSIT PREPARING",
+                SellerEvent.DELIVER_A to "SHIPPED DELIVERED null",
+                SellerEvent.FAIL_A to "PAID FAILED null"
+            ),
+            "ORD018" to listOf(SellerEvent.CANCEL),
+            "ORD003" to listOf(SellerEvent.REGISTER_A),
+            "SHP001" to listOf(SellerEvent.START_B, SellerEvent.DELIVER_B, SellerEvent.FAIL_B, SellerEvent.CANCEL_SHIPPING_B),
+            "SHP003" to listOf(SellerEvent.START_A, SellerEvent.CANCEL_SHIPPING_A),
+            "RFD014" to listOf(SellerEvent.CLOSE)
+        ),
+        A_ARRIVED(
+            "SHIPPED", "DELIVERED", null,
+            mapOf(
+                SellerEvent.REFUND_A to "SHIPPED DELIVERED null",
+                SellerEvent.REFUND_B to "DELIVERED DELIVERED null",
+                SellerEvent.REGISTER_B to "SHIPPED DELIVERED PREPARING"
+            ),
+            "ORD018" to listOf(SellerEvent.CANCEL),
+            "ORD003" to listOf(SellerEvent.REGISTER_A),
+            "SHP001" to listOf(SellerEvent.START_B, SellerEvent.DELIVER_B, SellerEvent.FAIL_B, SellerEvent.CANCEL_SHIPPING_B),
+            "SHP003" to listOf(SellerEvent.START_A, SellerEvent.DELIVER_A, SellerEvent.FAIL_A, SellerEvent.CANCEL_SHIPPING_A),
+            "RFD014" to listOf(SellerEvent.CLOSE)
+        ),
+        A_ARRIVED_AND_B_REFUNDED(
+            "DELIVERED", "DELIVERED", null,
+            mapOf(SellerEvent.REFUND_A to "DELIVERED DELIVERED null"),
+            "ORD003" to listOf(SellerEvent.CANCEL, SellerEvent.REGISTER_A, SellerEvent.REGISTER_B),
+            "RFD008" to listOf(SellerEvent.REFUND_B),
+            "SHP001" to listOf(SellerEvent.START_B, SellerEvent.DELIVER_B, SellerEvent.FAIL_B, SellerEvent.CANCEL_SHIPPING_B),
+            "SHP003" to listOf(SellerEvent.START_A, SellerEvent.DELIVER_A, SellerEvent.FAIL_A, SellerEvent.CANCEL_SHIPPING_A),
+            "RFD014" to listOf(SellerEvent.CLOSE),
+            isBRefunded = true
+        ),
+        A_FAILED_AND_B_SENT(
+            "SHIPPED", "FAILED", "IN_TRANSIT",
+            mapOf(
+                SellerEvent.REFUND_A to "SHIPPED FAILED IN_TRANSIT",
+                SellerEvent.REFUND_B to "SHIPPED FAILED IN_TRANSIT",
+                SellerEvent.REGISTER_A to "SHIPPED PREPARING IN_TRANSIT",
+                SellerEvent.DELIVER_B to "SHIPPED FAILED DELIVERED",
+                SellerEvent.FAIL_B to "PAID FAILED FAILED"
+            ),
+            "ORD018" to listOf(SellerEvent.CANCEL),
+            "SHP002" to listOf(SellerEvent.REGISTER_B),
+            "SHP003" to listOf(
+                SellerEvent.START_A, SellerEvent.DELIVER_A, SellerEvent.FAIL_A, SellerEvent.CANCEL_SHIPPING_A,
+                SellerEvent.START_B, SellerEvent.CANCEL_SHIPPING_B
+            ),
+            "RFD014" to listOf(SellerEvent.CLOSE)
+        ),
+        BOTH_ARRIVED(
+            "DELIVERED", "DELIVERED", "DELIVERED",
+            mapOf(SellerEvent.REFUND_A to "DELIVERED DELIVERED DELIVERED", SellerEvent.REFUND_B to "DELIVERED DELIVERED DELIVERED"),
+            "ORD003" to listOf(SellerEvent.CANCEL, SellerEvent.REGISTER_A, SellerEvent.REGISTER_B),
+            "SHP003" to listOf(
+                SellerEvent.START_A, SellerEvent.DELIVER_A, SellerEvent.FAIL_A, SellerEvent.CANCEL_SHIPPING_A,
+                SellerEvent.START_B, SellerEvent.DELIVER_B, SellerEvent.FAIL_B, SellerEvent.CANCEL_SHIPPING_B
+            ),
+            "RFD014" to listOf(SellerEvent.CLOSE)
+        );
+
+        val state = "$order $shippingOfA $shippingOfB"
+        val refusals: Map<SellerEvent, String> = refused.flatMap { (code, events) -> events.map { it to code } }.toMap()
+    }
+
     enum class Request(vararg val events: Event) {
         CANCEL(Event.CANCEL),
         RECEIVE_CANCEL_DONE(Event.CANCEL_DONE),
@@ -415,6 +569,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         PARTIAL_DONE("COMPLETED", 1, 0),
         WAITING("REQUESTED", 0, QUANTITY_B),
         REJECTED("REJECTED", 0, QUANTITY_B),
+        ALL_OF_B_DONE("COMPLETED", 0, QUANTITY_B),
         FULL_DONE("COMPLETED", QUANTITY_A, QUANTITY_B, full = true),
         FULL_WAITING("REQUESTED", QUANTITY_A, QUANTITY_B, full = true)
     }
@@ -463,6 +618,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     companion object {
         private const val SELLER_ID = 5L
+        private const val OTHER_SELLER_ID = 6L
         private const val ADMIN_ID = 1L
         private const val QUANTITY_A = 3
         private const val QUANTITY_B = 2
