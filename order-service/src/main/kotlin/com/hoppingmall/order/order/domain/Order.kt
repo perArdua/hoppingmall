@@ -2,6 +2,7 @@ package com.hoppingmall.order.order.domain
 
 import com.hoppingmall.common.BaseEntity
 import com.hoppingmall.common.EnumNameConverter
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import jakarta.persistence.*
@@ -20,13 +21,19 @@ class Order private constructor(
     @Column(nullable = false)
     val buyerId: Long,
 
-    @Convert(converter = OrderStatusConverter::class)
-    @Column(nullable = false, length = 32)
-    var status: OrderStatus = OrderStatus.CREATED,
-
     @Column(nullable = false, precision = 10, scale = 2)
     val totalAmount: BigDecimal
 ) : BaseEntity() {
+
+    @Convert(converter = OrderStatusConverter::class)
+    @Column(nullable = false, length = 32)
+    var status: OrderStatus = OrderStatus.CREATED
+        private set
+
+    @Convert(converter = OrderCancelReasonConverter::class)
+    @Column(length = 32)
+    var cancelReason: OrderCancelReason? = null
+        private set
 
     @Column(nullable = false)
     var cancelRetryCount: Int = 0
@@ -71,6 +78,16 @@ class Order private constructor(
     }
 
     fun updateStatus(newStatus: OrderStatus) {
+        require(newStatus != OrderStatus.CANCELLED) { "주문 취소는 이유를 받는 cancel로만 함" }
+        moveTo(newStatus)
+    }
+
+    fun cancel(reason: OrderCancelReason) {
+        moveTo(OrderStatus.CANCELLED)
+        cancelReason = reason
+    }
+
+    private fun moveTo(newStatus: OrderStatus) {
         val allowed = allowedTransitions[this.status] ?: emptySet()
         if (newStatus !in allowed) {
             throw OrderInvalidStatusException(this.status)
@@ -121,3 +138,5 @@ class Order private constructor(
 }
 
 class OrderStatusConverter : EnumNameConverter<OrderStatus>(OrderStatus::class.java)
+
+class OrderCancelReasonConverter : EnumNameConverter<OrderCancelReason>(OrderCancelReason::class.java)

@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.advanceTo
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -84,7 +85,7 @@ class OrderTerminalCheckCancelledMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private fun saveOrder(status: OrderStatus, daysAgo: Long, vararg reservationIds: String): Long {
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("10000"))
-        PATHS.getValue(status).forEach { order.updateStatus(it) }
+        PATHS.getValue(status).forEach { order.advanceTo(it) }
         if (status == OrderStatus.REFUNDED) order.completeRefund()
         val orderId = orderRepository.save(order).id!!
         reservationIds.forEachIndexed { index, reservationId ->

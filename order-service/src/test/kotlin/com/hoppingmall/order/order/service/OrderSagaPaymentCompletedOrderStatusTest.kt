@@ -10,8 +10,10 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.advanceTo
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
@@ -160,7 +162,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
         whenever(inventoryCommandPort.confirmReservations(listOf(RESERVATION_ID))).thenAnswer {
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
             true
         }
 
@@ -237,7 +239,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
 
     private fun givenOrder(vararg path: OrderStatus): Order {
         val order = Order.create(buyerId = 10L, totalAmount = BigDecimal("50000"))
-        path.forEach { order.updateStatus(it) }
+        path.forEach { order.advanceTo(it) }
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         return order
     }

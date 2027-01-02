@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.pendingStockRestorations
@@ -136,7 +137,7 @@ class OrderCancellationResultConsumerTest {
     fun 이미_취소된_주문의_결제_취소_실패는_다시_요청할_행을_남긴다() {
         val consumer = createConsumer()
         val order = createOrder(OrderStatus.CANCEL_REQUESTED)
-        order.updateStatus(OrderStatus.CANCELLED)
+        order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
         setupTransactionTemplate()
         whenever(orderRepository.findById(100L)).thenReturn(Optional.of(order))
 
@@ -180,7 +181,7 @@ class OrderCancellationResultConsumerTest {
     fun CANCEL_REQUESTED_아닌_주문은_스킵한다() {
         val consumer = createConsumer()
         val order = createOrder(OrderStatus.CANCEL_REQUESTED)
-        order.updateStatus(OrderStatus.CANCELLED)
+        order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
 
         setupTransactionTemplate()
         whenever(sagaEventLogRepository.findByEventId("cancel-completed-evt-4")).thenReturn(null)

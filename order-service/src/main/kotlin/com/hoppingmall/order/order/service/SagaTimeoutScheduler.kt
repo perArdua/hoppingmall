@@ -5,6 +5,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.port.PaymentQueryPort
@@ -88,7 +89,7 @@ class SagaTimeoutScheduler(
                 return@execute false
             }
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(OrderCancelReason.STOCK_CONFIRM_TIMED_OUT)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(orderId)
             restorationRecorded = stockRestorationRecorder.recordForSagaCancel(orderId)
@@ -110,6 +111,7 @@ class SagaTimeoutScheduler(
                 topic = KafkaTopics.PAYMENT_REVERSAL,
                 partitionKey = orderId.toString()
             )
+            transactionalEventPublisher.publishOrderCancelledNotification(orderId, order)
             true
         } ?: false
 

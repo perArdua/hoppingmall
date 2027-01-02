@@ -15,6 +15,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.advanceTo
 import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -148,7 +149,7 @@ class SellerOrderQueryMySqlIntegrationTest : MySqlJpaTestSupport() {
     private fun saveOrder(status: OrderStatus, vararg items: Pair<Long, String>, address: OrderShippingAddress? = null): Long {
         val total = items.fold(BigDecimal.ZERO) { acc, (_, price) -> acc + BigDecimal(price) }
         val order = Order.create(buyerId = BUYER_ID, totalAmount = total, shippingAddress = address)
-        PATHS.getValue(status).forEach { order.updateStatus(it) }
+        PATHS.getValue(status).forEach { order.advanceTo(it) }
         if (status == OrderStatus.REFUNDED) order.completeRefund()
         val orderId = orderRepository.save(order).id!!
         items.forEachIndexed { index, (sellerId, price) ->

@@ -3,6 +3,7 @@ package com.hoppingmall.order.order.service
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -65,7 +66,7 @@ class OrderTimeoutScheduler(
             logger.info("결제 대기 시간 초과 주문의 결제가 SUCCESS, 결제 완료 이벤트를 기다림: orderId={}", orderId)
             return
         }
-        if (orderCommandService.cancelPayingOrder(orderId)) {
+        if (orderCommandService.cancelPayingOrder(orderId, OrderCancelReason.PAYMENT_TIME_EXPIRED)) {
             logger.warn("결제 대기 시간 초과로 주문 취소: orderId={}, paymentStatus={}", orderId, payment?.status)
         }
     }
@@ -80,7 +81,7 @@ class OrderTimeoutScheduler(
             }
             when {
                 payment?.status == PAYMENT_CANCELLED -> {
-                    order.updateStatus(OrderStatus.CANCELLED)
+                    order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
                     stockRestorationRecorder.record(orderId)
                     logger.warn("취소 요청 시간 초과 주문의 결제가 이미 취소됨, 주문 취소: orderId={}", orderId)
                     true

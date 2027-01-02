@@ -131,18 +131,26 @@ class NotificationEventConsumerAfterCommitTest {
         assertThat(cache.get(USER_ID)).isNull()
     }
 
+    @Test
+    fun 시스템이_취소한_주문의_알림은_같은_이벤트가_다시_와도_한_행만_저장된다() {
+        repeat(2) { notificationEventConsumer.handleNotificationEvent(record("order-cancelled-1003", "ORDER_CANCELLED")) }
+
+        assertThat(notificationRepository.findAll().map { "${it.eventId}|${it.type}" })
+            .containsExactly("order-cancelled-1003|ORDER_CANCELLED")
+    }
+
     private fun newTransaction(): TransactionTemplate =
         TransactionTemplate(transactionManager).apply {
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
         }
 
-    private fun record(eventId: String): ConsumerRecord<String, Any> =
+    private fun record(eventId: String, type: String = "PAYMENT_COMPLETED"): ConsumerRecord<String, Any> =
         ConsumerRecord(
             "notification", 0, 0, "key",
             mapOf(
                 "eventId" to eventId,
                 "userId" to USER_ID,
-                "type" to "PAYMENT_COMPLETED",
+                "type" to type,
                 "title" to "결제 완료",
                 "content" to "결제가 완료되었습니다."
             )
