@@ -1,8 +1,8 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.internal.InternalInventoryController
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
+import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -23,9 +23,6 @@ import java.util.concurrent.atomic.AtomicLong
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @TestPropertySource(properties = ["inventory.mode=bucket", "inventory.bucket.count=8", "inventory.semaphore.permits=64"])
 class ConcurrentReservationConfirmMySqlIntegrationTest : MySqlIntegrationTestSupport() {
-
-    @Autowired
-    private lateinit var controller: InternalInventoryController
 
     @Autowired
     private lateinit var inventoryCommandService: InventoryCommandService
@@ -142,7 +139,11 @@ class ConcurrentReservationConfirmMySqlIntegrationTest : MySqlIntegrationTestSup
     }
 
     private fun confirm(reservationIds: List<String>): Boolean =
-        controller.confirmReservations(reservationIds).body!!.confirmed
+        try {
+            inventoryCommandService.confirmReservations(reservationIds)
+        } catch (e: ReservationConfirmFailedException) {
+            false
+        }
 
     private fun confirmWhileFirstConfirmHolds(first: List<String>, second: List<String>, rollback: Boolean = false): Boolean {
         var answer: Boolean? = null

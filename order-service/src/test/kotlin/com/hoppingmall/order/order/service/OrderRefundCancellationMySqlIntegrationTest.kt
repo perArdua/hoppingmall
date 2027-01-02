@@ -1,8 +1,8 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.BusinessException
-import com.hoppingmall.common.GlobalExceptionHandler
-import com.hoppingmall.order.internal.InternalOrderController
+import com.hoppingmall.order.internal.InternalOrderCloseService
+import com.hoppingmall.order.internal.InternalOrderCloseService.OrderClosing
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -25,9 +25,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.post
-import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import java.math.BigDecimal
 
 @DisplayName("환불된 주문의 취소와 끝 상태 MySQL 통합 테스트")
@@ -38,7 +35,7 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
     private lateinit var orderCommandService: OrderCommandServiceImpl
 
     @Autowired
-    private lateinit var internalOrderController: InternalOrderController
+    private lateinit var internalOrderCloseService: InternalOrderCloseService
 
     @Autowired
     private lateinit var orderRepository: OrderRepository
@@ -49,15 +46,10 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
     @Autowired
     private lateinit var refundRepository: RefundRepository
 
-    private lateinit var mockMvc: MockMvc
-
     @BeforeEach
     fun setUp() {
         jdbcTemplate.update("DELETE FROM refund_items")
         jdbcTemplate.update("DELETE FROM refunds")
-        mockMvc = MockMvcBuilders.standaloneSetup(internalOrderController)
-            .setControllerAdvice(GlobalExceptionHandler())
-            .build()
     }
 
     @Test
@@ -65,7 +57,7 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val orderId = saveOrder("PAID")
         saveRefund(orderId, complete = true, full = true)
 
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
 
         assertThat(orderStatus(orderId)).isEqualTo("REFUNDED")
     }
@@ -75,7 +67,7 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val orderId = saveOrder("SHIPPED")
         saveRefund(orderId, complete = true, full = true)
 
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
 
         assertThat(orderStatus(orderId)).isEqualTo("REFUNDED")
     }
@@ -85,18 +77,18 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val orderId = saveOrder("DELIVERED")
         saveRefund(orderId, complete = true, full = true)
 
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
 
         assertThat(orderStatus(orderId)).isEqualTo("REFUNDED")
     }
 
     @Test
-    fun 내부_취소_입구를_두_번_불러도_200이고_REFUNDED_그대로다() {
+    fun 내부_취소_입구를_두_번_불러도_이미_닫혔다고_답하고_REFUNDED_그대로다() {
         val orderId = saveOrder("DELIVERED")
         saveRefund(orderId, complete = true, full = true)
 
-        internalCancel(orderId).andExpect { status { isOk() } }
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.ALREADY_CLOSED)
 
         assertThat(orderStatus(orderId)).isEqualTo("REFUNDED")
     }
@@ -135,7 +127,7 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
     fun REFUNDED_주문은_사용자가_취소할_수_없다() {
         val orderId = saveOrder("PAID")
         saveRefund(orderId, complete = true, full = true)
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
 
         assertThatThrownBy { orderCommandService.cancelOrder(BUYER_ID, orderId) }
             .isInstanceOf(OrderInvalidStatusException::class.java)
@@ -146,14 +138,11 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
     }
 
     @Test
-    fun 완료된_전체_환불이_없는_PAID_SHIPPED_DELIVERED_주문은_내부_취소_입구가_409_RFD014로_거절하고_상태를_그대로_둔다() {
+    fun 완료된_전체_환불이_없는_PAID_SHIPPED_DELIVERED_주문은_내부_취소_입구가_RFD014로_거절하고_상태를_그대로_둔다() {
         listOf("PAID", "SHIPPED", "DELIVERED").forEach { before ->
             val orderId = saveOrder(before)
 
-            internalCancel(orderId).andExpect {
-                status { isConflict() }
-                jsonPath("$.code") { value("RFD014") }
-            }
+            assertRefusedAsRefundIncomplete(orderId)
 
             assertThat(orderStatus(orderId)).isEqualTo(before)
         }
@@ -166,7 +155,7 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
             "UPDATE orders SET delivered_at = ? WHERE id = ?", java.time.LocalDateTime.now().minusYears(1), orderId
         )
 
-        internalCancel(orderId).andExpect { status { isConflict() } }
+        assertRefusedAsRefundIncomplete(orderId)
 
         assertThat(orderStatus(orderId)).isEqualTo("DELIVERED")
     }
@@ -178,8 +167,8 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val pendingFull = saveOrder("DELIVERED")
         saveRefund(pendingFull, complete = false, full = true)
 
-        internalCancel(partial).andExpect { status { isConflict() } }
-        internalCancel(pendingFull).andExpect { status { isConflict() } }
+        assertRefusedAsRefundIncomplete(partial)
+        assertRefusedAsRefundIncomplete(pendingFull)
 
         assertThat(orderStatus(partial)).isEqualTo("DELIVERED")
         assertThat(orderStatus(pendingFull)).isEqualTo("DELIVERED")
@@ -190,13 +179,17 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val orderId = saveOrder("DELIVERED")
         saveRefund(orderId, complete = true, full = true)
 
-        internalCancel(orderId).andExpect { status { isOk() } }
+        assertThat(internalCancel(orderId)).isEqualTo(OrderClosing.CLOSED)
 
         assertThat(orderStatus(orderId)).isEqualTo("REFUNDED")
     }
 
-    private fun internalCancel(orderId: Long) =
-        mockMvc.post("/internal/api/v1/orders/$orderId/cancel")
+    private fun internalCancel(orderId: Long): OrderClosing = internalOrderCloseService.close(orderId)
+
+    private fun assertRefusedAsRefundIncomplete(orderId: Long) {
+        assertThatThrownBy { internalCancel(orderId) }
+            .isInstanceOfSatisfying(BusinessException::class.java) { assertThat(it.errorCode.code).isEqualTo("RFD014") }
+    }
 
     private fun saveOrder(status: String): Long {
         val orderId = orderRepository.saveAndFlush(Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("30000"))).id!!

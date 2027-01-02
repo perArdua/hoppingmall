@@ -1,5 +1,7 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
+import com.hoppingmall.order.grpc.SellerPeriodRequest
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -12,6 +14,7 @@ import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -21,13 +24,14 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @DisplayName("정산용 완료 환불 조회 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     @Autowired
-    private lateinit var internalOrderController: InternalOrderController
+    private lateinit var grpc: GrpcOrderQueryService
 
     @Autowired
     private lateinit var orderRepository: OrderRepository
@@ -213,9 +217,15 @@ class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("12000.00"))
     }
 
-    private fun deductions(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> =
-        internalOrderController.getCompletedRefunds(SELLER_ID, from, to).body!!
-            .map { it.id to it.refundAmount.setScale(2) }
+    private fun deductions(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> {
+        val request = SellerPeriodRequest.newBuilder()
+            .setSellerUserId(SELLER_ID)
+            .setPeriodStart(from.format(DateTimeFormatter.ISO_DATE_TIME))
+            .setPeriodEnd(to.format(DateTimeFormatter.ISO_DATE_TIME))
+            .build()
+        return runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(request) }.refundsList
+            .map { it.refundId to BigDecimal(it.refundAmount).setScale(2) }
+    }
 
     private fun order(status: String, updatedAt: LocalDateTime): Long {
         val id = orderRepository.saveAndFlush(Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("30000"))).id!!
