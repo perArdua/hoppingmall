@@ -344,6 +344,27 @@ class DLQCommandServiceTest {
             assertEquals(2, result.successCount)
             assertEquals(0, result.failureCount)
         }
+
+        @Test
+        fun 토픽별_일괄_재처리는_남은_건수만큼_FAILED도_다시_돌린다() {
+            val pending = createDLQMessage(id = 1L, topic = "payment", status = DLQStatus.PENDING)
+            val failed = createDLQMessage(id = 2L, topic = "payment", status = DLQStatus.FAILED, retryCount = 3)
+            whenever(dlqMessageRepository.findByOriginalTopicAndStatusOrderByCreatedAtDesc(
+                "payment", DLQStatus.PENDING, PageRequest.of(0, 5)
+            )).thenReturn(PageImpl(listOf(pending)))
+            whenever(dlqMessageRepository.findByOriginalTopicAndStatusOrderByLastRetryAtAscIdAsc(
+                "payment", DLQStatus.FAILED, PageRequest.of(0, 4)
+            )).thenReturn(listOf(failed))
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(pending))
+            whenever(dlqMessageRepository.findById(2L)).thenReturn(Optional.of(failed))
+            whenever(dlqMessagePublisher.publish(any(), any(), any())).thenReturn(true)
+
+            val result = dlqCommandService.retryDLQMessagesByTopic("payment", 5)
+
+            assertEquals(2, result.totalAttempted)
+            assertEquals(2, result.successCount)
+            assertEquals(DLQStatus.PROCESSED, failed.status)
+        }
     }
 
     @Nested
