@@ -1,6 +1,7 @@
 package com.hoppingmall.common.grpc
 
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -17,14 +18,7 @@ class VanishingPeerRelay(private val targetPort: Int) : AutoCloseable {
     val acceptedConnections: Int
         get() = connections.size
 
-    init {
-        thread(isDaemon = true) {
-            while (!listener.isClosed) {
-                val accepted = runCatching { listener.accept() }.getOrNull() ?: break
-                connections.add(Connection(accepted, Socket(LOOPBACK, targetPort)))
-            }
-        }
-    }
+    private val acceptor = thread(isDaemon = true) { runCatching { while (true) accept(listener.accept()) } }
 
     fun stopForwardingOpenConnections() {
         connections.forEach { it.forwarding.set(false) }
@@ -32,13 +26,25 @@ class VanishingPeerRelay(private val targetPort: Int) : AutoCloseable {
 
     override fun close() {
         listener.close()
+        acceptor.join(ACCEPTOR_END_LIMIT_MS)
         connections.forEach { it.reset() }
+        check(!acceptor.isAlive) { "중계가 연결 받기를 끝내지 않아 포트 ${port}가 아직 열려 있다" }
+    }
+
+    private fun accept(client: Socket) {
+        val connection = Connection(client, Socket())
+        connections.add(connection)
+        thread(isDaemon = true) { connection.forwardTo(targetPort) }
     }
 
     private class Connection(private val client: Socket, private val server: Socket) {
         val forwarding = AtomicBoolean(true)
 
-        init {
+        fun forwardTo(port: Int) {
+            runCatching { server.connect(InetSocketAddress(LOOPBACK, port), CONNECT_LIMIT_MS) }.onFailure {
+                reset()
+                return
+            }
             forward(client, server)
             forward(server, client)
         }
@@ -66,5 +72,7 @@ class VanishingPeerRelay(private val targetPort: Int) : AutoCloseable {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         const val BUFFER_SIZE = 8192
+        const val ACCEPTOR_END_LIMIT_MS = 10_000L
+        const val CONNECT_LIMIT_MS = 2_000
     }
 }

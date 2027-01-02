@@ -43,7 +43,7 @@ class CuttableRelayTest {
                         relay.targetPort = target.localPort
 
                         Socket(loopback, relay.port).use {
-                            target.soTimeout = 5_000
+                            target.soTimeout = 1_000
                             assertThatCode { target.accept().close() }.doesNotThrowAnyException()
                         }
                     }
