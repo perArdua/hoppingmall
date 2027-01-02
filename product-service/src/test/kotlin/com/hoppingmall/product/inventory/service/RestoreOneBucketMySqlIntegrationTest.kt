@@ -307,7 +307,7 @@ class RestoreOneBucketMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         object : ReservationLinkPort {
             override fun check(reservationIds: List<String>) = ReservationLinkPort.LinkResult(emptyList(), reservationIds)
         },
-        transactionManager, SimpleMeterRegistry(), 500, 2_500, 600, 24
+        transactionManager, SimpleMeterRegistry(), 500, 2_500, 24
     )
 
     private fun seed(productId: Long, stocks: List<Int>) {

@@ -191,7 +191,7 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
     private fun linkCheckJob() = wired(
         ReservationLinkCheckJob(
             inventoryReservationRepository, bucketStockService, abortingPort, transactionManager, SimpleMeterRegistry(),
-            500, 2500, FLOOR_SECONDS, 24
+            500, 2500, 24
         )
     )
 
@@ -208,6 +208,6 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
     override fun committedStockSql(): String = "SELECT SUM(stock_quantity) FROM inventory_buckets WHERE product_id = ?"
 
     companion object {
-        private const val FLOOR_SECONDS = 600L
+        private const val FLOOR_SECONDS = 24 * 3600L
     }
 }

@@ -37,9 +37,12 @@ class ReservationLinkCheckProductFailureMySqlIntegrationTest : MySqlIntegrationT
 
     private val meterRegistry = SimpleMeterRegistry()
 
+    private var portFails = false
+
     private val port = object : ReservationLinkPort {
         override fun check(reservationIds: List<String>): ReservationLinkPort.LinkResult {
             asked.add(reservationIds.toList())
+            check(!portFails) { "연결 조회 실패" }
             return ReservationLinkPort.LinkResult(emptyList(), reservationIds)
         }
     }
@@ -86,6 +89,7 @@ class ReservationLinkCheckProductFailureMySqlIntegrationTest : MySqlIntegrationT
         seed(NORMAL_PRODUCT_ID)
         val old = expiredReservation(NORMAL_PRODUCT_ID, 3)
         makeCreatedBefore(old, FLOOR_SECONDS + 60)
+        portFails = true
 
         val result = job().runCycle(LocalDateTime.now())
 
@@ -157,7 +161,7 @@ class ReservationLinkCheckProductFailureMySqlIntegrationTest : MySqlIntegrationT
     }
 
     private fun job() = ReservationLinkCheckJob(
-        reservationRepository, bucketStockService, port, transactionManager, meterRegistry, 500, 2500, FLOOR_SECONDS, 24
+        reservationRepository, bucketStockService, port, transactionManager, meterRegistry, 500, 2500, 24
     )
 
     private fun failedProducts(): Double = meterRegistry.counter("inventory.linkcheck.failed_products").count()
@@ -207,6 +211,6 @@ class ReservationLinkCheckProductFailureMySqlIntegrationTest : MySqlIntegrationT
     companion object {
         private const val BROKEN_PRODUCT_ID = 16_001L
         private const val NORMAL_PRODUCT_ID = 16_002L
-        private const val FLOOR_SECONDS = 600L
+        private const val FLOOR_SECONDS = 24 * 3600L
     }
 }

@@ -100,7 +100,7 @@ class ReservationLinkCheckRepeatedFailureMySqlIntegrationTest : MySqlIntegration
     }
 
     private fun job() = ReservationLinkCheckJob(
-        reservationRepository, bucketStockService, port, transactionManager, meterRegistry, BATCH_SIZE, 2500, FLOOR_SECONDS, 24
+        reservationRepository, bucketStockService, port, transactionManager, meterRegistry, BATCH_SIZE, 2500, 24
     )
 
     private fun askedCount(reservationId: String): Int = asked.flatten().count { it == reservationId }
@@ -146,6 +146,5 @@ class ReservationLinkCheckRepeatedFailureMySqlIntegrationTest : MySqlIntegration
         private const val BROKEN_PRODUCT_ID = 16_201L
         private const val NORMAL_PRODUCT_ID = 16_202L
         private const val BATCH_SIZE = 3
-        private const val FLOOR_SECONDS = 600L
     }
 }

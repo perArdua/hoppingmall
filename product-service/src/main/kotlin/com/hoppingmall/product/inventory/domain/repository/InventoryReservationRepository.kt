@@ -1,6 +1,7 @@
 package com.hoppingmall.product.inventory.domain.repository
 
 import com.hoppingmall.product.inventory.domain.InventoryReservation
+import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -104,18 +105,26 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
     ): Int
 
     @Query(
-        value = """
-            SELECT reservation_id FROM inventory_reservations
-            WHERE product_id = :productId AND status = 'RESERVED' AND expires_at < :now
-            ORDER BY expires_at, id LIMIT :limit
-        """,
-        nativeQuery = true
+        """
+        SELECT new com.hoppingmall.product.inventory.domain.repository.ExpiredReservation(
+            r.id, r.productId, r.reservationId, r.expiresAt
+        )
+        FROM InventoryReservation r
+        WHERE r.productId = :productId
+          AND r.status = com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED
+          AND r.expiresAt < :now
+          AND r.expiresAt >= :afterExpiresAt
+          AND (r.expiresAt > :afterExpiresAt OR r.id > :afterId)
+        ORDER BY r.expiresAt, r.id
+        """
     )
-    fun findExpiredReservationIds(
+    fun findExpiredAfter(
         @Param("productId") productId: Long,
         @Param("now") now: LocalDateTime,
-        @Param("limit") limit: Int
-    ): List<String>
+        @Param("afterExpiresAt") afterExpiresAt: LocalDateTime,
+        @Param("afterId") afterId: Long,
+        limit: Limit
+    ): List<ExpiredReservation>
 
     @Query(
         value = """
