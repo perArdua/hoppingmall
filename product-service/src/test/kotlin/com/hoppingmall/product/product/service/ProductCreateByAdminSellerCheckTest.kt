@@ -20,6 +20,7 @@ import io.grpc.Status
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.stub.StreamObserver
+import net.devh.boot.grpc.client.inject.GrpcClient
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertTimeoutPreemptively
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -41,6 +43,7 @@ import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import java.math.BigDecimal
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.function.Supplier
@@ -99,12 +102,27 @@ class ProductCreateByAdminSellerCheckTest {
     }
 
     @ParameterizedTest
-    @EnumSource(Status.Code::class, names = ["UNAVAILABLE", "INTERNAL", "UNAUTHENTICATED"])
+    @EnumSource(Status.Code::class, names = ["UNAVAILABLE", "INTERNAL", "UNAUTHENTICATED", "UNKNOWN", "DEADLINE_EXCEEDED"])
     fun 회원_서비스가_답하지_못하면_503으로_알리고_아무것도_만들지_않는다(code: Status.Code) {
         userService.answer = { throw code.toStatus().asRuntimeException() }
 
         assertRefused(ProductErrorCode.SELLER_QUERY_UNAVAILABLE)
         assertThat(ProductErrorCode.SELLER_QUERY_UNAVAILABLE.status.value()).isEqualTo(503)
+    }
+
+    @Test
+    fun 회원_서비스가_끝내_답하지_않으면_재시도까지_더해도_게이트웨이가_끊기_전에_503으로_알린다() {
+        userService.answer = { null }
+
+        assertRefused(ProductErrorCode.SELLER_QUERY_UNAVAILABLE)
+        assertThat(userService.asked).hasSize(3)
+    }
+
+    @Test
+    fun 판매자인지는_회원_서비스에_묻는다() {
+        val client = GrpcSellerQueryAdapter::class.java.declaredConstructors.single().parameters.single().getAnnotation(GrpcClient::class.java)
+
+        assertThat(client.value).isEqualTo("user-service")
     }
 
     @Test
@@ -143,7 +161,9 @@ class ProductCreateByAdminSellerCheckTest {
             val controller = ProductController(
                 mock(), productCommandService, mock(), context.getBean(ProductOwnershipPolicy::class.java), mock()
             )
-            thrown = catchThrowable { controller.createProduct(request(sellerId), requester) }
+            thrown = assertTimeoutPreemptively(LESS_THAN_GATEWAY_LIMIT) {
+                catchThrowable { controller.createProduct(request(sellerId), requester) }
+            }
         }
         return thrown
     }
@@ -173,12 +193,13 @@ class ProductCreateByAdminSellerCheckTest {
         val asked = CopyOnWriteArrayList<Long>()
 
         @Volatile
-        var answer: () -> SellerResponse = { SellerResponse.getDefaultInstance() }
+        var answer: () -> SellerResponse? = { SellerResponse.getDefaultInstance() }
 
         override fun findSellerByUserId(request: SellerByUserIdRequest, observer: StreamObserver<SellerResponse>) {
             asked.add(request.userId)
             runCatching(answer)
                 .onSuccess {
+                    if (it == null) return
                     observer.onNext(it)
                     observer.onCompleted()
                 }
@@ -187,6 +208,7 @@ class ProductCreateByAdminSellerCheckTest {
     }
 
     private companion object {
+        val LESS_THAN_GATEWAY_LIMIT: Duration = Duration.ofSeconds(9)
         val ADMIN: UserPrincipal = UserPrincipal.of(99L, "ADMIN")
         val SELLER: UserPrincipal = UserPrincipal.of(10L, "SELLER")
     }

@@ -37,7 +37,7 @@ class GrpcSellerQueryAdapter(
 
     companion object {
         private const val APPROVED = "APPROVED"
-        private const val DEADLINE_SECONDS = 3L
+        private const val DEADLINE_SECONDS = 2L
         private val NOT_A_SELLER = setOf(Status.Code.NOT_FOUND, Status.Code.INVALID_ARGUMENT)
     }
 }
