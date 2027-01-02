@@ -11,6 +11,7 @@ import com.hoppingmall.dlq.service.DLQScheduler
 import com.hoppingmall.order.config.JpaConfig
 import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.order.config.OrderDLQReprocessorConfig
+import com.hoppingmall.order.metrics.StockConfirmationMetrics
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.shipping.domain.Shipping
@@ -318,6 +319,70 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
 
         assertThat(heldByReplay).isEqualTo(4)
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+    }
+
+    @Test
+    fun 확정과_한_번의_DLQ_재처리가_실패해도_product가_시간_안에_돌아오면_취소하지_않고_확정한다() {
+        val orderId = failConfirmationAndOneDeadLetterRetry()
+
+        productServer.start()
+        passTime(220)
+        runSchedulers()
+
+        assertConfirmedOnce(orderId)
+    }
+
+    @Test
+    fun product가_5분을_넘겨_돌아와도_결제된_주문을_취소하지_않고_확정한다() {
+        val orderId = failConfirmationAndOneDeadLetterRetry()
+
+        passTime(600)
+        runSchedulers()
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+
+        productServer.start()
+        passTime(60)
+        runSchedulers()
+
+        assertConfirmedOnce(orderId)
+    }
+
+    private fun failConfirmationAndOneDeadLetterRetry(): Long {
+        val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
+        val message = paymentCompletedMessage(orderId, TRANSACTION_ID)
+        productServer.stop()
+        repeat(4) { runCatching { orderSagaConsumer.handlePaymentCompleted(message) } }
+        saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, message)
+        passTime(90)
+        runSchedulers()
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        return orderId
+    }
+
+    private fun assertConfirmedOnce(orderId: Long) {
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        assertThat(publishedEventIds("PaymentReversalRequested")).isEmpty()
+        assertThat(restoration(orderId)).isNull()
+        assertThat(productServer.reservationStatus("rsv-a")).isEqualTo("CONFIRMED")
+        assertThat(productServer.stock(PRODUCT_A)).isEqualTo(STOCK_BEFORE_ORDER - 3)
+        assertThat(sagaSteps("payment-completed-$TRANSACTION_ID")).contains(SagaEventLog.REMOTE_COMPLETED)
+    }
+
+    private fun runSchedulers() {
+        resetCircuitBreakers()
+        DLQScheduler(dlqMessageRepository, dlqCommandService).autoRetryPendingMessages()
+        liveOrderStockConfirmation().confirmOverdue()
+        sagaTimeoutScheduler().checkTimedOutSagas()
+    }
+
+    private fun liveOrderStockConfirmation() = LiveOrderStockConfirmation(
+        sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+        TransactionTemplate(transactionManager), StockConfirmationMetrics(meterRegistry), 300_000
+    )
+
+    private fun passTime(seconds: Long) {
+        jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL ? SECOND", seconds)
+        jdbcTemplate.update("UPDATE dlq_messages SET next_retry_at = next_retry_at - ?", seconds * 1000)
     }
 
     private fun activeConnections(): Int =
