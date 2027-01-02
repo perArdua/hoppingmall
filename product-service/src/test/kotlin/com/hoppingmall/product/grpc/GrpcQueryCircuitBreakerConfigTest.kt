@@ -33,6 +33,6 @@ class GrpcQueryCircuitBreakerConfigTest {
     companion object {
         private const val DEFAULT_CONFIG = "resilience4j.circuitbreaker.configs.default"
         private const val INSTANCES = "resilience4j.circuitbreaker.instances"
-        private val GRPC_QUERY_INSTANCES = listOf("order-query", "cart-query", "order-item-query")
+        private val GRPC_QUERY_INSTANCES = listOf("order-query", "cart-query", "order-item-query", "seller-query")
     }
 }

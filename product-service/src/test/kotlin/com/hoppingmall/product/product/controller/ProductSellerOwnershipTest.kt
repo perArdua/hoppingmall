@@ -146,7 +146,7 @@ class ProductSellerOwnershipTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 관리자는_본문의_판매자_id로_상품을_만든다() {
+    fun 회원_서비스에_닿지_못하면_관리자의_상품_등록은_503이고_상품은_생기지_않는다() {
         mockMvc.post("/api/v1/products") {
             contentType = MediaType.APPLICATION_JSON
             content = createJson(SELLER_B)
@@ -154,9 +154,11 @@ class ProductSellerOwnershipTest : MySqlIntegrationTestSupport() {
             header("x-user-role", "ADMIN")
             header("Idempotency-Key", UUID.randomUUID().toString())
         }.andExpect {
-            status { isCreated() }
-            jsonPath("$.data.seller_id") { value(SELLER_B.toInt()) }
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("P012") }
         }
+
+        assertThat(productRepository.count()).isZero()
     }
 
     @Test

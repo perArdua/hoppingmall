@@ -1,6 +1,7 @@
 package com.hoppingmall.product.product.controller
 
 import com.hoppingmall.product.common.file.FileUploadService
+import com.hoppingmall.product.product.port.SellerQueryPort
 import com.hoppingmall.product.product.service.BulkImportService
 import com.hoppingmall.product.product.service.ProductCommandService
 import com.hoppingmall.product.product.service.ProductImageService
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.http.MediaType
@@ -46,6 +48,9 @@ class ProductControllerSecurityTest : MySqlIntegrationTestSupport() {
     @MockitoBean
     private lateinit var bulkImportService: BulkImportService
 
+    @MockitoBean
+    private lateinit var sellerQueryPort: SellerQueryPort
+
     private val productJson = """{"seller_id":1,"name":"test","price":1000,"description":"desc","category_id":1}"""
 
     @Nested
@@ -65,6 +70,8 @@ class ProductControllerSecurityTest : MySqlIntegrationTestSupport() {
 
         @Test
         fun ADMIN_역할로_상품_생성_성공() {
+            whenever(sellerQueryPort.isApprovedSeller(1L)).thenReturn(true)
+
             mockMvc.post("/api/v1/products") {
                 contentType = MediaType.APPLICATION_JSON
                 content = productJson

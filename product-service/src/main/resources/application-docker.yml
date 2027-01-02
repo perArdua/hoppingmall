@@ -68,6 +68,9 @@ grpc:
     order-service:
       address: dns:///order-service:9094
       negotiation-type: plaintext
+    user-service:
+      address: dns:///user-service:9082
+      negotiation-type: plaintext
 
 inventory:
   mode: bucket
