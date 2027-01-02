@@ -1,19 +1,17 @@
 package com.hoppingmall.product.internal
 
-import com.hoppingmall.product.grpc.GrpcInventoryCommandService
-import com.hoppingmall.product.grpc.InventoryCommandServerPerClass
+import com.hoppingmall.common.BusinessException
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
+import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.support.MySqlContainerSupport
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import io.micrometer.core.instrument.MeterRegistry
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.test.context.TestPropertySource
@@ -27,7 +25,7 @@ import java.util.concurrent.TimeUnit
 abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var grpcInventoryCommandService: GrpcInventoryCommandService
+    private lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
@@ -37,13 +35,6 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
 
     @Value("\${spring.datasource.url}")
     private lateinit var jdbcUrl: String
-
-    private lateinit var caller: GrpcInventoryCommandCaller
-
-    @BeforeEach
-    fun connect() {
-        caller = GrpcInventoryCommandCaller(server.serving(grpcInventoryCommandService))
-    }
 
     protected fun assertSameKeyStorm(concurrency: Int) {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 1))
@@ -118,7 +109,11 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
     protected fun busyReplays(): Double =
         meterRegistry.find("inventory.reserve.replayed").tag("reason", "busy").counter()?.count() ?: 0.0
 
-    protected fun reserve(requestKey: String): CallerAnswer = caller.reserve(listOf(PRODUCT_ID to 1), requestKey)
+    protected fun reserve(requestKey: String): CallerAnswer = try {
+        CallerAnswer.Reserved(inventoryCommandService.batchReserveStock(listOf(PRODUCT_ID to 1), requestKey))
+    } catch (e: BusinessException) {
+        CallerAnswer.Refused(e.errorCode.code)
+    }
 
     protected fun kindOf(answer: CallerAnswer): String =
         if (answer is CallerAnswer.Refused) answer.code else answer.javaClass.simpleName
@@ -152,10 +147,6 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
         )!!
 
     companion object {
-        @JvmField
-        @RegisterExtension
-        val server = InventoryCommandServerPerClass()
-
         const val PRODUCT_ID = 7001L
         const val BUCKETS = 8
         const val STORM_ROUNDS = 50
