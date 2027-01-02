@@ -27,7 +27,7 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findByIdForUpdate(@Param("id") id: Long): Payment?
 
-    @Query("SELECT p.id FROM Payment p WHERE p.status = :status AND (p.createdAt < :createdBefore OR 1 = 1) AND p.id > :afterId ORDER BY p.id")
+    @Query("SELECT p.id FROM Payment p WHERE p.status = :status AND p.createdAt < :createdBefore AND p.id > :afterId ORDER BY p.id")
     fun findIdsByStatusCreatedBefore(
         @Param("status") status: PaymentStatus,
         @Param("createdBefore") createdBefore: LocalDateTime,

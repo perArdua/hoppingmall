@@ -359,7 +359,7 @@ WHERE l.id BETWEEN :fromId AND :toId;
 SELECT CAST(e.aggregate_id AS UNSIGNED) AS refund_id
 FROM outbox_events e FORCE INDEX (idx_outbox_processed_created)
 WHERE e.processed IN (0, 1)
-  AND e.created_at >= NOW() - INTERVAL :windowMinutes MINUTE
+  AND e.created_at >= NOW() - INTERVAL (:windowMinutes + {{REFUND_FOLLOW_UP_MAX_MINUTES}}) MINUTE
   AND e.event_type = 'RefundCompleted';
 -- @SQL order refunds-by-id
 SELECT r.id AS refund_id, r.order_id, r.payment_id, r.status AS refund_status, r.completed_at
@@ -421,7 +421,6 @@ WHERE s.order_id IN (:ids)
   AND s.deleted_at IS NULL
   AND o.deleted_at IS NULL
   AND s.status = 'IN_TRANSIT'
-  AND s.updated_at < NOW() - INTERVAL {{REFUNDED_IN_TRANSIT_MAX_DAYS}} DAY
   AND o.status = 'REFUNDED';
 -- @SQL order sweep-bounds
 SELECT MIN(s.id) AS min_id, MAX(s.id) AS max_id

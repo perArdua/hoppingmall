@@ -31,7 +31,7 @@ interface SettlementSummaryRepository : JpaRepository<SettlementSummary, Long> {
             VALUES (:#{#summary.settlementId}, :#{#summary.sellerId}, :#{#summary.periodStart}, :#{#summary.periodEnd},
               :#{#summary.totalSalesAmount}, :#{#summary.totalRefundAmount}, :#{#summary.commissionRate},
               :#{#summary.commissionAmount}, :#{#summary.settlementAmount}, :#{#summary.carriedInAmount},
-              :#{#summary.carryOverAmount}, :#{#summary.returnShippingFeeAmount}, :#{#summary.status.name()},
+              :#{#summary.carryOverAmount}, 0, :#{#summary.status.name()},
               :#{#summary.confirmedAt}, :#{#summary.paidAt}, :#{#summary.createdAt}, :#{#summary.createdAt})
             ON DUPLICATE KEY UPDATE settlement_id = settlement_id
         """,
