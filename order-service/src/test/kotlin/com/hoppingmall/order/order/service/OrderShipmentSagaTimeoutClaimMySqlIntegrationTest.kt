@@ -263,7 +263,7 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
             orderId, BUYER_ID
         )
 
-        assertThat(shippingRepository.findByOrderId(orderId)!!.attempt).isEqualTo(1)
+        assertThat(shippingRepository.findAllByOrderIdOrderById(orderId).single().attempt).isEqualTo(1)
     }
 
     @Test

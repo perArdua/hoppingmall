@@ -96,7 +96,7 @@ class OrderStatusUpdateOwnerTest {
             recipientPhone = "010-1234-5678", recipientAddress = "서울시 강남구"
         )
         ReflectionTestUtils.setField(shipping, "id", SHIPPING_ID)
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
         Mockito.lenient().`when`(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
 
         val result = service.updateStatusByOrder(OTHER_USER_ID, ORDER_ID, OrderStatus.SHIPPED, true)

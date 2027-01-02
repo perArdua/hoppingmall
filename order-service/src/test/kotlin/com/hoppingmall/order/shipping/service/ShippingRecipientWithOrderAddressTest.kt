@@ -63,7 +63,7 @@ class ShippingRecipientWithOrderAddressTest {
         )
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(item))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
         whenever(shippingRepository.save(any<Shipping>())).thenAnswer {
             val shipping = it.arguments[0] as Shipping
             ReflectionTestUtils.setField(shipping, "id", 1L)

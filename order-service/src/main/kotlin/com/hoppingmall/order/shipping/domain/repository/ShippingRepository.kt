@@ -8,8 +8,7 @@ import org.springframework.stereotype.Repository
 
 @Repository
 interface ShippingRepository : JpaRepository<Shipping, Long> {
-    fun findByOrderId(orderId: Long): Shipping?
-    fun findByTrackingNumber(trackingNumber: String): Shipping?
+    fun findAllByOrderIdOrderById(orderId: Long): List<Shipping>
 
     @Query("SELECT s.orderId FROM Shipping s WHERE s.id = :id")
     fun findOrderIdById(@Param("id") id: Long): Long?

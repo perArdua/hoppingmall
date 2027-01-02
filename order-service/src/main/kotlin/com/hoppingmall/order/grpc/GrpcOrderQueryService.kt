@@ -8,8 +8,8 @@ import net.devh.boot.grpc.server.service.GrpcService
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
-import com.hoppingmall.order.shipping.enum.ShippingStatus
 import org.springframework.data.repository.findByIdOrNull
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -46,8 +46,8 @@ class GrpcOrderQueryService(
         if (order == null || order.buyerId != request.buyerId) {
             return deliveredResponse { delivered = false }
         }
-        val shipping = shippingRepository.findByOrderId(request.orderId)
-        return deliveredResponse { delivered = shipping?.status == ShippingStatus.DELIVERED }
+        val shippings = OrderShippings(shippingRepository.findAllByOrderIdOrderById(request.orderId))
+        return deliveredResponse { delivered = shippings.isEveryDelivered() }
     }
 
     override suspend fun findOrderItemById(request: OrderItemIdRequest): OrderItemResponse {

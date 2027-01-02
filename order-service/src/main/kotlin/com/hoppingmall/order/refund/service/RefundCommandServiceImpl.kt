@@ -34,6 +34,7 @@ import com.hoppingmall.order.refund.exception.RefundNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentProcessingException
 import com.hoppingmall.order.refund.exception.code.RefundErrorCode
+import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import org.slf4j.LoggerFactory
@@ -98,7 +99,10 @@ class RefundCommandServiceImpl(
                 throw RefundException(RefundErrorCode.REFUND_INVALID_ORDER_STATUS)
             }
 
-            val shipping = shippingRepository.findByOrderId(request.orderId)
+            val orderItems = orderItemRepository.findByOrderId(request.orderId)
+            val orderItemMap = orderItems.associateBy { it.id!! }
+            val refundedSellerId = request.items.firstNotNullOfOrNull { orderItemMap[it.orderItemId]?.sellerId }
+            val shipping = OrderShippings(shippingRepository.findAllByOrderIdOrderById(request.orderId)).coveringSeller(refundedSellerId)
             val receivedAt = RefundDeadline.receivedAt(order, shipping)
             if (receivedAt != null && RefundDeadline(refundPolicy).isClosed(request.reason, receivedAt, LocalDateTime.now())) {
                 throw RefundException(
@@ -106,9 +110,6 @@ class RefundCommandServiceImpl(
                     else RefundErrorCode.REFUND_WINDOW_EXPIRED
                 )
             }
-
-            val orderItems = orderItemRepository.findByOrderId(request.orderId)
-            val orderItemMap = orderItems.associateBy { it.id!! }
 
             val quantitiesByStatus = refundItemRepository.findRefundQuantitiesByStatus(request.orderId)
             val inProgressItemIds = quantitiesByStatus

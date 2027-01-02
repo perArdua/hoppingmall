@@ -38,6 +38,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
 import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.support.TransactionCallback
@@ -197,6 +198,18 @@ class RefundReturnShippingFeeTest {
         assertThat(response.items.single().refundPrice).isEqualByComparingTo("9000")
     }
 
+    @Test
+    fun 배송이_여럿이면_환불하는_상품의_판매자가_보낸_배송으로_반품비를_정한다() {
+        val own = shipping(ShippingStatus.DELIVERED, sellerId = 5L)
+        givenOrder(price = "10000", shipping = own)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID))
+            .thenReturn(listOf(shipping(ShippingStatus.PREPARING, sellerId = 6L), own))
+
+        val response = service.requestRefund(BUYER_ID, refundRequest(RefundReason.CHANGE_OF_MIND))
+
+        assertThat(response.returnShippingFee).isEqualByComparingTo("3000")
+    }
+
     private fun givenOrder(
         price: String,
         shipping: Shipping?,
@@ -214,7 +227,7 @@ class RefundReturnShippingFeeTest {
         path.forEach { order.updateStatus(it) }
         ReflectionTestUtils.setField(order, "id", ORDER_ID)
         Mockito.lenient().`when`(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOfNotNull(shipping))
         val item = OrderItem.create(
             orderId = ORDER_ID, sellerId = 5L, productId = 100L,
             productName = "테스트 상품", productPrice = BigDecimal(price), quantity = quantity
@@ -229,11 +242,12 @@ class RefundReturnShippingFeeTest {
         )
     }
 
-    private fun shipping(status: ShippingStatus): Shipping {
+    private fun shipping(status: ShippingStatus, sellerId: Long? = null): Shipping {
         val shipping = Shipping.create(
             orderId = ORDER_ID, buyerId = BUYER_ID, carrierName = "택배", trackingNumber = "T-1",
-            recipientName = "구매자", recipientPhone = "010-0000-0000", recipientAddress = "주소"
+            recipientName = "구매자", recipientPhone = "010-0000-0000", recipientAddress = "주소", sellerId = sellerId
         )
+        if (status == ShippingStatus.PREPARING) return shipping
         shipping.updateStatus(ShippingStatus.IN_TRANSIT)
         if (status == ShippingStatus.DELIVERED) {
             shipping.updateStatus(ShippingStatus.DELIVERED)

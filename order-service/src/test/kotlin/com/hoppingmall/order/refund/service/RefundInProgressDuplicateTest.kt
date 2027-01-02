@@ -99,7 +99,7 @@ class RefundInProgressDuplicateTest {
         Mockito.lenient().`when`(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         Mockito.lenient().`when`(orderItemRepository.findByOrderId(ORDER_ID))
             .thenReturn(listOf(orderItem(ITEM_A, quantity = 3), orderItem(ITEM_B, quantity = 1)))
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(deliveredShipping())
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(deliveredShipping()))
         Mockito.lenient().`when`(refundRepository.save(any<Refund>())).thenAnswer { invocation ->
             (invocation.arguments[0] as Refund).also { ReflectionTestUtils.setField(it, "id", REFUND_ID) }
         }

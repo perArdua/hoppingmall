@@ -92,7 +92,7 @@ class RefundDeadlineAfterDeliveryTest {
         )
         Mockito.lenient().`when`(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(orderItem()))
         Mockito.lenient().`when`(refundItemRepository.findRefundedQuantitiesByOrderId(ORDER_ID)).thenReturn(emptyList())
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(deliveredShipping())
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(deliveredShipping()))
         Mockito.lenient().`when`(refundRepository.save(any<Refund>())).thenAnswer { invocation ->
             (invocation.arguments[0] as Refund).also { ReflectionTestUtils.setField(it, "id", REFUND_ID) }
         }

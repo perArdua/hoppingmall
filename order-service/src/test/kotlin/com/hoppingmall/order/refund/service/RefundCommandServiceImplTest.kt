@@ -164,7 +164,7 @@ class RefundCommandServiceImplTest {
         whenever(refundItemRepository.findRefundedQuantitiesByOrderId(10L)).thenReturn(emptyList())
         whenever(refundRepository.save(any<Refund>())).thenReturn(refund)
         whenever(refundItemRepository.saveAll(any<List<RefundItem>>())).thenReturn(listOf(refundItem))
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(listOf(shipping))
 
         val result = service.requestRefund(1L, request)
 

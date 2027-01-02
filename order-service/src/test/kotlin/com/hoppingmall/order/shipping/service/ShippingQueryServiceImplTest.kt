@@ -50,7 +50,7 @@ class ShippingQueryServiceImplTest {
     fun 주문ID로_배송을_조회한다() {
         val shipping = createShipping()
 
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(listOf(shipping))
 
         val result = service.getShippingByOrderId(10L, 1L, false)
 
@@ -60,7 +60,7 @@ class ShippingQueryServiceImplTest {
 
     @Test
     fun 주문ID로_배송이_없으면_예외가_발생한다() {
-        whenever(shippingRepository.findByOrderId(999L)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(999L)).thenReturn(emptyList())
 
         assertThatThrownBy { service.getShippingByOrderId(999L, 1L, false) }
             .isInstanceOf(ShippingNotFoundException::class.java)

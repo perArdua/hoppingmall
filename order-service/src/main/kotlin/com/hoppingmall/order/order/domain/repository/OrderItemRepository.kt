@@ -24,20 +24,12 @@ interface OrderItemRepository : JpaRepository<OrderItem, Long> {
         value = """
             SELECT oi.* FROM order_items oi
             JOIN orders o ON oi.order_id = o.id
+            LEFT JOIN shippings s ON s.order_id = o.id AND s.status = 'DELIVERED' AND s.deleted_at IS NULL
+              AND (s.seller_id = oi.seller_id OR s.seller_id IS NULL)
             WHERE oi.seller_id = :sellerId
-              AND (
-                (o.status = 'DELIVERED' AND o.updated_at >= :startDate AND o.updated_at < :endDate)
-                OR (
-                  o.status = 'REFUNDED'
-                  AND EXISTS (
-                    SELECT 1 FROM shippings s
-                    WHERE s.order_id = o.id
-                      AND s.status = 'DELIVERED'
-                      AND s.updated_at >= :startDate AND s.updated_at < :endDate
-                      AND s.deleted_at IS NULL
-                  )
-                )
-              )
+              AND (o.status = 'DELIVERED' OR (o.status = 'REFUNDED' AND s.id IS NOT NULL))
+              AND COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END) >= :startDate
+              AND COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END) < :endDate
               AND oi.deleted_at IS NULL
               AND o.deleted_at IS NULL
         """,

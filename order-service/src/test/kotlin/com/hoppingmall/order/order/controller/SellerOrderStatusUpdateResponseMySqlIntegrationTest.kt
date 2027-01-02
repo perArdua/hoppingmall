@@ -116,6 +116,21 @@ class SellerOrderStatusUpdateResponseMySqlIntegrationTest : MySqlJpaTestSupport(
         assertThat(data.path("shipping_address").path("recipient_name").asText()).isEqualTo("홍길동")
     }
 
+    @Test
+    fun 배송_완료로_바꾸면_배송과_주문에_같은_도착_시각이_저장된다() {
+        val orderId = savePaidOrderWithShipping()
+        change(orderId, SELLER_ID, "SELLER", OrderStatus.SHIPPED)
+        change(orderId, SELLER_ID, "SELLER", OrderStatus.DELIVERED)
+
+        val stored = jdbcTemplate.queryForMap(
+            "SELECT CAST(o.delivered_at AS CHAR) AS order_time, CAST(s.delivered_at AS CHAR) AS shipping_time " +
+                "FROM orders o JOIN shippings s ON s.order_id = o.id WHERE o.id = ?",
+            orderId
+        )
+
+        assertThat(stored["shipping_time"]).isNotNull().isEqualTo(stored["order_time"])
+    }
+
     private fun change(orderId: Long, userId: Long, role: String, target: OrderStatus): JsonNode {
         val response = TransactionTemplate(transactionManager).execute {
             controller.updateOrderStatus(UserPrincipal.of(userId, role), orderId, OrderStatusUpdateRequest(status = target))
