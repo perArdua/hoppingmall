@@ -1,8 +1,10 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OpenStockConfirmation
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.refund.exception.RefundPaymentProcessingExceptionHandler
+import java.math.BigDecimal
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -13,6 +15,8 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
@@ -59,6 +63,27 @@ class StockConfirmationWindowTest {
     fun 기다리는_결제_완료가_없으면_대기_시간도_없다() {
         assertThat(window.retryAfterSecondsIfOpen(ORDER_ID)).isNull()
     }
+
+    @Test
+    fun 기다리는_주문은_예약한_상품이_있는_주문만_한_번에_묻는다() {
+        whenever(sagaEventLogRepository.findOrderIdsWithOpenStockConfirmation(setOf(1L, 2L))).thenReturn(listOf(2L))
+
+        val awaiting = window.orderIdsAwaitingConfirmation(listOf(item(1L, "a"), item(2L, "b"), item(2L, null), item(3L, null)))
+
+        assertThat(awaiting).containsExactly(2L)
+        verify(sagaEventLogRepository).findOrderIdsWithOpenStockConfirmation(setOf(1L, 2L))
+    }
+
+    @Test
+    fun 예약한_상품이_없으면_묻지_않는다() {
+        assertThat(window.orderIdsAwaitingConfirmation(listOf(item(3L, null)))).isEmpty()
+        verifyNoInteractions(sagaEventLogRepository)
+    }
+
+    private fun item(orderId: Long, reservationId: String?) = OrderItem.create(
+        orderId = orderId, sellerId = 5L, productId = 100L, productName = "상품",
+        productPrice = BigDecimal("1000"), quantity = 1, reservationId = reservationId
+    )
 
     @Test
     fun 설정이_없으면_다시_보내기와_같은_10초와_1분과_5초를_쓴다() {

@@ -628,12 +628,35 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-71", at(5..9).shipping("PREPARING"), Event.REGISTER refused "SHP002"),
             row("R-72", at(1..4) + at(12..24), Event.REGISTER refused "ORD003"),
 
-            row("R-73", at(5, 6, 8, 9).shipping("PREPARING"), +Event.START) { order("SHIPPED").shipping("IN_TRANSIT") },
+            row("R-73", at(6, 8, 9).shipping("PREPARING"), +Event.START) { order("SHIPPED").shipping("IN_TRANSIT") },
             row("R-73", at(11), +Event.REGISTER, +Event.START) { order("SHIPPED").shipping("IN_TRANSIT") },
             row("R-74", at(7).shipping("PREPARING"), Event.START refused "SHP008"),
-            row("R-75", at(5, 6, 8, 9).shipping("PREPARING"), Event.START_WITHOUT_PAYMENT_ANSWER refused "SHP009"),
+            row("R-74", at(7).shipping("PREPARING").stock(Stock.WAITING), Event.START refused "SHP008"),
+            row("R-75", at(6, 8, 9).shipping("PREPARING"), Event.START_WITHOUT_PAYMENT_ANSWER refused "SHP009"),
             row("R-76", at(10).shipping("PREPARING"), Event.START refused "SHP007"),
-            row("R-77", at(5).shipping("PREPARING").stock(Stock.TIMEOUT_CLAIMED), Event.START refused "ORD003"),
+            row("R-76", at(10).shipping("PREPARING").stock(Stock.WAITING), Event.START refused "SHP007"),
+            row("R-77", at(5).shipping("PREPARING").stock(Stock.TIMEOUT_CLAIMED), Event.START refused "SHP010"),
+            row("R-105", (at(5) + at(8).stock(Stock.WAITING)).shipping("PREPARING"), Event.START refused "SHP010"),
+            row(
+                "R-105", (at(5) + at(8).stock(Stock.WAITING)).shipping("PREPARING"), Event.START_WITHOUT_PAYMENT_ANSWER refused "SHP010"
+            ),
+            row(
+                "R-105", (at(5) + at(8).stock(Stock.WAITING)).shipping("PREPARING"),
+                Event.START refused "SHP010", +Event.STOCK_RESENT, +Event.START
+            ) { order("SHIPPED").shipping("IN_TRANSIT") },
+            row(
+                "R-106", at(12).stock(Stock.WAITING),
+                +Event.FAIL_SHIPPING, +Event.REGISTER, Event.START refused "SHP010", +Event.STOCK_RESENT, +Event.START
+            ),
+            row(
+                "R-106", at(12).stock(Stock.WAITING),
+                +Event.FAIL_SHIPPING, +Event.REGISTER, Event.START refused "SHP010", +Event.STOCK_REFUSED, +Event.TIME_PASSES,
+                stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
+            ) { order("CANCELLED").shipping("CANCELLED") },
+            row(
+                "R-106", at(12).stock(Stock.WAITING), +Event.FAIL_SHIPPING, +Event.STOCK_REFUSED,
+                stock = true, sent = listOf(REVERSAL_ASKED)
+            ) { order("CANCELLED").shipping("FAILED") },
             row("R-78", SITUATIONS.shipping(null), Event.START refused "SHP001"),
             row("R-78", SITUATIONS.shipped().notPreparing(), Event.START refused "SHP003"),
 
@@ -794,7 +817,20 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row(
                 "P-33 가", at(5).shipping(null), +Event.STOCK_REFUSED, Event.REGISTER refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
             ) { order("CANCELLED") },
-            row("P-33 나", at(5).shipping("PREPARING"), +Event.START, +Event.STOCK_REFUSED) { order("SHIPPED").shipping("IN_TRANSIT") },
+            row(
+                "P-33 가", at(5).shipping("PREPARING"), +Event.STOCK_REFUSED, Event.START refused "SHP003",
+                stock = true, sent = listOf(REVERSAL_ASKED)
+            ) { closed("CANCELLED") },
+            row(
+                "P-33 나", at(5).shipping("PREPARING"), Event.START refused "SHP010", +Event.STOCK_REFUSED,
+                stock = true, sent = listOf(REVERSAL_ASKED)
+            ) { closed("CANCELLED") },
+            row("P-33 겹침, 확정이 먼저", at(5).shipping("PREPARING"), +Event.STOCK_RESENT, +Event.START, overlapped = true) {
+                order("SHIPPED").shipping("IN_TRANSIT")
+            },
+            row(
+                "P-33 겹침, 시작이 먼저", at(5).shipping("PREPARING"), Event.START refused "SHP010", +Event.STOCK_RESENT, overlapped = true
+            ),
             row("P-34 가", at(5), +Event.PAYMENT_COMPLETED, +Event.REQUEST_DEFECT) { added("REQUESTED") },
             row("P-34 나", at(5), Event.REQUEST refused "RFD019", +Event.PAYMENT_COMPLETED),
             row(
@@ -803,7 +839,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row(
                 "P-35 나", at(5).shipping(null), +Event.REGISTER, +Event.STOCK_LIMIT, stock = true, sent = listOf(REVERSAL_ASKED)
             ) { order("CANCELLED").shipping("CANCELLED") },
-            row("P-35 나", at(5).shipping("PREPARING"), +Event.START, +Event.STOCK_LIMIT) { order("SHIPPED").shipping("IN_TRANSIT") },
+            row(
+                "P-35 나", at(5).shipping("PREPARING"), Event.START refused "SHP010", +Event.STOCK_LIMIT,
+                stock = true, sent = listOf(REVERSAL_ASKED)
+            ) { closed("CANCELLED") },
             row(
                 "P-36 가", at(8).stock(Stock.WAITING), +Event.STOCK_LIMIT, Event.APPROVE refused "RFD022", +Event.REJECT,
                 stock = true, sent = listOf(REVERSAL_ASKED)
@@ -909,23 +948,23 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
         private val CELL_NUMBER = Regex("^[RP]-\\d+")
 
-        private val CELLS_OF_TABLE: Set<String> = ((1..104).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
+        private val CELLS_OF_TABLE: Set<String> = ((1..106).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
 
         private val CELLS_WITH_SEVERAL_ROWS: Map<String, Int> = listOf(
             2 to listOf(
                 "R-08", "R-10", "R-13", "R-30", "R-32", "R-33", "R-42", "R-44", "R-47", "R-49", "R-52",
-                "R-61", "R-62", "R-73", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "R-103", "R-104", "P-05", "P-06",
+                "R-61", "R-62", "R-73", "R-74", "R-76", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "R-103", "R-104", "P-05", "P-06",
                 "P-08", "P-14", "P-15", "P-16", "P-21", "P-22", "P-26", "P-27", "P-29", "P-30", "P-31", "P-32",
-                "P-33", "P-34", "P-36", "P-37", "P-38", "P-42", "P-47", "P-48", "P-52"
+                "P-34", "P-36", "P-37", "P-38", "P-42", "P-47", "P-48", "P-52"
             ),
             3 to listOf(
-                "R-07", "R-37", "R-41", "R-54", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
+                "R-07", "R-37", "R-41", "R-54", "R-105", "R-106", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
             ),
             4 to listOf(
                 "R-101", "P-17", "P-24", "P-25", "P-41"
             ),
             5 to listOf(
-                "P-23", "P-28", "P-60"
+                "P-23", "P-28", "P-33", "P-60"
             ),
             8 to listOf(
                 "P-49"

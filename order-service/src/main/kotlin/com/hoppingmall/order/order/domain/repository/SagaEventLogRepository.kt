@@ -118,6 +118,18 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
     )
     fun findOpenStockConfirmation(@Param("orderId") orderId: Long): OpenStockConfirmation?
 
+    @Query(
+        """
+        SELECT DISTINCT s.orderId FROM SagaEventLog s
+        WHERE s.orderId IN :orderIds
+        AND s.eventType = 'PAYMENT_COMPLETED'
+        AND s.timedOut = false
+        AND s.remoteCompleted = false
+        AND 'REMOTE_COMPLETED' NOT MEMBER OF s.completedSteps
+    """
+    )
+    fun findOrderIdsWithOpenStockConfirmation(@Param("orderIds") orderIds: Collection<Long>): List<Long>
+
     companion object {
         const val TIMEOUT_SCAN_LIMIT = 100
     }

@@ -17,6 +17,7 @@ import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.order.shipping.service.ShippingQueryServiceImpl
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.paidPaymentQueryPort
 import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -48,7 +49,7 @@ class ShippingSelfOrderAccessTest {
     private val shippingController = ShippingController(
         ShippingCommandServiceImpl(
             shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
-            paidPaymentQueryPort(), stubTransactionManager()
+            paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
         ),
         ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )
