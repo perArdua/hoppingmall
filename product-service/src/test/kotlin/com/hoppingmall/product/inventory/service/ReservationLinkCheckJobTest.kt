@@ -32,6 +32,7 @@ class ReservationLinkCheckJobTest {
     private var failsWith = emptySet<String>()
     private var orderIsDown = false
     private val meterRegistry = SimpleMeterRegistry()
+    private val jobsKeptForGauges = mutableListOf<ReservationLinkCheckJob>()
 
     @Test
     fun 답을_받지_못한_예약은_600초가_지나도_풀지_않고_다시_답하는_첫_주기에_연결된_것만_남긴다() {
@@ -168,7 +169,7 @@ class ReservationLinkCheckJobTest {
 
     private fun job(batchSize: Int = 500, claimHours: Long = 24) = ReservationLinkCheckJob(
         repository, buckets, port, transactionManager, meterRegistry, batchSize, 60_000, claimHours
-    )
+    ).also { jobsKeptForGauges.add(it) }
 
     private val port = object : ReservationLinkPort {
         override fun check(reservationIds: List<String>): ReservationLinkPort.LinkResult {
