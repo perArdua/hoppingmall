@@ -18,6 +18,7 @@ import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
+import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
@@ -29,10 +30,12 @@ import io.micrometer.tracing.Tracer
 import java.math.BigDecimal
 import java.util.Optional
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -43,6 +46,8 @@ import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.patch
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
 @DisplayName("주문 상태 변경 API 권한과 허용 상태")
@@ -94,6 +99,12 @@ class OrderStatusUpdateAuthorizationTest {
     private lateinit var transactionTemplate: TransactionTemplate
 
     @MockitoBean
+    private lateinit var transactionManager: PlatformTransactionManager
+
+    @MockitoBean
+    private lateinit var paymentQueryPort: PaymentQueryPort
+
+    @MockitoBean
     private lateinit var tracer: Tracer
 
     @MockitoBean
@@ -104,6 +115,11 @@ class OrderStatusUpdateAuthorizationTest {
 
     @MockitoBean
     private lateinit var idempotencyTxRecorder: IdempotencyTxRecorder
+
+    @BeforeEach
+    fun setUp() {
+        whenever(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+    }
 
     @Test
     fun 구매자가_자기_PAYING_주문을_PAID로_바꾸면_403이고_주문은_PAYING에_남는다() {
@@ -155,6 +171,7 @@ class OrderStatusUpdateAuthorizationTest {
     fun 판매자는_PAID_주문을_SHIPPED로_바꿀_수_있다() {
         val order = orderOf(OrderStatus.PAID)
         whenever(orderItemRepository.existsByOrderIdAndSellerId(ORDER_ID, SELLER_ID)).thenReturn(true)
+        whenever(paymentQueryPort.findStatusAfterRunningChange(ORDER_ID)).thenReturn("SUCCESS")
 
         changeStatus(SELLER_ID, "SELLER", OrderStatus.SHIPPED)
             .andExpect {
