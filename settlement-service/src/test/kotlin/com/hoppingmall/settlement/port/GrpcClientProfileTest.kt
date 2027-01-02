@@ -220,7 +220,7 @@ class GrpcClientProfileTest {
         private const val DEFAULT_LIMIT = 4 * 1024 * 1024
         private const val LONGER_THAN_DEFAULT_LIMIT = 5 * 1024 * 1024
         private const val REFUNDS_LARGER_THAN_DEFAULT_LIMIT = 240_000
-        private val REFUND = CompletedRefundResponse.newBuilder().setRefundId(1_000_000_000_000L).setRefundAmount("1234567890.12").build()
+        private val REFUND = CompletedRefundResponse.newBuilder().setRefundId(1_000_000_000_000L).setRefundAmount("1234567890.12").setReturnShippingFee("0").build()
         private lateinit var contexts: Map<String, GrpcSettlementQueryContext>
 
         @JvmStatic

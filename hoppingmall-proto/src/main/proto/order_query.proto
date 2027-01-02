@@ -60,6 +60,7 @@ message SellerPeriodRequest {
 message CompletedRefundResponse {
   int64 refund_id = 1;
   string refund_amount = 2;
+  string return_shipping_fee = 3;
 }
 message CompletedRefundListResponse { repeated CompletedRefundResponse refunds = 1; }
 

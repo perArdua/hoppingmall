@@ -1,5 +1,6 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.CompletedRefundResponse
 import com.hoppingmall.order.grpc.GrpcOrderQueryService
 import com.hoppingmall.order.grpc.SellerPeriodRequest
 import com.hoppingmall.order.order.domain.Order
@@ -188,6 +189,21 @@ class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         )
 
         assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("50000.00"))
+        assertThat(returnShippingFees(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("3000.00"))
+    }
+
+    @Test
+    fun 배송_중에_전체_환불된_주문이_다음_달에_도착하면_반품_배송비도_도착한_달에_준다() {
+        val orderId = order("REFUNDED", updatedAt = JAN_10)
+        shipping(orderId, "DELIVERED", updatedAt = FEB_5)
+        val itemId = item(orderId, BigDecimal("53000"), 1)
+        val refundId = refund(
+            orderId, status = "COMPLETED", completedAt = JAN_10, refundAmount = BigDecimal("50000"),
+            itemId to 1, returnShippingFee = BigDecimal("3000")
+        )
+
+        assertThat(returnShippingFees(JAN_FROM, JAN_TO)).isEmpty()
+        assertThat(returnShippingFees(FEB_FROM, FEB_TO)).containsExactly(refundId to BigDecimal("3000.00"))
     }
 
     @Test
@@ -215,16 +231,22 @@ class SettlementCompletedRefundMySqlIntegrationTest : OrderMySqlServiceTestSuppo
         )
 
         assertThat(deductions(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("12000.00"))
+        assertThat(returnShippingFees(JAN_FROM, JAN_TO)).containsExactly(refundId to BigDecimal("3000.00"))
     }
 
-    private fun deductions(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> {
+    private fun deductions(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> =
+        completedRefunds(from, to).map { it.refundId to BigDecimal(it.refundAmount).setScale(2) }
+
+    private fun returnShippingFees(from: LocalDateTime, to: LocalDateTime): List<Pair<Long, BigDecimal>> =
+        completedRefunds(from, to).map { it.refundId to BigDecimal(it.returnShippingFee).setScale(2) }
+
+    private fun completedRefunds(from: LocalDateTime, to: LocalDateTime): List<CompletedRefundResponse> {
         val request = SellerPeriodRequest.newBuilder()
             .setSellerUserId(SELLER_ID)
             .setPeriodStart(from.format(DateTimeFormatter.ISO_DATE_TIME))
             .setPeriodEnd(to.format(DateTimeFormatter.ISO_DATE_TIME))
             .build()
         return runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(request) }.refundsList
-            .map { it.refundId to BigDecimal(it.refundAmount).setScale(2) }
     }
 
     private fun order(status: String, updatedAt: LocalDateTime): Long {

@@ -62,6 +62,10 @@ class SettlementSummary(
     @Column(nullable = false, precision = 12, scale = 2)
     var carryOverAmount: BigDecimal = BigDecimal.ZERO,
 
+    @ColumnDefault("0")
+    @Column(nullable = false, precision = 12, scale = 2)
+    var returnShippingFeeAmount: BigDecimal = BigDecimal.ZERO,
+
     @Convert(converter = SettlementStatusConverter::class)
     @Column(nullable = false, length = 32)
     var status: SettlementStatus,
@@ -87,6 +91,7 @@ class SettlementSummary(
                 settlementAmount = settlement.settlementAmount,
                 carriedInAmount = settlement.carriedInAmount,
                 carryOverAmount = settlement.carryOverAmount,
+                returnShippingFeeAmount = settlement.returnShippingFeeAmount,
                 status = settlement.status,
                 confirmedAt = settlement.confirmedAt,
                 paidAt = settlement.paidAt
@@ -102,6 +107,7 @@ class SettlementSummary(
         this.settlementAmount = settlement.settlementAmount
         this.carriedInAmount = settlement.carriedInAmount
         this.carryOverAmount = settlement.carryOverAmount
+        this.returnShippingFeeAmount = settlement.returnShippingFeeAmount
         this.status = settlement.status
         this.confirmedAt = settlement.confirmedAt
         this.paidAt = settlement.paidAt

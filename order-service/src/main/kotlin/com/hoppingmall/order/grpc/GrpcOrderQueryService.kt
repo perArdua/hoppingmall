@@ -126,6 +126,7 @@ class GrpcOrderQueryService(
                 completedRefundResponse {
                     refundId = refund.refundId
                     refundAmount = refund.saleAmount.toPlainString()
+                    returnShippingFee = refund.returnShippingFee.toPlainString()
                 }
             }
         }

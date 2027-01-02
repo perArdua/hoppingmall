@@ -33,6 +33,9 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Autowired
     private lateinit var settlementCommandService: SettlementCommandService
 
+    @Autowired
+    private lateinit var settlementSnapshotService: SettlementSnapshotService
+
     @MockitoBean
     private lateinit var orderItemQueryPort: OrderItemQueryPort
 
@@ -96,16 +99,39 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
+    fun 반품_배송비는_정산과_요약과_환불에_따로_남고_다음_달로_넘기는_금액을_줄인다() {
+        sales[1] = listOf(sale(601L, "100000"))
+        refunds[2] = listOf(RefundInfo(id = 906L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000")))
+        sales[3] = listOf(sale(602L, "100000"))
+
+        create(1)
+        val february = create(2)
+        val march = create(3)
+        settlementSnapshotService.createSnapshot()
+
+        assertThat(february.carryOverAmount).isEqualByComparingTo("47350")
+        assertThat(march.settlementAmount).isEqualByComparingTo("47650")
+        assertThat(
+            listOf(
+                "SELECT return_shipping_fee_amount FROM settlements WHERE id = ${february.id}",
+                "SELECT return_shipping_fee_amount FROM settlement_summaries WHERE settlement_id = ${february.id}",
+                "SELECT return_shipping_fee FROM settlement_refunds WHERE refund_id = 906"
+            ).map { jdbcTemplate.queryForObject(it, BigDecimal::class.java) }
+        ).containsOnly(BigDecimal("3000.00"))
+    }
+
+    @Test
     fun 같은_환불이_두_기간에_잡혀도_한_번만_차감된다() {
         sales[1] = listOf(sale(401L, "100000"))
-        refunds[1] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000")))
+        refunds[1] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000"), returnShippingFee = BigDecimal("3000")))
         sales[2] = listOf(sale(402L, "50000"))
-        refunds[2] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000")))
+        refunds[2] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000"), returnShippingFee = BigDecimal("3000")))
 
         create(1)
         val february = create(2)
 
         assertThat(february.totalRefundAmount).isEqualByComparingTo("0")
+        assertThat(february.returnShippingFeeAmount).isEqualByComparingTo("0")
         assertThat(february.settlementAmount).isEqualByComparingTo("47500")
         assertThat(totalRefundDeducted()).isEqualByComparingTo("20000")
     }

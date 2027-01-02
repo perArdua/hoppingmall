@@ -100,7 +100,8 @@ class SettlementQueryServiceImpl(
             paidAt = this.paidAt,
             createdAt = this.createdAt,
             carriedInAmount = this.carriedInAmount,
-            carryOverAmount = this.carryOverAmount
+            carryOverAmount = this.carryOverAmount,
+            returnShippingFeeAmount = this.returnShippingFeeAmount
         )
     }
 }
