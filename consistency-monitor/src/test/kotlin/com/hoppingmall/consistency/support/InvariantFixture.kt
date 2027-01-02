@@ -177,6 +177,14 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
         )
     }
 
+    fun membershipPendingRevert(id: Long, paymentId: Long, createdMinutesAgo: Long) {
+        jdbc("user").update(
+            "INSERT INTO membership_pending_reverts (id, event_id, user_id, payment_id, order_id, amount, created_at) " +
+                "VALUES (?, ?, 1, ?, ?, 1000, NOW(6) - INTERVAL ? MINUTE)",
+            id, "membership-revert-cancel-$paymentId", paymentId, paymentId, createdMinutesAgo
+        )
+    }
+
     fun insertRecentDataset() {
         order(101, "CANCELLED")
         payment(201, 101, "SUCCESS")
@@ -316,6 +324,9 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
         outboxEvent("order", 37, "OrderCreated", "187", "order", "FAILED", "{}", processedSecondsAgo = 120, updatedSecondsAgo = 120)
         outboxEvent("payment", 38, "PaymentCompleted", "998", "payment", "FAILED", "{}", processedSecondsAgo = 120, updatedSecondsAgo = 120)
         outboxEvent("payment", 39, "PaymentCompleted", "997", "payment", "FAILED", "{}", processedSecondsAgo = 0)
+
+        membershipPendingRevert(1, paymentId = 801, createdMinutesAgo = 61)
+        membershipPendingRevert(2, paymentId = 802, createdMinutesAgo = 59)
     }
 
     fun insertStaleCrossSourceDataset() {
@@ -360,7 +371,7 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
             "payment" to listOf("payments", "point_histories", "user_coupons", "payment_event_logs", "outbox_events", "dlq_messages",
                 "refund_event_log_steps", "refund_event_logs"),
             "product" to listOf("inventory_reservations", "statistics_event_logs", "dlq_messages"),
-            "user" to listOf("membership_event_logs", "dlq_messages"),
+            "user" to listOf("membership_event_logs", "membership_pending_reverts", "dlq_messages"),
             "notification" to listOf("dlq_messages")
         )
     }

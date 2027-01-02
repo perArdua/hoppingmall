@@ -114,7 +114,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 되돌리기가_먼저_와도_DLQ_재처리가_더하기_뒤에_돌면_되돌린_만큼_깎인다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
 
-        assertThat(arrive(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
         arrive(purchase(paymentId = 1L, amount = "150000"))
         retryFromDlq(revert)
 
@@ -122,23 +122,21 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 되돌리기가_먼저_와서_DLQ_재처리를_다_쓴_뒤에_더하기가_와도_되돌린_만큼_깎인다() {
+    fun 되돌리기가_먼저_오면_예외_없이_한_번에_끝나고_더하기가_올_때_되돌린_만큼_깎인다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
 
-        assertThat(arrive(revert)).isFalse()
-        assertThat(exhaustDlqRetries(revert)).isFalse()
+        membershipEventConsumer.handleMembershipUpdateRequest(revert)
         arrive(purchase(paymentId = 1L, amount = "150000"))
 
         assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
     }
 
     @Test
-    fun 전액_취소가_먼저_와서_DLQ_재처리를_다_쓴_뒤에_더하기가_와도_등급이_오르지_않는다() {
+    fun 전액_취소가_먼저_온_뒤에_더하기가_와도_등급이_오르지_않는다() {
         arrive(purchase(paymentId = 1L, amount = "50000"))
         val cancel = cancel(paymentId = 2L, amount = "60000")
 
-        assertThat(arrive(cancel)).isFalse()
-        assertThat(exhaustDlqRetries(cancel)).isFalse()
+        assertThat(arrive(cancel)).isTrue()
         arrive(purchase(paymentId = 2L, amount = "60000"))
 
         assertMembership(totalSpent = "50000", grade = MembershipGrade.BRONZE)
@@ -148,8 +146,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 더하기보다_큰_되돌리기가_먼저_와도_순서대로_온_것과_같이_0에서_멈춘다() {
         val cancel = cancel(paymentId = 1L, amount = "50000")
 
-        assertThat(arrive(cancel)).isFalse()
-        assertThat(exhaustDlqRetries(cancel)).isFalse()
+        assertThat(arrive(cancel)).isTrue()
         arrive(purchase(paymentId = 1L, amount = "10000"))
 
         assertMembership(totalSpent = "0", grade = MembershipGrade.BRONZE)
@@ -160,35 +157,30 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         arrive(purchase(paymentId = 1L, amount = "150000"))
         val revert = refund(paymentId = 2L, refundId = 21L, amount = "60000")
 
-        assertThat(arrive(revert)).isFalse()
-        assertThat(exhaustDlqRetries(revert)).isFalse()
-        assertThat(arrive(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
+        assertThat(arrive(revert)).isTrue()
 
         assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
     }
 
     @Test
-    fun 멤버십이_없는_회원에게_더하기가_끝내_오지_않는_되돌리기만_오면_멤버십을_만들지_않는다() {
+    fun 멤버십이_없는_회원에게_더하기가_끝내_오지_않는_되돌리기만_오면_0원_멤버십과_적어_둔_금액이_남는다() {
         val revert = refund(paymentId = 2L, refundId = 21L, amount = "60000")
 
-        assertThat(arrive(revert)).isFalse()
-        assertThat(exhaustDlqRetries(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
 
-        assertThat(membershipRepository.findByUserId(USER_ID)).isNull()
+        assertMembership(totalSpent = "0", grade = MembershipGrade.BRONZE)
+        assertThat(pendingReverts()).containsExactly("membership-revert-refund-21|$USER_ID|2|1002|60000.00")
     }
 
     @Test
-    fun 먼저_온_되돌리기는_거듭_실패해도_금액을_한_번만_적어_두고_누적_금액과_처리_기록은_건드리지_않는다() {
+    fun 먼저_온_되돌리기는_거듭_와도_금액을_한_번만_적어_두고_누적_금액과_처리_기록은_건드리지_않는다() {
         arrive(purchase(paymentId = 1L, amount = "150000"))
         val revert = refund(paymentId = 2L, refundId = 21L, amount = "60000")
 
-        val thrown = catchThrowable { membershipEventConsumer.handleMembershipUpdateRequest(revert) }
-        assertThat(arrive(revert)).isFalse()
-        assertThat(exhaustDlqRetries(revert)).isFalse()
+        repeat(2) { membershipEventConsumer.handleMembershipUpdateRequest(revert) }
+        assertThat(retryFromDlq(revert)).isTrue()
 
-        assertThat(thrown)
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=2")
         assertThat(pendingReverts()).containsExactly("membership-revert-refund-21|$USER_ID|2|1002|60000.00")
         assertThat(eventLogs()).containsExactly("membership-TXN_1|PURCHASE")
         assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
@@ -199,7 +191,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         val first = refund(paymentId = 1L, refundId = 11L, amount = "30000")
         val second = refund(paymentId = 1L, refundId = 12L, amount = "60000")
         val otherPayment = cancel(paymentId = 2L, amount = "80000")
-        listOf(first, second, otherPayment).forEach { assertThat(arrive(it)).isFalse() }
+        listOf(first, second, otherPayment).forEach { assertThat(arrive(it)).isTrue() }
 
         assertThat(arrive(purchase(paymentId = 1L, amount = "150000"))).isTrue()
 
@@ -215,7 +207,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 더하기와_함께_반영된_되돌리기는_DLQ가_다시_처리해도_한_번만_깎이고_재처리는_성공으로_끝난다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
-        assertThat(arrive(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
         arrive(purchase(paymentId = 1L, amount = "150000"))
 
         assertThat(retryFromDlq(revert)).isTrue()
@@ -227,10 +219,10 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun DLQ_재처리가_더하기_앞에서_실패하고_뒤에서_다시_돌아도_되돌리기는_한_번만_깎인다() {
+    fun DLQ_재처리가_더하기_앞과_뒤에서_모두_돌아도_되돌리기는_한_번만_깎인다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
-        assertThat(arrive(revert)).isFalse()
-        assertThat(retryFromDlq(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
+        assertThat(retryFromDlq(revert)).isTrue()
 
         arrive(purchase(paymentId = 1L, amount = "150000"))
         assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
@@ -257,7 +249,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 같은_되돌리기를_두_쪽이_동시에_적으려_하면_유일_키로_하나만_남고_늦은_쪽은_예외로_끝난다() {
+    fun 같은_되돌리기를_두_쪽이_동시에_적으려_하면_유일_키로_하나만_남고_늦은_쪽은_예외로_끝났다가_다음_시도에_끝난다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
         val purchase = purchase(paymentId = 1L, amount = "150000")
         val recorded = CountDownLatch(1)
@@ -282,7 +274,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(pendingReverts()).containsExactly("membership-revert-refund-11|$USER_ID|1|1001|60000.00")
         assertThat(eventLogs()).isEmpty()
 
-        assertThat(arrive(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
         assertThat(pendingReverts()).hasSize(1)
         assertThat(arrive(purchase)).isTrue()
         assertMembership(totalSpent = "90000", grade = MembershipGrade.BRONZE)
@@ -293,7 +285,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         arrive(purchase(paymentId = 1L, amount = "30000"))
         val cancel = cancel(paymentId = 2L, amount = "50000")
 
-        assertThat(arrive(cancel)).isFalse()
+        assertThat(arrive(cancel)).isTrue()
         arrive(purchase(paymentId = 2L, amount = "10000"))
 
         assertMembership(totalSpent = "0", grade = MembershipGrade.BRONZE)
@@ -331,7 +323,7 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 적어_둔_것을_모르는_옛_방식으로_더하기가_처리된_뒤에는_되돌리기_재처리가_빼면서_적어_둔_것을_지운다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
-        assertThat(arrive(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
         addPurchaseWithoutPendingReverts(paymentId = 1L, amount = "150000")
         assertMembership(totalSpent = "150000", grade = MembershipGrade.SILVER)
 
@@ -343,10 +335,9 @@ class MembershipArrivalOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 적어_둔_것을_모르는_옛_방식으로_더하기가_처리되고_되돌리기_재처리도_끝났으면_누적_금액은_높게_남고_적어_둔_것이_남는다() {
+    fun 적어_둔_것을_모르는_옛_방식으로_더하기가_처리되고_되돌리기도_끝났으면_누적_금액은_높게_남고_적어_둔_것이_남는다() {
         val revert = refund(paymentId = 1L, refundId = 11L, amount = "60000")
-        assertThat(arrive(revert)).isFalse()
-        assertThat(exhaustDlqRetries(revert)).isFalse()
+        assertThat(arrive(revert)).isTrue()
 
         addPurchaseWithoutPendingReverts(paymentId = 1L, amount = "150000")
 

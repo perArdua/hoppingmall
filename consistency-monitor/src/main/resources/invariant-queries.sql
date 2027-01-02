@@ -445,3 +445,10 @@ FROM outbox_events e FORCE INDEX (idx_outbox_status_retry)
 WHERE e.processed IN (0, 1)
   AND e.status = 'FAILED'
   AND e.updated_at < NOW() - INTERVAL {{OUTBOX_MAX_SECONDS}} SECOND;
+
+-- @INV INV-21 | 더하기보다 먼저 온 멤버십 되돌리기가 60분 넘게 반영되지 않음
+-- @SQL user check
+SELECT CONCAT('user_db.membership_pending_reverts:', r.id) AS entity, r.user_id, r.payment_id, r.order_id, r.amount, r.event_id, r.created_at, TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_minutes
+FROM membership_pending_reverts r
+WHERE r.deleted_at IS NULL
+  AND r.created_at < NOW() - INTERVAL 60 MINUTE;

@@ -186,7 +186,8 @@ class AlertRuleTest {
             "invariant_violation_count{inv=\"INV-12\",severity=\"WARN\"} ${if (broken) 1 else 0}",
             "invariant_violation_count{inv=\"INV-17\",severity=\"WARN\"} 0",
             "invariant_violation_count{inv=\"INV-18\",severity=\"WARN\"} ${if (broken) 1 else 0}",
-            "invariant_violation_count{inv=\"INV-20\",severity=\"WARN\"} ${if (broken) 1 else 0}"
+            "invariant_violation_count{inv=\"INV-20\",severity=\"WARN\"} ${if (broken) 1 else 0}",
+            "invariant_violation_count{inv=\"INV-21\",severity=\"WARN\"} ${if (broken) 1 else 0}"
         )
         return (requests + notAnswerTimes + others).joinToString("\n", postfix = "\n")
     }
@@ -368,7 +369,7 @@ class AlertRuleTest {
             "payment-failure-spike" to setOf(BROKEN),
             "payment-return-overdue" to setOf(BROKEN),
             "invariant-critical-violation" to setOf(""),
-            "invariant-stalled-warning" to setOf("INV-18", "INV-20")
+            "invariant-stalled-warning" to setOf("INV-18", "INV-20", "INV-21")
         )
 
         fun method(name: String): MethodDescriptor<String, String> =

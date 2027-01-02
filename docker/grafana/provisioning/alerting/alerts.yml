@@ -746,7 +746,7 @@ groups:
           summary: "CRITICAL 정합성 위반 {{ $values.A }} 건 (2주기 지속)"
 
       - uid: invariant-stalled-warning
-        title: "오래 멈춘 환불·취소·배송 또는 발행 실패 > 0"
+        title: "오래 멈춘 환불·취소·배송·멤버십 되돌리기 또는 발행 실패 > 0"
         condition: C
         data:
           - refId: A
@@ -755,7 +755,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: "sum by (inv) (max_over_time(invariant_violation_count{inv=~\"INV-17|INV-18|INV-19|INV-20\"}[1m]))"
+              expr: "sum by (inv) (max_over_time(invariant_violation_count{inv=~\"INV-17|INV-18|INV-19|INV-20|INV-21\"}[1m]))"
               instant: true
               range: false
               intervalMs: 60000
@@ -785,3 +785,4 @@ groups:
             INV-18(오래 멈춘 주문 취소): 결제 상태를 확인합니다. CANCEL_FAILED는 구매자가 다시 취소할 수 있습니다.
             INV-19(환불된 주문의 끝나지 않은 배송): 택배 상태를 확인해 배송 결과를 적습니다.
             INV-20(발행하지 못한 outbox 이벤트): 원인을 고친 뒤 OutboxEventService.kt에 적힌 UPDATE로 다시 대기시킵니다.
+            INV-21(반영되지 않은 멤버십 되돌리기): 같은 결제의 멤버십 더하기 메시지를 payment-service의 outbox와 user-service의 DLQ에서 찾아 다시 처리합니다. 더하기가 처리되면 되돌린 금액도 함께 빠집니다.

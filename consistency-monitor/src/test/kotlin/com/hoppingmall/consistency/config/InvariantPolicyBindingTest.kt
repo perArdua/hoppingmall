@@ -54,7 +54,7 @@ class InvariantPolicyBindingTest {
         val (properties, _) = bind()
 
         assertThat(listOf("INV-15", "INV-16").map { properties.policyOf(it).severity }).containsOnly(Severity.CRITICAL)
-        assertThat(listOf("INV-17", "INV-18", "INV-19", "INV-20").map { properties.policyOf(it).severity }).containsOnly(Severity.WARN)
+        assertThat(listOf("INV-17", "INV-18", "INV-19", "INV-20", "INV-21").map { properties.policyOf(it).severity }).containsOnly(Severity.WARN)
     }
 
     @Test

@@ -51,7 +51,7 @@ class LegacyEquivalenceMySqlTest {
     }
 
     @Test
-    fun 새_점검과_옛_SQL은_같은_22개_항목을_같은_순서로_가진다() {
+    fun 새_점검과_옛_SQL은_같은_23개_항목을_같은_순서로_가진다() {
         assertThat(catalog.definitions.map { it.id }).containsExactlyElementsOf(LEGACY.keys)
     }
 

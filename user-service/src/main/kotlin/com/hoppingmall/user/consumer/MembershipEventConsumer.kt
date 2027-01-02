@@ -102,7 +102,11 @@ class MembershipEventConsumer(
                     orderId = event.orderId,
                     amount = event.amount
                 )
-                error("같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=${event.paymentId}")
+                log.info(
+                    "더하기보다 먼저 온 멤버십 되돌리기를 적어 두고 더하기를 기다림: userId={}, paymentId={}, eventId={}, amount={}",
+                    event.userId, event.paymentId, event.eventId, event.amount
+                )
+                return
             }
 
             membershipCommandService.revertPurchaseAmount(event.userId, event.amount)
