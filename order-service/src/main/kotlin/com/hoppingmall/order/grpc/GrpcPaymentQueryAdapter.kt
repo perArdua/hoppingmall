@@ -16,6 +16,7 @@ import net.devh.boot.grpc.client.inject.GrpcClient
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.util.concurrent.TimeUnit
 
 @Component
 class GrpcPaymentQueryAdapter(
@@ -60,6 +61,18 @@ class GrpcPaymentQueryAdapter(
             null
         }
 
+    @CircuitBreaker(name = "payment-query", fallbackMethod = "findStatusAfterRunningChangeFallback")
+    @Retry(name = "payment-query-grpc")
+    override fun findStatusAfterRunningChange(orderId: Long): String? =
+        try {
+            stub.withDeadlineAfter(RUNNING_CHANGE_DEADLINE_SECONDS, TimeUnit.SECONDS).findPaymentStatusAfterRunningChange(
+                PaymentOrderIdRequest.newBuilder().setOrderId(orderId).build()
+            ).status
+        } catch (e: StatusRuntimeException) {
+            if (e.status.code != Status.Code.NOT_FOUND) throw e
+            null
+        }
+
     fun findByOrderIdFallback(orderId: Long, e: Exception): PaymentInfo? {
         log.warn("CB fallback: 결제 조회 실패 orderId=$orderId", e)
         throw PaymentQueryUnavailableException("결제 조회 실패 orderId=$orderId", e)
@@ -75,6 +88,11 @@ class GrpcPaymentQueryAdapter(
         throw PaymentQueryUnavailableException("결제 조회 실패 paymentId=$paymentId", e)
     }
 
+    fun findStatusAfterRunningChangeFallback(orderId: Long, e: Exception): String? {
+        log.warn("CB fallback: 진행 중인 변경을 기다린 결제 조회 실패 orderId=$orderId", e)
+        throw PaymentQueryUnavailableException("결제 조회 실패 orderId=$orderId", e)
+    }
+
     private fun PaymentResponse.toPaymentInfo() = PaymentInfo(
         id = id,
         orderId = orderId,
@@ -83,4 +101,8 @@ class GrpcPaymentQueryAdapter(
         couponId = if (hasCouponId()) couponId else null,
         status = status
     )
+
+    companion object {
+        private const val RUNNING_CHANGE_DEADLINE_SECONDS = 5L
+    }
 }

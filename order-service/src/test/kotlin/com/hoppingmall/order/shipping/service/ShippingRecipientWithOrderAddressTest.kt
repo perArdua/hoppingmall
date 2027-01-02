@@ -12,6 +12,8 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.exception.ShippingRecipientNotAllowedException
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -38,7 +40,8 @@ class ShippingRecipientWithOrderAddressTest {
     private val orderRepository: OrderRepository = mock()
     private val orderItemRepository: OrderItemRepository = mock()
     private val service = ShippingCommandServiceImpl(
-        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), mock<TransactionalEventPublisher>(), ObjectMapper()
+        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), mock<TransactionalEventPublisher>(), ObjectMapper(),
+        paidPaymentQueryPort(), stubTransactionManager()
     )
 
     @BeforeEach

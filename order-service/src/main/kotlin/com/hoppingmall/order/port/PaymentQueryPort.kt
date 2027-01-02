@@ -6,6 +6,7 @@ interface PaymentQueryPort {
     fun findByOrderId(orderId: Long): PaymentInfo?
     fun findByOrderIdOrThrowIfUnavailable(orderId: Long): PaymentInfo?
     fun findById(paymentId: Long): PaymentInfo?
+    fun findStatusAfterRunningChange(orderId: Long): String?
 }
 
 data class PaymentInfo(

@@ -213,6 +213,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     }
 
     protected fun givenPayment(orderId: Long, status: String) {
+        whenever(paymentQueryPort.findStatusAfterRunningChange(orderId)).thenReturn(status)
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(orderId)).thenReturn(
             PaymentInfo(
                 id = PAYMENT_ID, orderId = orderId, amount = BigDecimal("50000"),

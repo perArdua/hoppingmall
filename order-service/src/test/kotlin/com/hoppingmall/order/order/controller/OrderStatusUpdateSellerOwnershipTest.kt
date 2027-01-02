@@ -15,6 +15,8 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -42,7 +44,8 @@ class OrderStatusUpdateSellerOwnershipTest {
         mock<OrderCommandService>(),
         mock<OrderQueryService>(),
         ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
+            paidPaymentQueryPort(), stubTransactionManager()
         )
     )
 
@@ -121,6 +124,7 @@ class OrderStatusUpdateSellerOwnershipTest {
         )
         ReflectionTestUtils.setField(shipping, "id", SHIPPING_ID)
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         return order
     }

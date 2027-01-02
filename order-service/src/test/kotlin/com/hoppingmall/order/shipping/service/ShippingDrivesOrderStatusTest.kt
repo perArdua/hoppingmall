@@ -22,6 +22,8 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -52,7 +54,8 @@ class ShippingDrivesOrderStatusTest {
     private val transactionalEventPublisher: TransactionalEventPublisher = mock()
 
     private val shippingService = ShippingCommandServiceImpl(
-        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
+        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
+        paidPaymentQueryPort(), stubTransactionManager()
     )
     private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)
@@ -80,6 +83,7 @@ class ShippingDrivesOrderStatusTest {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(orderRepository.lockById(ORDER_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.lockOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
+        whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
         whenever(shippingRepository.save(any<Shipping>())).thenAnswer { it.arguments[0] as Shipping }
