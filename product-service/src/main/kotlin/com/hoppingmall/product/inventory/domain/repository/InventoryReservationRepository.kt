@@ -114,7 +114,6 @@ interface InventoryReservationRepository : JpaRepository<InventoryReservation, L
           AND r.status = com.hoppingmall.product.inventory.enums.ReservationStatus.RESERVED
           AND r.expiresAt < :now
           AND r.expiresAt >= :afterExpiresAt
-          AND r.expiresAt > :afterExpiresAt
         ORDER BY r.expiresAt, r.id
         """
     )

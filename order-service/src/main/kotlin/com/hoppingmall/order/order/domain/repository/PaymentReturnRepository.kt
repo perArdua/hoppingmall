@@ -28,7 +28,7 @@ interface PaymentReturnRepository : JpaRepository<PaymentReturn, Long> {
     @Query(
         value = """
         SELECT * FROM payment_returns
-        WHERE next_attempt_at <= :now
+        WHERE status = 'PENDING' AND next_attempt_at <= :now
         ORDER BY next_attempt_at, id
         LIMIT :batchSize
     """,
