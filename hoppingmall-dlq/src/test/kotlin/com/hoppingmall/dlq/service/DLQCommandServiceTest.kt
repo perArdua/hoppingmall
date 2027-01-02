@@ -178,6 +178,18 @@ class DLQCommandServiceTest {
         }
 
         @Test
+        fun 자동_재시도는_FAILED_메시지를_다시_돌리지_않는다() {
+            val dlqMessage = createDLQMessage(id = 1L, status = DLQStatus.FAILED)
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(dlqMessage))
+
+            val result = dlqCommandService.retryDLQMessage(1L)
+
+            assertFalse(result)
+            assertEquals(DLQStatus.FAILED, dlqMessage.status)
+            verify(dlqMessagePublisher, never()).publish(any(), any(), any())
+        }
+
+        @Test
         fun 최대_재시도_횟수를_초과한_메시지는_FAILED로_처리한다() {
             val dlqMessageId = 1L
             val dlqMessage = createDLQMessage(
