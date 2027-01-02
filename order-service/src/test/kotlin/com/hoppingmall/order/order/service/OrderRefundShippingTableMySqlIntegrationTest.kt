@@ -408,8 +408,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         private const val REFUND_DONE = "RefundCompleted"
 
         private val CELLS_STILL_DIFFERENT = setOf(
-            "R-05", "R-13", "R-62", "R-74", "R-75", "R-81", "R-86", "R-87",
-            "P-15 나", "P-23 나, 기다리는 신청", "P-24 가", "P-25 가", "P-25 겹침, 취소가 먼저", "P-49 가"
+            "R-05", "R-13", "R-62", "R-74", "R-75", "R-87",
+            "P-15 나", "P-23 나, 기다리는 신청", "P-24 가", "P-25 가", "P-25 겹침, 취소가 먼저"
         )
 
         private val WAITING_FOR_SHIPMENT = listOf(null, "PREPARING", "CANCELLED", "FAILED")
@@ -769,6 +769,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("P-49 가", at(14), +Event.CLOSE, +Event.FAIL_SHIPPING) { order("REFUNDED").shipping("FAILED") },
             row("P-49 나", at(14), +Event.DELIVER, +Event.CLOSE) { order("REFUNDED").shipping("DELIVERED") },
             row("P-49 나", at(14), +Event.FAIL_SHIPPING, +Event.CLOSE) { order("REFUNDED").shipping("FAILED") },
+            row("P-49 겹침, 닫기가 먼저", at(14), +Event.CLOSE, +Event.DELIVER, overlapped = true) { order("REFUNDED").shipping("DELIVERED") },
+            row("P-49 겹침, 닫기가 먼저", at(14), +Event.CLOSE, +Event.FAIL_SHIPPING, overlapped = true) { order("REFUNDED").shipping("FAILED") },
+            row("P-49 겹침, 배송이 먼저", at(14), +Event.DELIVER, +Event.CLOSE, overlapped = true) { order("REFUNDED").shipping("DELIVERED") },
+            row("P-49 겹침, 배송이 먼저", at(14), +Event.FAIL_SHIPPING, +Event.CLOSE, overlapped = true) { order("REFUNDED").shipping("FAILED") },
             row("P-50 가", at(10), +Event.CLOSE, Event.REGISTER refused "ORD003") { closed("REFUNDED") },
             row(
                 "P-50 가", at(10).shipping("PREPARING"), +Event.CLOSE, Event.START refused "SHP003", Event.CANCEL_SHIPPING refused "SHP003"

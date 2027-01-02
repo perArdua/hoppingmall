@@ -172,7 +172,7 @@ class ShippingCommandServiceImpl(
                 )
             }
             ShippingStatus.DELIVERED -> {
-                order.updateStatus(OrderStatus.DELIVERED)
+                if (!order.isRefunded()) order.updateStatus(OrderStatus.DELIVERED)
                 publishShippingNotification(
                     shipping = shipping,
                     notificationType = NotificationType.SHIPPING_DELIVERED,
@@ -180,7 +180,7 @@ class ShippingCommandServiceImpl(
                     content = "배송이 완료되었습니다."
                 )
             }
-            ShippingStatus.FAILED -> order.updateStatus(OrderStatus.PAID)
+            ShippingStatus.FAILED -> if (!order.isRefunded()) order.updateStatus(OrderStatus.PAID)
             else -> {}
         }
     }
