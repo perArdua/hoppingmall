@@ -49,7 +49,7 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
             WHERE o.id = s.order_id AND o.status IN ('SHIPPED', 'DELIVERED', 'CANCEL_FAILED', 'CANCEL_REQUESTED')
         )
         AND (
-            s.created_at < :paidCreatedBefore
+            s.created_at < :createdBefore
             OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = s.order_id AND o.status = 'PAID')
             OR EXISTS (
                 SELECT 1 FROM saga_event_log_steps step
