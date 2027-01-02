@@ -33,7 +33,7 @@ class PaymentStatusReader(
                 statement.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
             }
         } finally {
-            sessionLockWait(connection)
+            setSessionLockWait(connection, restoreTo)
         }
     }
 
@@ -51,7 +51,7 @@ class PaymentStatusReader(
 
     companion object {
         const val LOCK_WAIT_SECONDS = 3L
-        private const val SELECT_ID = "SELECT id FROM payments WHERE order_id = ? ORDER BY active_order_id IS NULL, id DESC LIMIT 1"
+        private const val SELECT_ID = "SELECT id FROM payments WHERE order_id = ? ORDER BY id DESC LIMIT 1"
         private const val SELECT_STATUS_LOCKED = "SELECT status FROM payments WHERE id = ? FOR SHARE"
         private const val SELECT_LOCK_WAIT = "SELECT @@SESSION.innodb_lock_wait_timeout"
         private const val SET_LOCK_WAIT = "SET SESSION innodb_lock_wait_timeout = "

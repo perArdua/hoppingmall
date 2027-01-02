@@ -367,10 +367,9 @@ FROM refunds r
 WHERE r.id IN (:ids)
   AND r.deleted_at IS NULL
   AND r.status = 'COMPLETED'
-  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}'
   AND r.completed_at < NOW() - INTERVAL {{REFUND_FOLLOW_UP_MAX_MINUTES}} MINUTE;
 -- @SQL payment steps-by-refund
-SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(s.step) = 5 AS finished
+SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(DISTINCT s.step) = 5 AS finished
 FROM refund_event_logs l
 JOIN refund_event_log_steps s ON s.refund_event_log_id = l.id
 WHERE l.refund_id IN (:ids)
