@@ -109,6 +109,16 @@ class PaymentReturnMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
     }
 
     @Test
+    fun 끝난_행은_보낼_시각이_지나도_보낼_행으로_찾지_않는다() {
+        finishedRow(1L, daysAgo = 1)
+        record(2L)
+
+        val due = paymentReturnRepository.findDue(LocalDateTime.now().plusMinutes(2), 10)
+
+        assertThat(due.map { it.orderId }).containsExactly(2L)
+    }
+
+    @Test
     fun 끝난_지_30일이_지난_행만_지운다() {
         val old = (1L..5L).onEach { finishedRow(it, daysAgo = 31) }
         finishedRow(6L, daysAgo = 29)
