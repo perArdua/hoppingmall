@@ -76,6 +76,7 @@ jobs:
             consistency_monitor:
               - 'consistency-monitor/**'
               - 'scripts/invariants/**'
+              - 'payment-service/src/main/kotlin/com/hoppingmall/payment/refund/domain/RefundEventLog.kt'
               - 'user-service/src/main/resources/db/migration/**'
               - 'product-service/src/main/resources/db/migration/**'
               - 'order-service/src/main/resources/db/migration/**'

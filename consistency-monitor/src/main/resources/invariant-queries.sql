@@ -327,3 +327,121 @@ FROM dlq_messages d
 WHERE d.deleted_at IS NULL AND d.archived_at IS NULL
   AND d.status IN ('PENDING', 'RETRYING', 'FAILED')
   AND d.created_at < NOW() - INTERVAL {{DLQ_MAX_SECONDS}} SECOND;
+
+-- @INV INV-15 | 환불은 REJECTED인데 결제 쪽이 그 환불의 완료 이벤트를 받아 처리함
+-- @SQL order recent-refund-events
+SELECT CAST(e.aggregate_id AS UNSIGNED) AS refund_id
+FROM outbox_events e FORCE INDEX (idx_outbox_processed_processed_at)
+WHERE e.processed = 1
+  AND e.processed_at >= NOW() - INTERVAL :windowMinutes MINUTE
+  AND e.event_type = 'RefundCompleted';
+-- @SQL order refunds-by-id
+SELECT r.id AS refund_id, r.order_id, r.status AS refund_status, r.updated_at AS refund_updated_at
+FROM refunds r
+WHERE r.id IN (:ids)
+  AND r.deleted_at IS NULL
+  AND r.status = 'REJECTED';
+-- @SQL payment refund-logs-by-refund
+SELECT l.refund_id, l.event_id, l.created_at AS event_logged_at
+FROM refund_event_logs l
+WHERE l.refund_id IN (:ids)
+  AND l.deleted_at IS NULL;
+-- @SQL payment sweep-bounds
+SELECT MIN(l.id) AS min_id, MAX(l.id) AS max_id
+FROM refund_event_logs l;
+-- @SQL payment sweep
+SELECT l.refund_id
+FROM refund_event_logs l
+WHERE l.id BETWEEN :fromId AND :toId;
+
+-- @INV INV-16 | 환불이 COMPLETED가 된 지 {{REFUND_FOLLOW_UP_MAX_MINUTES}}분이 넘었는데 결제 쪽 뒤처리 단계가 다 끝나지 않음({{REFUND_STEPS_SINCE}} 이후 완료된 환불만)
+-- @SQL order recent-refund-events
+SELECT CAST(e.aggregate_id AS UNSIGNED) AS refund_id
+FROM outbox_events e FORCE INDEX (idx_outbox_processed_created)
+WHERE e.processed IN (0, 1)
+  AND e.created_at >= NOW() - INTERVAL (:windowMinutes + {{REFUND_FOLLOW_UP_MAX_MINUTES}}) MINUTE
+  AND e.event_type = 'RefundCompleted';
+-- @SQL order refunds-by-id
+SELECT r.id AS refund_id, r.order_id, r.payment_id, r.status AS refund_status, r.completed_at
+FROM refunds r
+WHERE r.id IN (:ids)
+  AND r.deleted_at IS NULL
+  AND r.status = 'COMPLETED'
+  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}'
+  AND r.completed_at < NOW() - INTERVAL {{REFUND_FOLLOW_UP_MAX_MINUTES}} MINUTE;
+-- @SQL payment steps-by-refund
+SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(DISTINCT s.step) = 5 AS finished
+FROM refund_event_logs l
+JOIN refund_event_log_steps s ON s.refund_event_log_id = l.id
+WHERE l.refund_id IN (:ids)
+  AND l.deleted_at IS NULL
+  AND s.step IN ('PAYMENT_UPDATED', 'POINTS_REFUNDED', 'INVENTORY_RESTORED', 'STATS_UPDATED', 'ORDER_CANCELLED')
+GROUP BY l.refund_id;
+-- @SQL order sweep-bounds
+SELECT MIN(r.id) AS min_id, MAX(r.id) AS max_id
+FROM refunds r;
+-- @SQL order sweep
+SELECT r.id AS refund_id
+FROM refunds r
+WHERE r.id BETWEEN :fromId AND :toId
+  AND r.status = 'COMPLETED'
+  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}';
+
+-- @INV INV-17 | 환불이 {{REFUND_REQUESTED_MAX_DAYS}}일 넘게 REQUESTED
+-- @SQL order rows-by-id
+SELECT r.id AS refund_id, r.order_id, r.seller_id, r.status AS refund_status, r.created_at
+FROM refunds r
+WHERE r.id IN (:ids)
+  AND r.deleted_at IS NULL
+  AND r.status = 'REQUESTED'
+  AND r.created_at < NOW() - INTERVAL {{REFUND_REQUESTED_MAX_DAYS}} DAY;
+-- @SQL order sweep-bounds
+SELECT MIN(r.id) AS min_id, MAX(r.id) AS max_id
+FROM refunds r;
+-- @SQL order sweep
+SELECT r.id AS refund_id
+FROM refunds r
+WHERE r.id BETWEEN :fromId AND :toId
+  AND r.status = 'REQUESTED';
+
+-- @INV INV-18 | 주문이 {{CANCEL_REQUESTED_MAX_MINUTES}}분 넘게 CANCEL_REQUESTED이거나 {{CANCEL_FAILED_MAX_HOURS}}시간 넘게 CANCEL_FAILED
+-- @SQL order check
+SELECT o.id AS order_id, o.status, o.updated_at
+FROM orders o
+WHERE o.deleted_at IS NULL
+  AND ((o.status = 'CANCEL_REQUESTED' AND o.updated_at < NOW() - INTERVAL {{CANCEL_REQUESTED_MAX_MINUTES}} MINUTE)
+    OR (o.status = 'CANCEL_FAILED' AND o.updated_at < NOW() - INTERVAL {{CANCEL_FAILED_MAX_HOURS}} HOUR));
+
+-- @INV INV-19 | 주문은 REFUNDED인데 배송이 {{REFUNDED_IN_TRANSIT_MAX_DAYS}}일 넘게 IN_TRANSIT
+-- @SQL order rows-by-id
+SELECT o.id AS order_id, o.status AS order_status, s.id AS shipping_id, s.status AS shipping_status, s.updated_at AS shipping_updated_at
+FROM shippings s
+JOIN orders o ON o.id = s.order_id
+WHERE s.order_id IN (:ids)
+  AND s.deleted_at IS NULL
+  AND o.deleted_at IS NULL
+  AND s.status = 'IN_TRANSIT'
+  AND s.updated_at < NOW() - INTERVAL {{REFUNDED_IN_TRANSIT_MAX_DAYS}} DAY
+  AND o.status = 'REFUNDED';
+-- @SQL order sweep-bounds
+SELECT MIN(s.id) AS min_id, MAX(s.id) AS max_id
+FROM shippings s;
+-- @SQL order sweep
+SELECT s.order_id
+FROM shippings s
+WHERE s.id BETWEEN :fromId AND :toId
+  AND s.status = 'IN_TRANSIT';
+
+-- @INV INV-20 | Outbox 이벤트가 발행에 실패한 채(FAILED) {{OUTBOX_MAX_SECONDS}}초 넘게 남음
+-- @SQL order check-order
+SELECT CONCAT('order_db.outbox_events:', e.id) AS entity, e.event_type, e.topic, e.aggregate_id, e.status, e.retry_count, e.updated_at
+FROM outbox_events e FORCE INDEX (idx_outbox_status_retry)
+WHERE e.processed IN (0, 1)
+  AND e.status = 'FAILED'
+  AND e.updated_at < NOW() - INTERVAL {{OUTBOX_MAX_SECONDS}} SECOND;
+-- @SQL payment check-payment
+SELECT CONCAT('payment_db.outbox_events:', e.id) AS entity, e.event_type, e.topic, e.aggregate_id, e.status, e.retry_count, e.updated_at
+FROM outbox_events e FORCE INDEX (idx_outbox_status_retry)
+WHERE e.processed IN (0, 1)
+  AND e.status = 'FAILED'
+  AND e.updated_at < NOW() - INTERVAL {{OUTBOX_MAX_SECONDS}} SECOND;

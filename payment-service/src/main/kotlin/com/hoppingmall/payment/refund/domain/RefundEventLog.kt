@@ -4,7 +4,10 @@ import com.hoppingmall.common.BaseEntity
 import jakarta.persistence.*
 
 @Entity
-@Table(name = "refund_event_logs")
+@Table(
+    name = "refund_event_logs",
+    indexes = [Index(name = "idx_refund_event_logs_refund_id", columnList = "refundId")]
+)
 class RefundEventLog(
     @Column(nullable = false, unique = true)
     val eventId: String,

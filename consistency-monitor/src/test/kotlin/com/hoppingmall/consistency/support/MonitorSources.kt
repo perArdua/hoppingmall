@@ -14,6 +14,12 @@ object MonitorSources {
         "ORPHAN_GRACE_MINUTES" to "1",
         "OUTBOX_MAX_SECONDS" to "60",
         "DLQ_MAX_SECONDS" to "60",
+        "REFUND_FOLLOW_UP_MAX_MINUTES" to "10",
+        "REFUND_REQUESTED_MAX_DAYS" to "7",
+        "CANCEL_REQUESTED_MAX_MINUTES" to "30",
+        "CANCEL_FAILED_MAX_HOURS" to "24",
+        "REFUNDED_IN_TRANSIT_MAX_DAYS" to "14",
+        "REFUND_STEPS_SINCE" to "2026-03-18 23:55:31",
         "POINT_PAYMENT_SINCE" to "2000-01-01 00:00:00"
     )
 

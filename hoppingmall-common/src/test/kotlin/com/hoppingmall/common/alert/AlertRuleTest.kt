@@ -182,7 +182,11 @@ class AlertRuleTest {
             "outbox_broker_failure_count_total ${if (broken) 7 else seconds / SECONDS_BETWEEN_BROKER_FAILURES}",
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
             "order_payment_return_oldest_age_seconds ${if (broken) 1_860 else if (strained) 1_740 else 0}",
-            "invariant_violation_count{severity=\"CRITICAL\"} ${if (broken) 1 else 0}"
+            "invariant_violation_count{inv=\"INV-1\",severity=\"CRITICAL\"} ${if (broken) 1 else 0}",
+            "invariant_violation_count{inv=\"INV-12\",severity=\"WARN\"} ${if (broken) 1 else 0}",
+            "invariant_violation_count{inv=\"INV-17\",severity=\"WARN\"} 0",
+            "invariant_violation_count{inv=\"INV-18\",severity=\"WARN\"} ${if (broken) 1 else 0}",
+            "invariant_violation_count{inv=\"INV-20\",severity=\"WARN\"} ${if (broken) 1 else 0}"
         )
         return (requests + notAnswerTimes + others).joinToString("\n", postfix = "\n")
     }
@@ -324,7 +328,7 @@ class AlertRuleTest {
         const val DOWN = "payment-service"
         const val SECONDS_BETWEEN_BROKER_FAILURES = 60
         val LONGEST_GAP_BETWEEN_BROKER_FAILURES: Duration = Duration.ofSeconds(155)
-        val TARGET_LABELS = listOf("job", "grpc_method", "consumergroup")
+        val TARGET_LABELS = listOf("job", "grpc_method", "consumergroup", "inv")
         const val PROMETHEUS = "prom/prometheus:v3.1.0"
         const val GRAFANA = "grafana/grafana:11.6.0"
         val ALERTS = File("../docker/grafana/provisioning/alerting/alerts.yml")
@@ -363,7 +367,8 @@ class AlertRuleTest {
             "outbox-publish-blocked" to setOf(STRAINED),
             "payment-failure-spike" to setOf(BROKEN),
             "payment-return-overdue" to setOf(BROKEN),
-            "invariant-critical-violation" to setOf("")
+            "invariant-critical-violation" to setOf(""),
+            "invariant-stalled-warning" to setOf("INV-18", "INV-20")
         )
 
         fun method(name: String): MethodDescriptor<String, String> =

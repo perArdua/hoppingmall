@@ -80,6 +80,9 @@ class SplitServersMySqlTest {
             """{"eventId":"pc-2","paymentId":2,"orderId":2}""", processedSecondsAgo = 190)
         fixture.sagaLog(2, "payment-completed-tx-2", 120)
         fixture.sagaLog(2, "pc-2", 60)
+        fixture.refund(1, 1, "COMPLETED", completedMinutesAgo = 12)
+        fixture.refundCompletedEvent(3, 1, createdMinutesAgo = 12, processedSecondsAgo = 100)
+        fixture.refundLog(1, 1)
     }
 
     @ParameterizedTest
@@ -221,7 +224,7 @@ class SplitServersMySqlTest {
         }
 
         @JvmStatic
-        fun crossSourceIds(): List<String> = listOf("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10")
+        fun crossSourceIds(): List<String> = listOf("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10", "INV-15", "INV-16")
 
         @JvmStatic
         fun expectedViolations(): List<Array<Any>> = listOf(
@@ -229,7 +232,9 @@ class SplitServersMySqlTest {
             arrayOf("INV-1R", setOf("111", "113")),
             arrayOf("INV-3a", setOf("r-131")),
             arrayOf("INV-3b", setOf("r-134", "r-141")),
-            arrayOf("INV-10", setOf("171:1>2", "173:5>6"))
+            arrayOf("INV-10", setOf("171:1>2", "173:5>6")),
+            arrayOf("INV-15", setOf("301")),
+            arrayOf("INV-16", setOf("304", "305"))
         )
 
         @JvmStatic
