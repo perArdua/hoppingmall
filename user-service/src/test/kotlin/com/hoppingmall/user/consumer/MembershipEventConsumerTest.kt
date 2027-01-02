@@ -13,7 +13,6 @@ import com.hoppingmall.user.dto.response.MembershipResponse
 import com.hoppingmall.user.service.MembershipCommandService
 import com.hoppingmall.user.service.MembershipPendingRevertService
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
@@ -214,17 +213,13 @@ class MembershipEventConsumerTest {
     }
 
     @Test
-    fun 더하기_기록이_없는_되돌리기는_멤버십을_잠근_뒤_금액을_적어_두고_예외로_끝난다() {
+    fun 더하기_기록이_없는_되돌리기는_멤버십을_잠근_뒤_금액을_적어_두고_예외_없이_끝난다() {
         whenever(membershipEventLogRepository.existsByEventId("membership-revert-refund-11")).thenReturn(false)
         whenever(membershipEventLogRepository.existsPurchaseByPaymentId(7L, MembershipEventType.PURCHASE)).thenReturn(false)
 
-        assertThatThrownBy {
-            membershipEventConsumer.handleMembershipUpdateRequest(
-                revertMessage(userId = 3L, orderId = 5L, paymentId = 7L, amount = BigDecimal("30000"))
-            )
-        }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage("같은 결제의 멤버십 더하기 기록이 아직 없어 되돌릴 금액을 적어 두고 더하기를 기다림: paymentId=7")
+        membershipEventConsumer.handleMembershipUpdateRequest(
+            revertMessage(userId = 3L, orderId = 5L, paymentId = 7L, amount = BigDecimal("30000"))
+        )
 
         inOrder(membershipCommandService, membershipEventLogRepository, membershipPendingRevertService) {
             verify(membershipCommandService).lockMembership(3L)

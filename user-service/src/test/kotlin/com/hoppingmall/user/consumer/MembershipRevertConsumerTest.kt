@@ -19,7 +19,6 @@ import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -30,7 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import java.math.BigDecimal
 
 @DisplayName("멤버십 되돌리기 처리")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -186,12 +184,12 @@ class MembershipRevertConsumerTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 더하기보다_먼저_온_되돌리기는_완료로_남지_않고_예외로_끝나며_더하기가_올_때_깎이고_다시_와도_한_번만_깎인다() {
-        val thrown = catchThrowable { cancel(paymentId = 1L, amount = "60000") }
+    fun 더하기보다_먼저_온_되돌리기는_처리_기록_없이_금액만_적고_끝나며_더하기가_올_때_깎이고_다시_와도_한_번만_깎인다() {
+        cancel(paymentId = 1L, amount = "60000")
 
-        assertThat(thrown).isNotNull()
+        assertThat(membershipPendingRevertRepository.count()).isEqualTo(1L)
         assertThat(membershipEventLogRepository.count()).isZero()
-        assertThat(membershipRepository.findByUserId(userId)?.totalSpent ?: BigDecimal.ZERO).isEqualByComparingTo("0")
+        assertThat(membership().totalSpent).isEqualByComparingTo("0")
 
         purchase(paymentId = 1L, amount = "150000")
 
