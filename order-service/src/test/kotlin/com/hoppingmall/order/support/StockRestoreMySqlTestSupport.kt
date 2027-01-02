@@ -6,8 +6,6 @@ import com.hoppingmall.common.event.KafkaEventMapper
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.config.OrderMetrics
 import com.hoppingmall.order.internal.InternalOrderCloseService
-import com.hoppingmall.order.internal.InternalOrderController
-import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.metrics.StockRestorationMetrics
 import com.hoppingmall.order.order.domain.Order
@@ -72,9 +70,7 @@ import java.time.LocalDateTime
     GrpcInventoryCommandAdapter::class,
     GrpcPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
-    InternalOrderController::class,
     InternalOrderCloseService::class,
-    InternalOrderQueryService::class,
     StockRestoreMySqlTestSupport.TestConfig::class
 )
 @ImportAutoConfiguration(AopAutoConfiguration::class, CircuitBreakerAutoConfiguration::class, RetryAutoConfiguration::class)
@@ -114,7 +110,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     protected lateinit var shippingCommandService: ShippingCommandServiceImpl
 
     @Autowired
-    protected lateinit var internalOrderController: InternalOrderController
+    protected lateinit var internalOrderCloseService: InternalOrderCloseService
 
     @Autowired
     protected lateinit var transactionManager: PlatformTransactionManager

@@ -1,23 +1,21 @@
 package com.hoppingmall.product.common.web
 
-import com.hoppingmall.product.inventory.service.InventoryCommandService
-import com.hoppingmall.product.inventory.service.InventoryQueryService
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.any
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
-import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.request
 
 @DisplayName("잘못된 요청의 오류 응답 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -27,19 +25,33 @@ class RequestErrorResponseTest : MySqlIntegrationTestSupport() {
     @Autowired
     private lateinit var mockMvc: MockMvc
 
-    @MockitoBean
-    private lateinit var inventoryCommandService: InventoryCommandService
-
-    @MockitoBean
-    private lateinit var inventoryQueryService: InventoryQueryService
-
     @Value("\${internal.service.token}")
     private lateinit var internalToken: String
 
-    @Test
-    fun 없는_내부_경로로_POST하면_404를_응답한다() {
-        mockMvc.post("/internal/api/v1/inventory/reservations/no-such-path/x") {
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "POST inventory/1/decrease?quantity=1",
+            "POST inventory/1/increase?quantity=1",
+            "POST inventory/1/reserve?quantity=1",
+            "POST inventory/batch-reserve",
+            "POST inventory/reservations/batch-confirm",
+            "POST inventory/reservations/rsv-1/cancel",
+            "POST inventory/reservations/batch-cancel",
+            "POST inventory/reservations/batch-cancel-confirmed",
+            "POST inventory/buckets/backfill",
+            "POST products/review-summary/backfill",
+            "POST product-statistics/1/refund?quantity=1&amount=1000",
+            "GET products/1/image-url"
+        ]
+    )
+    fun 지운_내부_주소는_내부_토큰이_맞아도_404를_응답한다(removed: String) {
+        val (method, path) = removed.split(" ")
+
+        mockMvc.request(HttpMethod.valueOf(method), "/internal/api/v1/$path") {
             header("X-Internal-Token", internalToken)
+            contentType = MediaType.APPLICATION_JSON
+            content = "[]"
         }.andExpect {
             status { isNotFound() }
             jsonPath("$.code") { value("REQ001") }
@@ -57,42 +69,17 @@ class RequestErrorResponseTest : MySqlIntegrationTestSupport() {
         }
     }
 
-    @Test
-    fun 예약_요청에_quantity_파라미터가_없으면_400을_응답하고_예약을_부르지_않는다() {
-        mockMvc.post("/internal/api/v1/inventory/1/reserve") {
-            header("X-Internal-Token", internalToken)
-        }.andExpect {
-            status { isBadRequest() }
-            jsonPath("$.code") { value("C001") }
-        }
-
-        verify(inventoryCommandService, never()).reserveStock(any(), any())
-    }
-
-    @Test
-    fun 배치_예약_본문이_JSON으로_읽히지_않으면_400을_응답하고_예약을_부르지_않는다() {
-        mockMvc.post("/internal/api/v1/inventory/batch-reserve") {
+    @ParameterizedTest
+    @ValueSource(strings = ["{\"product_id\":", ""])
+    fun 본문이_JSON으로_읽히지_않거나_없으면_400을_응답한다(body: String) {
+        mockMvc.post("/api/v1/wishlists") {
+            header("X-User-Id", "1")
+            header("x-user-role", "BUYER")
             contentType = MediaType.APPLICATION_JSON
-            content = """[{"productId":1,"quantity":"""
-            header("X-Internal-Token", internalToken)
+            content = body
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("C001") }
         }
-
-        verify(inventoryCommandService, never()).batchReserveStock(any())
-    }
-
-    @Test
-    fun 배치_취소_요청에_본문이_없으면_400을_응답하고_취소를_부르지_않는다() {
-        mockMvc.post("/internal/api/v1/inventory/reservations/batch-cancel") {
-            contentType = MediaType.APPLICATION_JSON
-            header("X-Internal-Token", internalToken)
-        }.andExpect {
-            status { isBadRequest() }
-            jsonPath("$.code") { value("C001") }
-        }
-
-        verify(inventoryCommandService, never()).cancelReservations(any())
     }
 }
