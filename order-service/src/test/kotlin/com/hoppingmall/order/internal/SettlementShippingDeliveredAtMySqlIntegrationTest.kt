@@ -23,9 +23,14 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.jdbc.datasource.SingleConnectionDataSource
 import java.math.BigDecimal
+import java.sql.Connection
+import java.sql.SQLException
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -72,8 +77,8 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
         value = [
             "주문의 delivered_at으로 채움|THEN o.`updated_at`|THEN o.`delivered_at`",
             "배송의 updated_at으로만 채움|THEN o.`updated_at`|THEN s.`updated_at`",
-            "환불된 주문도 주문의 updated_at으로 채움|ELSE s.`updated_at`|ELSE o.`updated_at`",
-            "판매자가 여럿인 주문에도 판매자를 채움|HAVING MIN(`seller_id`) = MAX(`seller_id`)|HAVING COUNT(*) > 0"
+            "환불된 주문도 주문의 updated_at으로 채움|THEN s.`updated_at`|THEN o.`updated_at`",
+            "판매자가 여럿인 주문에도 판매자를 채움|IF(MIN(oi.`seller_id`) = MAX(oi.`seller_id`)|IF(COUNT(*) > 0"
         ]
     )
     fun V12가_다른_값으로_채웠다면_비교가_어긋난다(name: String, original: String, altered: String) {
@@ -85,6 +90,37 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
         statements.replace(original, altered).split(";").forEach { jdbcTemplate.update(it) }
 
         assertThat(offeredByNewQueries().toSet()).isNotEqualTo(before.toSet())
+    }
+
+    @Test
+    fun V12의_채우기는_커밋하기_전까지_배송_행만_잠그고_주문과_항목은_잠그지_않는다() {
+        writeRowsOfOldShape()
+
+        assertThat(inOpenTransaction(backfillTransaction()) { lockedTables() }).containsExactly("shippings")
+        assertThat(lockedTables()).isEmpty()
+    }
+
+    @Test
+    fun 조인으로_채우거나_격리_수준을_낮추지_않으면_주문과_항목도_잠긴다() {
+        writeRowsOfOldShape()
+
+        assertThat(inOpenTransaction(listOf(READ_COMMITTED) + JOINED_BACKFILL) { lockedTables() })
+            .containsExactly("orders", "order_items", "shippings")
+        assertThat(inOpenTransaction(backfillTransaction() - READ_COMMITTED) { lockedTables() })
+            .containsExactly("orders", "order_items", "shippings")
+    }
+
+    @Test
+    fun V12는_주문과_항목을_조인해_채운_것과_같은_값을_적는다() {
+        writeRowsOfOldShape()
+        jdbcTemplate.update("UPDATE order_items SET deleted_at = ? WHERE seller_id = ?", NOON, OTHER_SELLER_ID)
+        shipping(order("DELIVERED", updatedAt = NOON, deliveredAt = NOON), "DELIVERED", updatedAt = MIDNIGHT)
+
+        val joined = inOpenTransaction(listOf(READ_COMMITTED) + JOINED_BACKFILL) { shippingRows(it) }
+        val filled = inOpenTransaction(backfillTransaction()) { shippingRows(it) }
+
+        assertThat(joined.map { it.substringAfter('|') }.toSet()).hasSizeGreaterThan(4)
+        assertThat(filled).containsExactlyElementsOf(joined)
     }
 
     @Test
@@ -195,9 +231,43 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
         }
     }
 
+    private fun migrationStatements(): List<String> =
+        javaClass.getResource(MIGRATION)!!.readText().split(";").map { it.trim() }.filter { it.isNotEmpty() }
+
     private fun backfillStatements(): List<String> =
-        javaClass.getResource(MIGRATION)!!.readText().split(";").map { it.trim() }.filter { it.startsWith("UPDATE") }
-            .also { assertThat(it).hasSize(2) }
+        migrationStatements().filter { it.startsWith("UPDATE") }.also { assertThat(it).hasSize(2) }
+
+    private fun backfillTransaction(): List<String> =
+        migrationStatements().dropWhile { it != "COMMIT" }
+            .also { assertThat(it).isEqualTo(listOf("COMMIT", READ_COMMITTED) + backfillStatements()) }
+
+    private fun <T> inOpenTransaction(statements: List<String>, read: (Connection) -> T): T =
+        jdbcTemplate.dataSource!!.connection.use { connection ->
+            connection.autoCommit = false
+            try {
+                connection.createStatement().use { statement -> statements.forEach { statement.execute(it) } }
+                read(connection)
+            } finally {
+                connection.rollback()
+            }
+        }
+
+    private fun lockedTables(): List<String> = listOf("orders", "order_items", "shippings").filter { table ->
+        try {
+            assertThat(jdbcTemplate.queryForList("SELECT id FROM $table FOR UPDATE NOWAIT")).isNotEmpty()
+            false
+        } catch (e: DataAccessException) {
+            assertThat((e.rootCause as SQLException).errorCode).isEqualTo(LOCK_NOWAIT_ERROR)
+            true
+        }
+    }
+
+    private fun shippingRows(connection: Connection): List<String> =
+        JdbcTemplate(SingleConnectionDataSource(connection, true)).queryForList(
+            "SELECT CONCAT_WS('|', id, IFNULL(seller_id, 'NULL'), IFNULL(CAST(delivered_at AS CHAR), 'NULL'), CAST(updated_at AS CHAR)) " +
+                "FROM shippings ORDER BY id",
+            String::class.java
+        )
 
     private fun offeredByOldQueries(): List<Offered> = offered { sellerId, from, to ->
         val params = mapOf("sellerId" to sellerId, "startDate" to from, "endDate" to to)
@@ -269,6 +339,8 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
 
     companion object {
         private const val MIGRATION = "/db/migration/V12__add_shippings_seller_id_and_delivered_at.sql"
+        private const val READ_COMMITTED = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+        private const val LOCK_NOWAIT_ERROR = 3572
         private const val ITEM = "항목"
         private const val REFUND = "환불"
         private const val BUYER_ID = 3L
@@ -280,6 +352,28 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
         private val LAST_MOMENT: LocalDateTime = DAY.atTime(23, 59, 59, 999_999_000)
         private val MIDNIGHT: LocalDateTime = DAY.plusDays(1).atStartOfDay()
         private val REFUND_TIMES = listOf(NOON.minusDays(3), LAST_MOMENT, MIDNIGHT, NOON.plusDays(4))
+
+        private val JOINED_BACKFILL = listOf(
+            """
+            UPDATE shippings s
+            JOIN (
+              SELECT order_id, MIN(seller_id) AS seller_id
+              FROM order_items
+              GROUP BY order_id
+              HAVING MIN(seller_id) = MAX(seller_id)
+            ) single_seller ON single_seller.order_id = s.order_id
+            SET s.seller_id = single_seller.seller_id
+            WHERE s.seller_id IS NULL
+            """,
+            """
+            UPDATE shippings s
+            JOIN orders o ON o.id = s.order_id
+            SET s.delivered_at = CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END
+            WHERE s.status = 'DELIVERED'
+              AND s.delivered_at IS NULL
+              AND o.status IN ('DELIVERED', 'REFUNDED')
+            """
+        )
 
         private val OLD_ITEM_QUERY = """
             SELECT oi.* FROM order_items oi
