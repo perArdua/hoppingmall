@@ -42,7 +42,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
     }
 
     @Test
@@ -69,7 +69,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT status FROM dlq_messages", String::class.java)).containsExactly("PENDING")
     }
 
@@ -84,7 +84,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach {
             assertThat(columnType(database, it.table, it.column)).isEqualTo("varchar(32)")
             assertThat(columnNullable(database, it.table, it.column)).isEqualTo(if (it.nullable) "YES" else "NO")
@@ -104,7 +104,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT policy_name FROM point_policies WHERE is_active = 1", String::class.java))
             .containsExactly("new")
         assertThat(columnType(database, "point_policies", "active_key")).isEqualTo("tinyint")
@@ -155,7 +155,7 @@ class FlywayMigrationMySqlTest {
         }
         jdbc(database).update(insertWithoutNewColumns, "PENDING", 0, false)
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(
             jdbc(database).queryForList(
@@ -188,7 +188,7 @@ class FlywayMigrationMySqlTest {
 
         assertThat(historyAfterFailure).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true")
         assertThat(columnsAfterFailure).isEqualTo(columnsBefore)
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
     }
 
     @Test
