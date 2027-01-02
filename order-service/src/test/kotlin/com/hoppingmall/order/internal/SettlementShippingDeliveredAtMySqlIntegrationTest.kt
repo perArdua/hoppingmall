@@ -101,11 +101,18 @@ class SettlementShippingDeliveredAtMySqlIntegrationTest : MySqlJpaTestSupport() 
     }
 
     @Test
-    fun 조인으로_채우거나_격리_수준을_낮추지_않으면_주문과_항목도_잠긴다() {
+    fun 다른_연결이_잠근_표는_잠긴_것으로_읽는다() {
         writeRowsOfOldShape()
 
-        assertThat(inOpenTransaction(listOf(READ_COMMITTED) + JOINED_BACKFILL) { lockedTables() })
-            .containsExactly("orders", "order_items", "shippings")
+        listOf("orders", "order_items", "shippings").forEach { table ->
+            assertThat(inOpenTransaction(listOf("SELECT id FROM $table FOR SHARE")) { lockedTables() }).containsExactly(table)
+        }
+    }
+
+    @Test
+    fun 격리_수준을_낮추지_않으면_주문과_항목도_잠긴다() {
+        writeRowsOfOldShape()
+
         assertThat(inOpenTransaction(backfillTransaction() - READ_COMMITTED) { lockedTables() })
             .containsExactly("orders", "order_items", "shippings")
     }
