@@ -18,16 +18,16 @@ class NotificationEventSchemaCompatibilityTest {
     private fun typeSymbols(schema: Schema): List<String> = schema.getField("type").schema().enumSymbols
 
     private fun previousSchema(): Schema =
-        Schema.Parser().parse(current.toString().replace(",\"$ORDER_CANCEL_FAILED\"", ""))
+        Schema.Parser().parse(current.toString().replace(",\"$ORDER_CANCELLED\"", ""))
 
     @Test
-    fun 주문_취소_실패_종류가_결제_취소와_따로_있다() {
-        assertThat(typeSymbols(current)).contains(ORDER_CANCEL_FAILED, "PAYMENT_CANCELLED")
+    fun 주문_취소와_주문_취소_실패_종류가_결제_취소와_따로_있다() {
+        assertThat(typeSymbols(current)).contains(ORDER_CANCELLED, "ORDER_CANCEL_FAILED", "PAYMENT_CANCELLED")
     }
 
     @Test
     fun 새_종류는_끝에_붙어_기존_종류의_순서가_그대로다() {
-        assertThat(typeSymbols(current).last()).isEqualTo(ORDER_CANCEL_FAILED)
+        assertThat(typeSymbols(current).last()).isEqualTo(ORDER_CANCELLED)
         assertThat(typeSymbols(current).dropLast(1)).isEqualTo(typeSymbols(previousSchema()))
     }
 
@@ -39,6 +39,6 @@ class NotificationEventSchemaCompatibilityTest {
     }
 
     companion object {
-        private const val ORDER_CANCEL_FAILED = "ORDER_CANCEL_FAILED"
+        private const val ORDER_CANCELLED = "ORDER_CANCELLED"
     }
 }
