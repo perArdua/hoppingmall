@@ -77,10 +77,6 @@ management:
     circuitbreakers:
       enabled: true
 
-services:
-  product-service:
-    url: http://localhost:8083
-
 internal:
   service:
     token: ${INTERNAL_SERVICE_TOKEN}

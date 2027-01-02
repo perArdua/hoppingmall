@@ -1,7 +1,6 @@
 package com.hoppingmall.payment.config
 
 import com.hoppingmall.common.config.GatewayHeaderAuthenticationFilter
-import com.hoppingmall.common.config.InternalTokenFilter
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerSecurityAutoConfiguration
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -28,9 +27,7 @@ class GrpcServerSecurityStartupTest {
                 GrpcServerSecurityAutoConfiguration::class.java
             )
         )
-        .withPropertyValues("internal.service.token=test-internal-token")
         .withBean(GatewayHeaderAuthenticationFilter::class.java, { GatewayHeaderAuthenticationFilter() })
-        .withBean(InternalTokenFilter::class.java, { InternalTokenFilter("test-internal-token") })
         .withUserConfiguration(SecurityConfig::class.java)
 
     @Test

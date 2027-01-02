@@ -85,4 +85,17 @@ class AdminEndpointSecurityTest {
             }.andExpect { status { isOk() } }
         }
     }
+
+    @Test
+    fun 내부_경로는_인증이_없으면_옛_내부_토큰을_보내도_403이고_로그인했으면_404다() {
+        mockMvc.post("/internal/api/v1/orders/42/cancel")
+            .andExpect { status { isForbidden() } }
+        mockMvc.post("/internal/api/v1/orders/42/cancel") {
+            header("X-Internal-Token", "test-internal-token")
+        }.andExpect { status { isForbidden() } }
+        mockMvc.post("/internal/api/v1/orders/42/cancel") {
+            header("X-User-Id", "1")
+            header("x-user-role", "BUYER")
+        }.andExpect { status { isNotFound() } }
+    }
 }

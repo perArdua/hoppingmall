@@ -1,7 +1,6 @@
 package com.hoppingmall.product.config
 
 import com.hoppingmall.common.config.BaseSecurityConfig
-import com.hoppingmall.common.config.InternalTokenFilter
 import com.hoppingmall.common.config.GatewayHeaderAuthenticationFilter
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -15,10 +14,9 @@ import org.springframework.security.web.SecurityFilterChain
 @EnableWebSecurity
 class SecurityConfig(
     gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter,
-    internalTokenFilter: InternalTokenFilter,
     private val unauthorizedEntryPoint: UnauthorizedEntryPoint,
     private val forbiddenAccessDeniedHandler: ForbiddenAccessDeniedHandler
-) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter, internalTokenFilter) {
+) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter) {
 
     override fun configureServiceEndpoints(
         auth: AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
