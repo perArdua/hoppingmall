@@ -22,6 +22,7 @@ message OrderItemIdRequest { int64 order_item_id = 1; }
 message DeliveredCheckRequest {
   int64 order_id = 1;
   int64 buyer_id = 2;
+  optional int64 order_item_id = 3;
 }
 message DeliveredResponse { bool delivered = 1; }
 message Empty {}

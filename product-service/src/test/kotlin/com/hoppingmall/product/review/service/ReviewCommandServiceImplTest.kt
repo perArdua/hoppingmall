@@ -74,7 +74,7 @@ class ReviewCommandServiceImplTest {
         ).withId(1L)
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         whenever(reviewRepository.save(any<Review>())).thenReturn(review)
         whenever(productStatisticsRepository.findByProductIdForUpdate(1L)).thenReturn(null)
@@ -99,7 +99,7 @@ class ReviewCommandServiceImplTest {
         val request = ReviewCreateRequest(orderItemId = 100L, rating = 5, content = "좋아요")
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(false)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(false)
 
         assertThatThrownBy { service.createReview(1L, request) }
             .isInstanceOf(ReviewException::class.java)
@@ -113,7 +113,7 @@ class ReviewCommandServiceImplTest {
 
         assertThatThrownBy { service.createReview(1L, request) }
             .isInstanceOf(ReviewAccessDeniedException::class.java)
-        verify(orderQueryPort, never()).isDelivered(any(), any())
+        verify(orderQueryPort, never()).isDelivered(any(), any(), any())
         verify(reviewRepository, never()).save(any<Review>())
     }
 
@@ -122,7 +122,7 @@ class ReviewCommandServiceImplTest {
         val request = ReviewCreateRequest(orderItemId = 100L, rating = 5, content = "아직 받지 못한 상품")
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo.copy(buyerId = 1L))
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(false)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(false)
 
         assertThatThrownBy { service.createReview(1L, request) }
             .isInstanceOf(ReviewException::class.java)
@@ -134,7 +134,7 @@ class ReviewCommandServiceImplTest {
         val request = ReviewCreateRequest(orderItemId = 100L, rating = 5, content = "좋아요")
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(true)
 
         assertThatThrownBy { service.createReview(1L, request) }
@@ -229,7 +229,7 @@ class ReviewCommandServiceImplTest {
         ).withId(1L)
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         whenever(reviewRepository.save(any<Review>())).thenReturn(review)
         whenever(productStatisticsRepository.findByProductIdForUpdate(1L)).thenReturn(stats)
@@ -251,7 +251,7 @@ class ReviewCommandServiceImplTest {
         ).withId(1L)
 
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         whenever(reviewRepository.save(any<Review>())).thenReturn(review)
 
@@ -282,7 +282,7 @@ class ReviewCommandServiceImplTest {
             rating = 5, content = "좋아요"
         ).withId(1L)
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         whenever(reviewRepository.save(any<Review>())).thenReturn(review)
 
@@ -298,7 +298,7 @@ class ReviewCommandServiceImplTest {
             rating = 5, content = "좋아요", imageUrl = IMAGE_URL
         ).withId(1L)
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         whenever(reviewRepository.save(any<Review>())).thenReturn(review)
 
@@ -310,7 +310,7 @@ class ReviewCommandServiceImplTest {
     @Test
     fun 연결할_수_없는_이미지_주소면_리뷰를_저장하지_않고_F009() {
         whenever(orderQueryPort.findOrderItemById(100L)).thenReturn(orderItemInfo)
-        whenever(orderQueryPort.isDelivered(10L, 1L)).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(10L, 1L, 100L)).thenReturn(true)
         whenever(reviewRepository.existsByOrderItemId(100L)).thenReturn(false)
         doThrow(UnregisteredImageException()).whenever(uploadedImageLinker).attach(1L, listOf(EXTERNAL_URL))
 

@@ -11,5 +11,8 @@ class OrderShippings(private val shippings: List<Shipping>) {
 
     fun shownTo(viewerId: Long): Shipping? = coveringSeller(viewerId) ?: shippings.firstOrNull()
 
+    fun hasArrivedFrom(sellerId: Long): Boolean =
+        shippings.any { (it.sellerId == sellerId || it.sellerId == null) && it.status == ShippingStatus.DELIVERED }
+
     fun isEveryDelivered(): Boolean = shippings.isNotEmpty() && shippings.all { it.status == ShippingStatus.DELIVERED }
 }

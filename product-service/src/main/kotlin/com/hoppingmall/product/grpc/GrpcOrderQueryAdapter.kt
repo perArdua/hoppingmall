@@ -23,11 +23,12 @@ class GrpcOrderQueryAdapter(
 
     @CircuitBreaker(name = "order-query")
     @Retry(name = "grpc", fallbackMethod = "isDeliveredFallback")
-    override fun isDelivered(orderId: Long, buyerId: Long): Boolean {
+    override fun isDelivered(orderId: Long, buyerId: Long, orderItemId: Long): Boolean {
         val response = stub.isDelivered(
             DeliveredCheckRequest.newBuilder()
                 .setOrderId(orderId)
                 .setBuyerId(buyerId)
+                .setOrderItemId(orderItemId)
                 .build()
         )
         return response.delivered
@@ -51,9 +52,9 @@ class GrpcOrderQueryAdapter(
         return response.itemsList.map { it.toReviewOrderItemInfo() }
     }
 
-    fun isDeliveredFallback(orderId: Long, buyerId: Long, e: Exception): Boolean {
+    fun isDeliveredFallback(orderId: Long, buyerId: Long, orderItemId: Long, e: Exception): Boolean {
         if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return false
-        log.warn("주문 조회 실패(재시도 뒤): 배송 완료 확인 orderId=$orderId, buyerId=$buyerId", e)
+        log.warn("주문 조회 실패(재시도 뒤): 배송 완료 확인 orderId=$orderId, buyerId=$buyerId, orderItemId=$orderItemId", e)
         throw OrderQueryUnavailableException(e)
     }
 

@@ -46,7 +46,7 @@ class GrpcFallbackMethodTest {
             val stub = context.getBean(OrderQueryServiceGrpc.OrderQueryServiceBlockingStub::class.java)
             whenever(stub.isDelivered(any())).thenAnswer { throw StatusRuntimeException(Status.UNKNOWN) }
 
-            val outcomes = SimultaneousCalls.outcomes(GrpcOrderQueryAdapter::class.java) { adapter.isDelivered(1L, 2L) }
+            val outcomes = SimultaneousCalls.outcomes(GrpcOrderQueryAdapter::class.java) { adapter.isDelivered(1L, 2L, 3L) }
 
             assertThat(outcomes).containsOnlyKeys("OrderQueryUnavailableException")
         }

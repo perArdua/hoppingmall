@@ -284,7 +284,7 @@ class GrpcRequestContextRegistrationTest {
         }
         context.registerBean(OrderItemRepository::class.java, Supplier { repository })
         context.registerBean(OrderRepository::class.java, Supplier { orderRepository })
-        context.registerBean(InternalOrderCloseService::class.java, Supplier { InternalOrderCloseService(orderRepository, mock()) })
+        context.registerBean(InternalOrderCloseService::class.java, Supplier { InternalOrderCloseService(orderRepository, mock(), mock()) })
         context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         context.registerBean(ShippingRepository::class.java, Supplier { mock<ShippingRepository>() })
         context.registerBean(CartItemRepository::class.java, Supplier { mock<CartItemRepository>() })

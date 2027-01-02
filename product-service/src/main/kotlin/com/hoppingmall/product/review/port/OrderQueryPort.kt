@@ -3,7 +3,7 @@ package com.hoppingmall.product.review.port
 import java.math.BigDecimal
 
 interface OrderQueryPort {
-    fun isDelivered(orderId: Long, buyerId: Long): Boolean
+    fun isDelivered(orderId: Long, buyerId: Long, orderItemId: Long): Boolean
     fun findOrderItemById(orderItemId: Long): OrderItemInfo?
     fun findOrderItemsByOrderId(orderId: Long): List<OrderItemInfo>
 }

@@ -1,5 +1,6 @@
 package com.hoppingmall.order.refund.domain.repository
 
+import com.hoppingmall.order.internal.SettlementShipping
 import com.hoppingmall.order.refund.dto.RefundAggregation
 import com.hoppingmall.order.refund.domain.RefundItem
 import org.springframework.data.jpa.repository.JpaRepository
@@ -77,14 +78,14 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
             WHERE r.seller_id = :sellerId
               AND r.status = 'COMPLETED'
               AND r.deleted_at IS NULL
-              AND (o.status = 'DELIVERED' OR (o.status = 'REFUNDED' AND s.id IS NOT NULL))
+              AND ${SettlementShipping.OFFERED}
               AND GREATEST(
                     r.completed_at,
-                    COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END)
+                    ${SettlementShipping.ARRIVED_AT}
                   ) >= :startDate
               AND GREATEST(
                     r.completed_at,
-                    COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END)
+                    ${SettlementShipping.ARRIVED_AT}
                   ) < :endDate
             GROUP BY r.id, r.return_shipping_fee
             ORDER BY r.id

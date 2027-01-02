@@ -47,7 +47,16 @@ class GrpcOrderQueryService(
             return deliveredResponse { delivered = false }
         }
         val shippings = OrderShippings(shippingRepository.findAllByOrderIdOrderById(request.orderId))
-        return deliveredResponse { delivered = shippings.isEveryDelivered() }
+        if (request.hasOrderItemId()) {
+            val item = orderItemRepository.findByIdOrNull(request.orderItemId)
+            return deliveredResponse {
+                delivered = item != null && item.orderId == request.orderId && shippings.hasArrivedFrom(item.sellerId)
+            }
+        }
+        val sellerIds = orderItemRepository.findByOrderId(request.orderId).map { it.sellerId }.distinct()
+        return deliveredResponse {
+            delivered = shippings.isEveryDelivered() && sellerIds.all { shippings.hasArrivedFrom(it) }
+        }
     }
 
     override suspend fun findOrderItemById(request: OrderItemIdRequest): OrderItemResponse {

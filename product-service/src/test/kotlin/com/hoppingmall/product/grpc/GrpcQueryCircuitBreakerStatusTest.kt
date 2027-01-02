@@ -69,7 +69,7 @@ class GrpcQueryCircuitBreakerStatusTest {
         repeat(5) { assertThat(orderQueryAdapter.findOrderItemById(MISSING_ORDER_ITEM_ID)).isNull() }
 
         assertThat(orderQueryAdapter.findOrderItemById(ORDER_ITEM_ID)!!.id).isEqualTo(ORDER_ITEM_ID)
-        assertThat(orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID)).isTrue()
+        assertThat(orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID)).isTrue()
         val breaker = circuitBreakerRegistry.circuitBreaker(ORDER_QUERY)
         assertThat(breaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
         assertThat(breaker.metrics.numberOfFailedCalls).isZero()
@@ -171,7 +171,7 @@ class GrpcQueryCircuitBreakerStatusTest {
         if (query == Query.AGGREGATE_CART_BY_PRODUCT) cartService.calls.get() else orderService.calls.get()
 
     enum class Query(val breaker: String, val call: (GrpcQueryCircuitBreakerStatusTest) -> Any?) {
-        IS_DELIVERED(ORDER_QUERY, { it.orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID) }),
+        IS_DELIVERED(ORDER_QUERY, { it.orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID) }),
         FIND_ORDER_ITEM_BY_ID(ORDER_QUERY, { it.orderQueryAdapter.findOrderItemById(ORDER_ITEM_ID) }),
         FIND_ORDER_ITEMS_BY_ORDER_ID(ORDER_QUERY, { it.orderQueryAdapter.findOrderItemsByOrderId(ORDER_ID) }),
         AGGREGATE_CART_BY_PRODUCT("cart-query", { it.cartItemQueryAdapter.aggregateCartByProduct() }),

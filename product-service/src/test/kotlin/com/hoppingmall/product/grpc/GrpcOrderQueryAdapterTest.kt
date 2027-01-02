@@ -85,15 +85,15 @@ class GrpcOrderQueryAdapterTest {
     }
 
     @Test
-    fun 배송_완료_확인은_주문_id와_구매자_id를_보내고_응답을_그대로_돌려준다() {
+    fun 배송_완료_확인은_주문_id와_구매자_id와_주문상품_id를_보내고_응답을_그대로_돌려준다() {
         service.delivered = true
-        val whenDelivered = adapter().isDelivered(10L, 7L)
+        val whenDelivered = adapter().isDelivered(10L, 7L, 1L)
         service.delivered = false
-        val whenNotDelivered = adapter().isDelivered(10L, 7L)
+        val whenNotDelivered = adapter().isDelivered(10L, 7L, 1L)
 
         assertThat(whenDelivered).isTrue()
         assertThat(whenNotDelivered).isFalse()
-        assertThat(service.deliveredChecks).containsExactly(10L to 7L, 10L to 7L)
+        assertThat(service.deliveredChecks).containsExactly(Triple(10L, 7L, 1L), Triple(10L, 7L, 1L))
     }
 
     @Test
@@ -150,7 +150,7 @@ class GrpcOrderQueryAdapterTest {
         @Volatile
         var response: OrderItemResponse = OrderItemResponse.getDefaultInstance()
 
-        val deliveredChecks = CopyOnWriteArrayList<Pair<Long, Long>>()
+        val deliveredChecks = CopyOnWriteArrayList<Triple<Long, Long, Long?>>()
         val requestedOrderIds = CopyOnWriteArrayList<Long>()
 
         @Volatile
@@ -166,7 +166,7 @@ class GrpcOrderQueryAdapterTest {
         }
 
         override fun isDelivered(request: DeliveredCheckRequest, responseObserver: StreamObserver<DeliveredResponse>) {
-            deliveredChecks.add(request.orderId to request.buyerId)
+            deliveredChecks.add(Triple(request.orderId, request.buyerId, request.orderItemId.takeIf { request.hasOrderItemId() }))
             responseObserver.onNext(DeliveredResponse.newBuilder().setDelivered(delivered).build())
             responseObserver.onCompleted()
         }

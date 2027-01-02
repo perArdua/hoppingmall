@@ -39,7 +39,7 @@ class ReviewCommandServiceImpl(
             throw ReviewAccessDeniedException()
         }
 
-        if (!orderQueryPort.isDelivered(orderItemInfo.orderId, buyerId)) {
+        if (!orderQueryPort.isDelivered(orderItemInfo.orderId, buyerId, orderItemInfo.id)) {
             throw ReviewException(ReviewErrorCode.REVIEW_ORDER_NOT_DELIVERED)
         }
 

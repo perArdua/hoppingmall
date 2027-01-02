@@ -6,11 +6,12 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.mock
 
 @DisplayName("gRPC로 받는 주문 닫기가 지키는 약속")
 class GrpcOrderCommandEntryContractTest : OrderCommandEntryContract() {
 
-    private val server = OrderCommandServer(InternalOrderCloseService(orderRepository, refundRepository))
+    private val server = OrderCommandServer(InternalOrderCloseService(orderRepository, refundRepository, mock()))
 
     override val caller = GrpcOrderCommandCaller(server)
 
