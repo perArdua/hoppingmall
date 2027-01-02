@@ -117,6 +117,27 @@ class RefundCancelShippingCheckMySqlTest {
     }
 
     @Test
+    fun 결제_쪽이_단계를_적기_전에_끝난_환불은_기록이_없어도_INV_16이_보지_않는다() {
+        fixture.refund(1, 11, "COMPLETED", completedMinutesAgo = 11)
+        fixture.refund(2, 12, "COMPLETED", completedMinutesAgo = 11)
+        completedAt(1, "2026-03-18 23:55:30")
+        completedAt(2, "2026-03-18 23:55:31")
+
+        assertThat(sweepKeys("INV-16")).containsExactly("2")
+        assertThat(recentKeys("INV-16", listOf("1", "2"))).containsExactly("2")
+    }
+
+    @Test
+    fun 같은_단계가_두_번_적혀도_INV_16은_한_번으로_센다() {
+        fixture.refund(1, 11, "COMPLETED", completedMinutesAgo = 11)
+        fixture.refundLog(1, 11, REFUND_STEPS - "ORDER_CANCELLED" + "PAYMENT_UPDATED")
+        fixture.refund(2, 12, "COMPLETED", completedMinutesAgo = 11)
+        fixture.refundLog(2, 12, REFUND_STEPS + "PAYMENT_UPDATED")
+
+        assertThat(sweepKeys("INV-16")).containsExactly("1")
+    }
+
+    @Test
     fun 열린_INV_16은_최근_구간을_지나도_다시_확인하고_단계가_끝나면_닫을_수_있다() {
         fixture.refund(1, 11, "COMPLETED", completedMinutesAgo = 300)
         fixture.refundLog(1, 11, REFUND_STEPS - "ORDER_CANCELLED")
@@ -201,6 +222,10 @@ class RefundCancelShippingCheckMySqlTest {
 
         assertThat(everyCycle).hasSize(11)
         assertThat(fullReads).isEmpty()
+    }
+
+    private fun completedAt(refundId: Long, completedAt: String) {
+        jdbc.getValue("order").update("UPDATE refunds SET completed_at = ? WHERE id = ?", completedAt, refundId)
     }
 
     private fun seedLargeTables() {

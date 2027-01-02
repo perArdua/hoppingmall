@@ -213,7 +213,7 @@ JOIN payment_db.refund_event_logs l ON l.refund_id = r.id AND l.deleted_at IS NU
 WHERE r.deleted_at IS NULL
   AND r.status = 'REJECTED';
 
--- @INV INV-16 | 환불이 COMPLETED가 된 지 {{REFUND_FOLLOW_UP_MAX_MINUTES}}분이 넘었는데 결제 쪽 뒤처리 단계가 다 끝나지 않음
+-- @INV INV-16 | 환불이 COMPLETED가 된 지 {{REFUND_FOLLOW_UP_MAX_MINUTES}}분이 넘었는데 결제 쪽 뒤처리 단계가 다 끝나지 않음({{REFUND_STEPS_SINCE}} 이후 완료된 환불만)
 SELECT r.id AS refund_id, r.order_id, r.payment_id, r.status AS refund_status, r.completed_at, d.done_steps
 FROM order_db.refunds r
 LEFT JOIN (
@@ -226,6 +226,7 @@ LEFT JOIN (
 ) d ON d.refund_id = r.id
 WHERE r.deleted_at IS NULL
   AND r.status = 'COMPLETED'
+  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}'
   AND r.completed_at < NOW() - INTERVAL {{REFUND_FOLLOW_UP_MAX_MINUTES}} MINUTE
   AND COALESCE(d.done_count, 0) < 5;
 

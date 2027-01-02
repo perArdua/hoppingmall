@@ -19,6 +19,7 @@ object MonitorSources {
         "CANCEL_REQUESTED_MAX_MINUTES" to "30",
         "CANCEL_FAILED_MAX_HOURS" to "24",
         "REFUNDED_IN_TRANSIT_MAX_DAYS" to "14",
+        "REFUND_STEPS_SINCE" to "2026-03-18 23:55:31",
         "POINT_PAYMENT_SINCE" to "2000-01-01 00:00:00"
     )
 

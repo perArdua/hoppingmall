@@ -67,6 +67,7 @@ class InvariantPolicyBindingTest {
             .containsEntry("CANCEL_REQUESTED_MAX_MINUTES", "30")
             .containsEntry("CANCEL_FAILED_MAX_HOURS", "24")
             .containsEntry("REFUNDED_IN_TRANSIT_MAX_DAYS", "14")
+            .containsEntry("REFUND_STEPS_SINCE", "2026-03-18 23:55:31")
     }
 
     @Test

@@ -354,7 +354,7 @@ SELECT l.refund_id
 FROM refund_event_logs l
 WHERE l.id BETWEEN :fromId AND :toId;
 
--- @INV INV-16 | 환불이 COMPLETED가 된 지 {{REFUND_FOLLOW_UP_MAX_MINUTES}}분이 넘었는데 결제 쪽 뒤처리 단계가 다 끝나지 않음
+-- @INV INV-16 | 환불이 COMPLETED가 된 지 {{REFUND_FOLLOW_UP_MAX_MINUTES}}분이 넘었는데 결제 쪽 뒤처리 단계가 다 끝나지 않음({{REFUND_STEPS_SINCE}} 이후 완료된 환불만)
 -- @SQL order recent-refund-events
 SELECT CAST(e.aggregate_id AS UNSIGNED) AS refund_id
 FROM outbox_events e FORCE INDEX (idx_outbox_processed_created)
@@ -367,6 +367,7 @@ FROM refunds r
 WHERE r.id IN (:ids)
   AND r.deleted_at IS NULL
   AND r.status = 'COMPLETED'
+  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}'
   AND r.completed_at < NOW() - INTERVAL {{REFUND_FOLLOW_UP_MAX_MINUTES}} MINUTE;
 -- @SQL payment steps-by-refund
 SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(DISTINCT s.step) = 5 AS finished
@@ -383,7 +384,8 @@ FROM refunds r;
 SELECT r.id AS refund_id
 FROM refunds r
 WHERE r.id BETWEEN :fromId AND :toId
-  AND r.status = 'COMPLETED';
+  AND r.status = 'COMPLETED'
+  AND r.completed_at >= '{{REFUND_STEPS_SINCE}}';
 
 -- @INV INV-17 | 환불이 {{REFUND_REQUESTED_MAX_DAYS}}일 넘게 REQUESTED
 -- @SQL order rows-by-id
