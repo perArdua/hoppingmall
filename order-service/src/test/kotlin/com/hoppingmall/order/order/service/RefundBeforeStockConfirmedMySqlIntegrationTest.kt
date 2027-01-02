@@ -147,13 +147,14 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
     }
 
     @Test
-    fun 이미_접수된_환불이_있어_전체_취소할_수_없는_주문은_RFD020으로_거절한다() {
+    fun 기다리는_환불만_있는_주문은_전체_취소할_수_있어_RFD019로_거절한다() {
         val orderId = savePaidOrder()
         saveOpenSaga(orderId)
         saveRequestedRefund(orderId)
 
-        assertThat(errorCodeOf { requestRefund(orderId, productId = PRODUCT_B, quantity = 2) }).isEqualTo("RFD020")
-        assertThat(errorCodeOf { orderCommandService.cancelOrder(BUYER_ID, orderId) }).isEqualTo("ORD012")
+        assertThat(errorCodeOf { requestRefund(orderId, productId = PRODUCT_B, quantity = 2) }).isEqualTo("RFD019")
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
+        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCEL_REQUESTED.name)
     }
 
     @Test
@@ -644,7 +645,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
-        stockRestorationRecorder, stockRestorationDelivery
+        stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
     )
 
     private fun saveOpenSaga(

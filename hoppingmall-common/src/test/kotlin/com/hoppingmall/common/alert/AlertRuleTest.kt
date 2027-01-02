@@ -181,6 +181,7 @@ class AlertRuleTest {
             "outbox_event_published_count_total ${if (broken) 1_000_000 else if (strained) 1_000 else seconds * 10}",
             "outbox_broker_failure_count_total ${if (broken) 7 else seconds / SECONDS_BETWEEN_BROKER_FAILURES}",
             "outbox_event_failed_count_total ${if (broken) seconds * 5 else 1_000_000}",
+            "order_payment_return_oldest_age_seconds ${if (broken) 1_860 else if (strained) 1_740 else 0}",
             "invariant_violation_count{inv=\"INV-1\",severity=\"CRITICAL\"} ${if (broken) 1 else 0}",
             "invariant_violation_count{inv=\"INV-12\",severity=\"WARN\"} ${if (broken) 1 else 0}",
             "invariant_violation_count{inv=\"INV-17\",severity=\"WARN\"} 0",
@@ -366,6 +367,7 @@ class AlertRuleTest {
             "outbox-failure-rate" to setOf(BROKEN),
             "outbox-publish-blocked" to setOf(STRAINED),
             "payment-failure-spike" to setOf(BROKEN),
+            "payment-return-overdue" to setOf(BROKEN),
             "invariant-critical-violation" to setOf(""),
             "invariant-stalled-warning" to setOf("INV-18", "INV-20", "INV-21")
         )

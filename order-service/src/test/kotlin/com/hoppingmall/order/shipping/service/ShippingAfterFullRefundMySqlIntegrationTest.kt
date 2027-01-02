@@ -47,6 +47,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import org.springframework.transaction.PlatformTransactionManager
 
 @DisplayName("전체 환불이 끝났지만 아직 닫히지 않은 주문의 배송 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -86,6 +87,9 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
     @Autowired
     private lateinit var shippingRepository: ShippingRepository
 
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
+
     private lateinit var shippingCommandService: ShippingCommandServiceImpl
 
     @BeforeEach
@@ -93,7 +97,8 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
         listOf("refund_items", "refunds", "shippings").forEach { jdbcTemplate.update("DELETE FROM $it") }
         shippingCommandService = beanFactory.initializeBean(
             ShippingCommandServiceImpl(
-                shippingRepository, orderRepository, orderItemRepository, refundRepository, transactionalEventPublisher, ObjectMapper()
+                shippingRepository, orderRepository, orderItemRepository, refundRepository, transactionalEventPublisher, ObjectMapper(),
+                paymentQueryPort, transactionManager
             ),
             "shippingCommandService"
         ) as ShippingCommandServiceImpl
@@ -415,6 +420,7 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
         )
         whenever(paymentQueryPort.findByOrderId(orderId)).thenReturn(payment)
         whenever(paymentQueryPort.findById(PAYMENT_ID)).thenReturn(payment)
+        whenever(paymentQueryPort.findStatusAfterRunningChange(orderId)).thenReturn(payment.status)
         return SavedOrder(orderId, itemIds)
     }
 

@@ -129,6 +129,91 @@ class SettlementCommandServiceImplTest {
     }
 
     @Test
+    fun 반품_배송비에는_수수료를_매기지_않고_판매자에게_모두_준다() {
+        whenever(orderItemQueryPort.findDeliveredItemsBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>())).thenReturn(
+            listOf(
+                OrderItemInfo(
+                    id = 10L, orderId = 100L, sellerId = 1L, productId = 1L, productName = "상품A",
+                    productPrice = BigDecimal("53000"), quantity = 1, totalPrice = BigDecimal("53000")
+                )
+            )
+        )
+        whenever(refundQueryPort.findCompletedBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>()))
+            .thenReturn(listOf(RefundInfo(id = 20L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000"))))
+        whenever(settlementRepository.save(any<Settlement>())).thenAnswer { invocation ->
+            invocation.getArgument<Settlement>(0).also { ReflectionTestUtils.setField(it, "id", 1L) }
+        }
+
+        val result = settlementCommandServiceImpl.createSettlement(
+            CreateSettlementRequest(
+                sellerId = 1L,
+                periodStart = LocalDate.of(2026, 1, 1),
+                periodEnd = LocalDate.of(2026, 1, 31),
+                commissionRate = BigDecimal("0.10")
+            )
+        )
+
+        assertThat(result.commissionAmount).isEqualByComparingTo("0")
+        assertThat(result.settlementAmount).isEqualByComparingTo("3000")
+        assertThat(result.totalRefundAmount).isEqualByComparingTo("53000")
+        assertThat(result.returnShippingFeeAmount).isEqualByComparingTo("3000")
+    }
+
+    @Test
+    fun 앞_정산에서_이미_차감한_환불이_다시_잡혀도_반품_배송비를_또_주지_않는다() {
+        whenever(orderItemQueryPort.findDeliveredItemsBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>())).thenReturn(
+            listOf(
+                OrderItemInfo(
+                    id = 11L, orderId = 101L, sellerId = 1L, productId = 1L, productName = "상품A",
+                    productPrice = BigDecimal("50000"), quantity = 1, totalPrice = BigDecimal("50000")
+                )
+            )
+        )
+        whenever(refundQueryPort.findCompletedBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>()))
+            .thenReturn(listOf(RefundInfo(id = 20L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000"))))
+        whenever(settlementRefundRepository.findRefundIdsIn(listOf(20L))).thenReturn(listOf(20L))
+        whenever(settlementRepository.save(any<Settlement>())).thenAnswer { invocation ->
+            invocation.getArgument<Settlement>(0).also { ReflectionTestUtils.setField(it, "id", 2L) }
+        }
+
+        val result = settlementCommandServiceImpl.createSettlement(
+            CreateSettlementRequest(
+                sellerId = 1L,
+                periodStart = LocalDate.of(2026, 2, 1),
+                periodEnd = LocalDate.of(2026, 2, 28),
+                commissionRate = BigDecimal("0.10")
+            )
+        )
+
+        assertThat(result.returnShippingFeeAmount).isEqualByComparingTo("0")
+        assertThat(result.settlementAmount).isEqualByComparingTo("45000")
+    }
+
+    @Test
+    fun 지난_정산_기간의_판매가_반품되면_반품_배송비만큼_적은_금액을_다음_정산으로_넘긴다() {
+        whenever(orderItemQueryPort.findDeliveredItemsBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>()))
+            .thenReturn(emptyList())
+        whenever(refundQueryPort.findCompletedBySellerAndPeriod(any(), any<LocalDateTime>(), any<LocalDateTime>()))
+            .thenReturn(listOf(RefundInfo(id = 20L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000"))))
+        whenever(settlementRepository.save(any<Settlement>())).thenAnswer { invocation ->
+            invocation.getArgument<Settlement>(0).also { ReflectionTestUtils.setField(it, "id", 1L) }
+        }
+
+        val result = settlementCommandServiceImpl.createSettlement(
+            CreateSettlementRequest(
+                sellerId = 1L,
+                periodStart = LocalDate.of(2026, 2, 1),
+                periodEnd = LocalDate.of(2026, 2, 28),
+                commissionRate = BigDecimal("0.10")
+            )
+        )
+
+        assertThat(result.commissionAmount).isEqualByComparingTo("-5300")
+        assertThat(result.settlementAmount).isEqualByComparingTo("0")
+        assertThat(result.carryOverAmount).isEqualByComparingTo("44700")
+    }
+
+    @Test
     fun 정산_기간이_유효하지_않으면_예외가_발생한다() {
         val request = CreateSettlementRequest(
             sellerId = 1L,

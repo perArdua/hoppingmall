@@ -1,11 +1,14 @@
 package com.hoppingmall.order.refund.service
 
+import com.hoppingmall.common.BusinessException
+import com.hoppingmall.common.ErrorCode
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderNotFoundException
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.refund.domain.Refund
@@ -22,12 +25,14 @@ import com.hoppingmall.order.refund.exception.RefundAccessDeniedException
 import com.hoppingmall.order.refund.exception.RefundException
 import com.hoppingmall.order.refund.exception.RefundNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentNotFoundException
+import com.hoppingmall.order.refund.exception.code.RefundErrorCode
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -38,6 +43,7 @@ import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.Mockito
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -234,6 +240,48 @@ class RefundCommandServiceImplTest {
     }
 
     @Test
+    fun 관리자가_승인하면_환불에_관리자를_남긴다() {
+        val refund = createRefund()
+        whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
+        whenever(orderRepository.findById(10L)).thenReturn(Optional.of(createOrder()))
+        whenever(paymentQueryPort.findById(20L)).thenReturn(payment)
+
+        val result = service.approveRefund(1L, 999L, isAdmin = true)
+
+        assertThat(result.status).isEqualTo(RefundStatus.COMPLETED)
+        assertThat(result.approvedBy).isEqualTo(999L)
+        assertThat(result.sellerId).isEqualTo(5L)
+    }
+
+    @Test
+    fun 재고가_확정되기_전의_환불_신청은_취소할_수_있는_주문에만_취소를_권한다() {
+        assertThat(refusalBeforeStockConfirmed(OrderStatus.PAID, hasCompletedRefund = false))
+            .isEqualTo(RefundErrorCode.REFUND_PAYMENT_PROCESSING)
+        assertThat(refusalBeforeStockConfirmed(OrderStatus.PAID, hasCompletedRefund = true))
+            .isEqualTo(RefundErrorCode.REFUND_PAYMENT_PROCESSING_NOT_CANCELLABLE)
+        assertThat(refusalBeforeStockConfirmed(OrderStatus.SHIPPED, hasCompletedRefund = false))
+            .isEqualTo(RefundErrorCode.REFUND_PAYMENT_PROCESSING_NOT_CANCELLABLE)
+    }
+
+    private fun refusalBeforeStockConfirmed(status: OrderStatus, hasCompletedRefund: Boolean): ErrorCode? {
+        val stockNotConfirmed = mock<StockConfirmationWindow> { on { retryAfterSecondsIfOpen(10L) } doReturn 30L }
+        val service = RefundCommandServiceImpl(
+            refundRepository, refundItemRepository, orderRepository,
+            orderItemRepository, paymentQueryPort, shippingRepository,
+            refundEventPublisher, stockNotConfirmed, transactionTemplate
+        )
+        whenever(orderRepository.findById(10L)).thenReturn(Optional.of(createOrder(status = status)))
+        whenever(paymentQueryPort.findByOrderId(10L)).thenReturn(payment)
+        whenever(orderItemRepository.findByOrderId(10L)).thenReturn(listOf(createOrderItem()))
+        Mockito.lenient().`when`(orderRepository.hasCompletedRefund(10L)).thenReturn(hasCompletedRefund)
+        val request = RefundCreateRequest(
+            orderId = 10L, reason = RefundReason.DEFECTIVE, reasonDetail = null,
+            items = listOf(RefundItemRequest(orderItemId = 1L, quantity = 1))
+        )
+        return (catchThrowable { service.requestRefund(1L, request) } as? BusinessException)?.errorCode
+    }
+
+    @Test
     fun 다른_판매자가_환불_승인하면_예외가_발생한다() {
         val refund = createRefund()
 
@@ -302,6 +350,17 @@ class RefundCommandServiceImplTest {
 
         assertThatThrownBy { service.rejectRefund(1L, 999L, request) }
             .isInstanceOf(RefundAccessDeniedException::class.java)
+    }
+
+    @Test
+    fun 관리자가_거절하면_환불에_관리자를_남긴다() {
+        val refund = createRefund()
+        whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
+
+        val result = service.rejectRefund(1L, 999L, RefundApprovalRequest(rejectionReason = "사유 불충분"), isAdmin = true)
+
+        assertThat(result.approvedBy).isEqualTo(999L)
+        assertThat(result.sellerId).isEqualTo(5L)
     }
 
     @Test

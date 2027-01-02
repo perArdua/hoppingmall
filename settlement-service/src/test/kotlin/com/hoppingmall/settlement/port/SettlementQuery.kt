@@ -44,9 +44,9 @@ private val FREE_GIFT = OrderItemInfo(
 )
 private val UNSORTED_ITEMS = listOf(COAT, SAME_COAT_IN_SAME_ORDER, FREE_GIFT, COAT)
 
-private val REFUND = RefundInfo(8_000_000_042, BigDecimal("12345678.50"))
+private val REFUND = RefundInfo(8_000_000_042, BigDecimal("12345678.50"), BigDecimal("3000.50"))
 private val REFUND_OF_SAME_AMOUNT = REFUND.copy(id = 8_000_000_041)
-private val ZERO_REFUND = RefundInfo(8_000_000_043, BigDecimal("0.00"))
+private val ZERO_REFUND = RefundInfo(8_000_000_043, BigDecimal("0.00"), BigDecimal("0.00"))
 private val UNSORTED_REFUNDS = listOf(REFUND, REFUND_OF_SAME_AMOUNT, ZERO_REFUND, REFUND)
 
 private fun itemMessage(item: OrderItemInfo): OrderItemResponse = OrderItemResponse.newBuilder()
@@ -62,7 +62,8 @@ private fun itemMessage(item: OrderItemInfo): OrderItemResponse = OrderItemRespo
 
 private fun refundMessage(refund: RefundInfo): CompletedRefundResponse = CompletedRefundResponse.newBuilder()
     .setRefundId(refund.id)
-    .setRefundAmount(refund.refundAmount.toPlainString())
+    .setRefundAmount(refund.refundAmount.subtract(refund.returnShippingFee).toPlainString())
+    .setReturnShippingFee(refund.returnShippingFee.toPlainString())
     .build()
 
 enum class SettlementQuery(

@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.domain.repository.PaymentReturnRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.domain.repository.StockRestorationRepository
 import com.hoppingmall.order.order.enum.OrderStatus
@@ -21,15 +22,19 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.OrderSagaConsumer
 import com.hoppingmall.order.order.service.OrderTimeoutScheduler
+import com.hoppingmall.order.order.service.PaymentReturnRecorder
+import com.hoppingmall.order.order.service.PaymentReturnScheduler
 import com.hoppingmall.order.order.service.StockRestorationDelivery
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
 import com.hoppingmall.order.order.service.ReservationFence
 import com.hoppingmall.order.grpc.GrpcInventoryCommandAdapter
 import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
+import com.hoppingmall.order.metrics.PaymentReturnMetrics
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCancelAnswerServer
+import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
@@ -66,6 +71,7 @@ import java.time.LocalDateTime
     OrderSagaConsumer::class,
     OrderCancellationResultConsumer::class,
     StockRestorationRecorder::class,
+    PaymentReturnRecorder::class,
     StockRestorationDelivery::class,
     GrpcInventoryCommandAdapter::class,
     GrpcPaymentCommandAdapter::class,
@@ -107,6 +113,15 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     protected lateinit var stockRestorationDelivery: StockRestorationDelivery
 
     @Autowired
+    protected lateinit var paymentReturnRecorder: PaymentReturnRecorder
+
+    @Autowired
+    protected lateinit var paymentReturnRepository: PaymentReturnRepository
+
+    @Autowired
+    protected lateinit var paymentCommandPort: PaymentCommandPort
+
+    @Autowired
     protected lateinit var shippingCommandService: ShippingCommandServiceImpl
 
     @Autowired
@@ -138,6 +153,8 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected val productServer: ProductStockServer get() = PRODUCT_SERVER
 
+    protected val paymentServer: PaymentCancelAnswerServer get() = PAYMENT_SERVER
+
     protected val orderTimeoutScheduler: OrderTimeoutScheduler by lazy {
         OrderTimeoutScheduler(
             orderRepository, orderCommandService, paymentQueryPort, stockRestorationRecorder,
@@ -149,11 +166,20 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected val stockRestorationScheduler: StockRestorationScheduler by lazy { newStockRestorationScheduler() }
 
+    protected val paymentReturnScheduler: PaymentReturnScheduler by lazy {
+        PaymentReturnScheduler(
+            paymentReturnRepository, paymentCommandPort, PaymentReturnMetrics(meterRegistry),
+            batchSize = 20, retryBaseMs = 30_000, retryMaxMs = 300_000, warnAfterAttempts = 5,
+            retentionDays = 30, cleanupBatchSize = 2
+        )
+    }
+
     @BeforeEach
     fun setUpStockRestore() {
         STOCK_RESTORE_TABLES.forEach { jdbcTemplate.update("DELETE FROM $it") }
         productServer.start()
         productServer.reset()
+        paymentServer.answers(PaymentCancelAnswerServer.noPayment())
         resetCircuitBreakers()
     }
 
@@ -176,6 +202,12 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         resetCircuitBreakers()
         makeRestorationsDue()
         stockRestorationScheduler.run()
+    }
+
+    protected fun runPaymentReturnWhenDue() {
+        resetCircuitBreakers()
+        jdbcTemplate.update("UPDATE payment_returns SET next_attempt_at = created_at WHERE completed_at IS NULL")
+        paymentReturnScheduler.run()
     }
 
     protected fun makeRestorationsDue() {
@@ -213,6 +245,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
     }
 
     protected fun givenPayment(orderId: Long, status: String) {
+        whenever(paymentQueryPort.findStatusAfterRunningChange(orderId)).thenReturn(status)
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(orderId)).thenReturn(
             PaymentInfo(
                 id = PAYMENT_ID, orderId = orderId, amount = BigDecimal("50000"),
@@ -284,7 +317,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         private val PAYMENT_SERVER: PaymentCancelAnswerServer by lazy { PaymentCancelAnswerServer() }
 
         private val STOCK_RESTORE_TABLES =
-            listOf("stock_restorations", "saga_event_log_steps", "saga_event_logs", "refund_items", "refunds", "shippings")
+            listOf("stock_restorations", "payment_returns", "saga_event_log_steps", "saga_event_logs", "refund_items", "refunds", "shippings")
 
         private val STATUS_PATHS = mapOf(
             OrderStatus.CREATED to emptyList(),

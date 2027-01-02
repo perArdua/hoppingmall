@@ -134,6 +134,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
             KafkaTopics.PAYMENT_COMPENSATION, OrderConsumerGroups.ORDER_SAGA,
             paymentCancelledMessage(orderId, "payment-cancelled-dlq-2")
         )
+        givenPayment(orderId, "SUCCESS")
 
         replayWhileOrderLocked(orderId) {
             shippingCommandService.updateStatusByOrder(5L, orderId, OrderStatus.SHIPPED, false)
@@ -352,7 +353,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
-        stockRestorationRecorder, stockRestorationDelivery
+        stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
     )
 
     private fun saveTimedOutSaga(orderId: Long) {

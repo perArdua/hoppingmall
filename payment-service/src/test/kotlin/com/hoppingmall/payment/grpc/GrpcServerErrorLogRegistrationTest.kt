@@ -10,6 +10,7 @@ import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.service.PaymentCommandService
+import com.hoppingmall.payment.payment.service.PaymentStatusReader
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.grpc.Status
@@ -58,6 +59,7 @@ class GrpcServerErrorLogRegistrationTest {
         )
         .withBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
         .withBean(PaymentRepository::class.java, Supplier { paymentRepository })
+        .withBean(PaymentStatusReader::class.java, Supplier { mock<PaymentStatusReader>() })
         .withBean(PaymentCommandService::class.java, Supplier { mock<PaymentCommandService>() })
         .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         .withInitializer { context -> scanGrpcServerBeans(context as BeanDefinitionRegistry) }

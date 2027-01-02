@@ -16,6 +16,8 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
 
     protected abstract fun calleeAnswersWithAmountInSecondRefund(refundAmount: String?)
 
+    protected abstract fun calleeAnswersWithReturnShippingFeeInSecondRefund(returnShippingFee: String?)
+
     protected abstract fun questionsAsked(): List<PeriodQuestion>
 
     override fun ask(): List<RefundInfo> = port.findCompletedBySellerAndPeriod(SELLER_ID, START, END)
@@ -23,7 +25,7 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
     override fun calleeAnswersAnything() = calleeAnswers(REFUNDS)
 
     @Test
-    fun 완료된_환불이_있으면_환불_id와_금액을_순서대로_그대로_돌려준다() {
+    fun 완료된_환불이_있으면_환불_id와_상품_금액과_반품_배송비를_순서대로_돌려준다() {
         calleeAnswers(REFUNDS)
 
         assertThat(ask()).isEqualTo(REFUNDS)
@@ -63,6 +65,17 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
         assertAskedOnceAndRecordedAsFailure()
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["abc"])
+    fun 반품_배송비가_빠졌거나_숫자가_아니면_0원으로_보지_않고_통신_오류_예외이고_서킷이_실패로_센다(returnShippingFee: String?) {
+        calleeAnswersWithReturnShippingFeeInSecondRefund(returnShippingFee)
+
+        assertCommunicationFails()
+
+        assertAskedOnceAndRecordedAsFailure()
+    }
+
     @Test
     fun 아주_큰_목록도_잘리지_않고_모든_환불이_온다() {
         val refunds = (1L..LARGE_LIST_SIZE).map { RefundInfo(LARGE_ID + it, BigDecimal("1234567890.12")) }
@@ -82,6 +95,9 @@ abstract class RefundQueryPortContract : SettlementQueryPortContract("refund-que
         const val SELLER_ID = 3L
         val START = LocalDateTime.of(2026, 1, 1, 0, 0)
         val END = LocalDateTime.of(2026, 2, 1, 9, 30, 15, 123_456_000)
-        val REFUNDS = listOf(RefundInfo(41L, BigDecimal("5000.50")), RefundInfo(42L, BigDecimal("700.00")))
+        val REFUNDS = listOf(
+            RefundInfo(41L, BigDecimal("5000.50"), BigDecimal("3000.25")),
+            RefundInfo(42L, BigDecimal("700.00"), BigDecimal("0.00"))
+        )
     }
 }

@@ -87,7 +87,8 @@ class OrderSagaConsumerTest {
             objectMapper,
             kafkaEventMapper,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            paymentReturnRecorder = mock()
         )
     }
 

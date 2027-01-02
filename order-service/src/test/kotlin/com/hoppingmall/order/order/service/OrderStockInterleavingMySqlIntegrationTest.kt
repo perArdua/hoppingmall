@@ -372,6 +372,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     private fun startShipping(orderId: Long) {
+        givenPayment(orderId, "SUCCESS")
         shippingCommandService.updateStatusByOrder(SELLER_ID, orderId, OrderStatus.SHIPPED, false)
     }
 
@@ -403,7 +404,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
         sagaEventLogRepository, orderRepository,
         paymentQueryPort, transactionalEventPublisher, TransactionTemplate(transactionManager), sagaCompensationMetrics,
-        stockRestorationRecorder, stockRestorationDelivery
+        stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
     )
 
     private fun saveUnfinishedSaga(orderId: Long, claimed: Boolean = false, paymentKnown: Boolean = true) {

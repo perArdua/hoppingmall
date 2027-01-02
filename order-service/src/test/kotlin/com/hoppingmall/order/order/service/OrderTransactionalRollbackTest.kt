@@ -48,6 +48,7 @@ import java.math.BigDecimal
     OrderStockReservation::class,
     OrderCancellation::class,
     StockRestorationRecorder::class,
+    PaymentReturnRecorder::class,
     StockRestorationDelivery::class,
     OrderCreationCheck::class,
     OrderSagaConsumer::class,

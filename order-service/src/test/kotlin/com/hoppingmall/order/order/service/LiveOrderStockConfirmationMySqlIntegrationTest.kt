@@ -77,10 +77,10 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         val transactionTemplate = TransactionTemplate(transactionManager)
         consumer = OrderSagaConsumer(
             sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, mock(), mock(),
-            mock(), ObjectMapper(), kafkaEventMapper, transactionTemplate, mock()
+            mock(), ObjectMapper(), kafkaEventMapper, transactionTemplate, mock(), paymentReturnRecorder = mock()
         )
         timeoutScheduler = SagaTimeoutScheduler(
-            sagaEventLogRepository, orderRepository, mock(), mock(), transactionTemplate, mock(), mock(), mock()
+            sagaEventLogRepository, orderRepository, mock(), mock(), transactionTemplate, mock(), mock(), mock(), paymentReturnRecorder = mock()
         )
         confirmation = LiveOrderStockConfirmation(
             sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, transactionTemplate, mock(), 300_000

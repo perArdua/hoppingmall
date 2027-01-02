@@ -54,6 +54,10 @@ class Settlement private constructor(
     @Column(nullable = false, precision = 12, scale = 2)
     val carryOverAmount: BigDecimal,
 
+    @ColumnDefault("0")
+    @Column(nullable = false, precision = 12, scale = 2)
+    val returnShippingFeeAmount: BigDecimal,
+
     @Convert(converter = SettlementStatusConverter::class)
     @Column(nullable = false, length = 32)
     var status: SettlementStatus = SettlementStatus.CALCULATED,
@@ -82,7 +86,8 @@ class Settlement private constructor(
             commissionAmount: BigDecimal,
             settlementAmount: BigDecimal,
             carriedInAmount: BigDecimal = BigDecimal.ZERO,
-            carryOverAmount: BigDecimal = BigDecimal.ZERO
+            carryOverAmount: BigDecimal = BigDecimal.ZERO,
+            returnShippingFeeAmount: BigDecimal = BigDecimal.ZERO
         ): Settlement {
             return Settlement(
                 sellerId = sellerId,
@@ -94,7 +99,8 @@ class Settlement private constructor(
                 commissionAmount = commissionAmount,
                 settlementAmount = settlementAmount,
                 carriedInAmount = carriedInAmount,
-                carryOverAmount = carryOverAmount
+                carryOverAmount = carryOverAmount,
+                returnShippingFeeAmount = returnShippingFeeAmount
             )
         }
     }

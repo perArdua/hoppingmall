@@ -6,6 +6,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Index
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import org.hibernate.annotations.ColumnDefault
 import java.math.BigDecimal
 
 @Entity
@@ -26,13 +27,27 @@ class SettlementRefund private constructor(
     val refundId: Long,
 
     @Column(nullable = false, precision = 12, scale = 2)
-    val refundAmount: BigDecimal
+    val refundAmount: BigDecimal,
+
+    @ColumnDefault("0")
+    @Column(nullable = false, precision = 12, scale = 2)
+    val returnShippingFee: BigDecimal
 ) : BaseEntity() {
 
     companion object {
         const val REFUND_UNIQUE_CONSTRAINT = "uk_settlement_refunds_refund_id"
 
-        fun create(settlementId: Long, refundId: Long, refundAmount: BigDecimal): SettlementRefund =
-            SettlementRefund(settlementId = settlementId, refundId = refundId, refundAmount = refundAmount)
+        fun create(
+            settlementId: Long,
+            refundId: Long,
+            refundAmount: BigDecimal,
+            returnShippingFee: BigDecimal
+        ): SettlementRefund =
+            SettlementRefund(
+                settlementId = settlementId,
+                refundId = refundId,
+                refundAmount = refundAmount,
+                returnShippingFee = returnShippingFee
+            )
     }
 }

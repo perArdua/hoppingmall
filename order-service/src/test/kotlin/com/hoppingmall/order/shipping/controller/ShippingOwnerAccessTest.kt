@@ -16,6 +16,8 @@ import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
 import com.hoppingmall.order.shipping.service.ShippingQueryServiceImpl
+import com.hoppingmall.order.support.paidPaymentQueryPort
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -45,7 +47,8 @@ class ShippingOwnerAccessTest {
 
     private val controller = ShippingController(
         ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
+            paidPaymentQueryPort(), stubTransactionManager()
         ),
         ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )
@@ -70,6 +73,7 @@ class ShippingOwnerAccessTest {
             productName = "테스트 상품", productPrice = BigDecimal("50000"), quantity = 1
         )
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
+        whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
         whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(item))

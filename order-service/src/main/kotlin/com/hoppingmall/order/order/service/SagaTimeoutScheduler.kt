@@ -28,7 +28,8 @@ class SagaTimeoutScheduler(
     private val transactionTemplate: TransactionTemplate,
     private val sagaCompensationMetrics: SagaCompensationMetrics,
     private val stockRestorationRecorder: StockRestorationRecorder,
-    private val stockRestorationDelivery: StockRestorationDelivery
+    private val stockRestorationDelivery: StockRestorationDelivery,
+    private val paymentReturnRecorder: PaymentReturnRecorder
 ) {
     private val logger = LoggerFactory.getLogger(SagaTimeoutScheduler::class.java)
 
@@ -83,6 +84,7 @@ class SagaTimeoutScheduler(
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(orderId)
             restorationRecorded = stockRestorationRecorder.recordForSagaCancel(orderId)
+            paymentReturnRecorder.record(orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",

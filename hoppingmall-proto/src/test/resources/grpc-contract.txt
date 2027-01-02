@@ -91,6 +91,7 @@ field hoppingmall.order.SellerPeriodRequest.period_end = 3 singular string
 message hoppingmall.order.CompletedRefundResponse
 field hoppingmall.order.CompletedRefundResponse.refund_id = 1 singular int64
 field hoppingmall.order.CompletedRefundResponse.refund_amount = 2 singular string
+field hoppingmall.order.CompletedRefundResponse.return_shipping_fee = 3 singular string
 
 message hoppingmall.order.CompletedRefundListResponse
 field hoppingmall.order.CompletedRefundListResponse.refunds = 1 repeated hoppingmall.order.CompletedRefundResponse
@@ -127,6 +128,7 @@ field hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable.status = 1
 service hoppingmall.payment.PaymentQueryService
 rpc hoppingmall.payment.PaymentQueryService/FindPaymentByOrderId(hoppingmall.payment.PaymentOrderIdRequest) returns (hoppingmall.payment.PaymentResponse)
 rpc hoppingmall.payment.PaymentQueryService/FindPaymentById(hoppingmall.payment.PaymentIdRequest) returns (hoppingmall.payment.PaymentResponse)
+rpc hoppingmall.payment.PaymentQueryService/FindPaymentStatusAfterRunningChange(hoppingmall.payment.PaymentOrderIdRequest) returns (hoppingmall.payment.PaymentStatusResponse)
 
 message hoppingmall.payment.PaymentOrderIdRequest
 field hoppingmall.payment.PaymentOrderIdRequest.order_id = 1 singular int64
@@ -141,6 +143,8 @@ field hoppingmall.payment.PaymentResponse.amount = 3 singular string
 field hoppingmall.payment.PaymentResponse.point_amount = 4 singular string
 field hoppingmall.payment.PaymentResponse.coupon_id = 5 optional int64
 field hoppingmall.payment.PaymentResponse.status = 6 singular string
+message hoppingmall.payment.PaymentStatusResponse
+field hoppingmall.payment.PaymentStatusResponse.status = 1 singular string
 
 service hoppingmall.product.ProductQueryService
 rpc hoppingmall.product.ProductQueryService/FindProductById(hoppingmall.product.ProductIdRequest) returns (hoppingmall.product.ProductResponse)

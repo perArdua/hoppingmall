@@ -50,12 +50,15 @@ class OrderCancellationResultConsumerTest {
     @Mock
     private lateinit var transactionTemplate: TransactionTemplate
 
+    @Mock
+    private lateinit var paymentReturnRecorder: PaymentReturnRecorder
+
     private val objectMapper = ObjectMapper()
 
     private fun createConsumer() = OrderCancellationResultConsumer(
         orderRepository, sagaEventLogRepository,
         mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
-        objectMapper, transactionTemplate, mock()
+        objectMapper, transactionTemplate, mock(), paymentReturnRecorder
     )
 
     private fun createOrder(status: OrderStatus): Order {
@@ -126,6 +129,24 @@ class OrderCancellationResultConsumerTest {
         assertThat(order.status).isEqualTo(OrderStatus.CANCEL_FAILED)
         verify(inventoryCommandPort, never()).cancelReservations(any())
         verify(transactionalEventPublisher).publishEvent(any(), any(), eq("OrderCancellationFailedNotificationRequested"), any(), any(), any())
+        verifyNoInteractions(paymentReturnRecorder)
+    }
+
+    @Test
+    fun 이미_취소된_주문의_결제_취소_실패는_다시_요청할_행을_남긴다() {
+        val consumer = createConsumer()
+        val order = createOrder(OrderStatus.CANCEL_REQUESTED)
+        order.updateStatus(OrderStatus.CANCELLED)
+        setupTransactionTemplate()
+        whenever(orderRepository.findById(100L)).thenReturn(Optional.of(order))
+
+        consumer.handleCancellationResult(
+            """{"eventType":"PaymentCancellationFailed","eventId":"cancel-late-txn-1","orderId":100,"reason":"결제 취소 처리 중 오류"}"""
+        )
+
+        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        verify(paymentReturnRecorder).record(100L)
+        verifyNoInteractions(transactionalEventPublisher)
     }
 
     @Test

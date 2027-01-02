@@ -33,7 +33,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true")
     }
 
     @Test
@@ -61,7 +61,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT seller_id FROM settlement_seller_locks", Long::class.java)).containsExactly(7L)
     }
 
@@ -82,7 +82,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true")
         assertThat(columnType(database, "settlements", "status")).isEqualTo("varchar(32)")
         assertThat(columnType(database, "settlement_summaries", "status")).isEqualTo("varchar(32)")
         assertThat(jdbc(database).queryForList("SELECT status FROM settlements", String::class.java)).containsExactly("PAID")
@@ -133,7 +133,7 @@ class FlywayMigrationMySqlTest {
 
         runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true")
         assertThat(amounts(database, "settlements", "id")).containsExactly(
             "$calculated|0.00|20500.00|0.00",
             "$paid|-100.00|0.00|0.00",
@@ -146,6 +146,29 @@ class FlywayMigrationMySqlTest {
                 String::class.java
             )
         ).containsExactly("5|$calculated|20500.00|NULL")
+    }
+
+    @Test
+    fun V4는_이미_만든_정산의_금액을_그대로_두고_반품_배송비를_0으로_채운다() {
+        val database = freshDatabase("return_fee")
+        runner(database, "docker")
+            .withPropertyValues("spring.flyway.target=3", "spring.jpa.hibernate.ddl-auto=none")
+            .run { context -> assertThat(context).hasNotFailed() }
+        val settlementId = insertSettlement(database, sellerId = 6, month = 1, amount = "95000.00", status = "CALCULATED")
+        jdbc(database).update(
+            "INSERT INTO settlement_refunds (settlement_id, refund_id, refund_amount, created_at) VALUES (?, 31, 50000.00, NOW(6))",
+            settlementId
+        )
+
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+
+        assertThat(
+            jdbc(database).queryForList(
+                "SELECT CONCAT_WS('|', s.total_refund_amount, s.commission_amount, s.settlement_amount, s.return_shipping_fee_amount, " +
+                    "r.refund_amount, r.return_shipping_fee) FROM settlements s JOIN settlement_refunds r ON r.settlement_id = s.id",
+                String::class.java
+            )
+        ).containsExactly("30000.00|500.00|95000.00|0.00|50000.00|0.00")
     }
 
     private fun insertSettlement(database: String, sellerId: Long, month: Int, amount: String, status: String): Long {
@@ -171,8 +194,11 @@ class FlywayMigrationMySqlTest {
     private fun dropObjectsAddedAfterBaseline(database: String) {
         jdbc(database).execute("DROP TABLE settlement_refunds")
         jdbc(database).execute("DROP TABLE settlement_carry_overs")
-        jdbc(database).execute("ALTER TABLE settlements DROP COLUMN carried_in_amount, DROP COLUMN carry_over_amount")
-        jdbc(database).execute("ALTER TABLE settlement_summaries DROP COLUMN carried_in_amount, DROP COLUMN carry_over_amount")
+        listOf("settlements", "settlement_summaries").forEach { table ->
+            jdbc(database).execute(
+                "ALTER TABLE $table DROP COLUMN carried_in_amount, DROP COLUMN carry_over_amount, DROP COLUMN return_shipping_fee_amount"
+            )
+        }
     }
 
     private fun runner(database: String, profile: String): ApplicationContextRunner =

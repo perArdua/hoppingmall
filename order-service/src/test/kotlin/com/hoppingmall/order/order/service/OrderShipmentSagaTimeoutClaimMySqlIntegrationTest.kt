@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
+import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -33,6 +34,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -102,6 +105,9 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
     private lateinit var transactionalEventPublisher: TransactionalEventPublisher
 
     @MockitoBean
+    private lateinit var paymentQueryPort: PaymentQueryPort
+
+    @MockitoBean
     private lateinit var orderMetrics: OrderMetrics
 
     @MockitoBean
@@ -112,6 +118,7 @@ class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() 
         jdbcTemplate.update("DELETE FROM shippings")
         jdbcTemplate.update("DELETE FROM saga_event_log_steps")
         jdbcTemplate.update("DELETE FROM saga_event_logs")
+        whenever(paymentQueryPort.findStatusAfterRunningChange(any())).thenReturn("SUCCESS")
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
+import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -16,15 +17,16 @@ import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
@@ -58,8 +60,18 @@ class ShippingCommandServiceImplTest {
     @Mock
     private lateinit var objectMapper: ObjectMapper
 
-    @InjectMocks
+    @Mock
+    private lateinit var paymentQueryPort: PaymentQueryPort
+
     private lateinit var service: ShippingCommandServiceImpl
+
+    @BeforeEach
+    fun setUp() {
+        service = ShippingCommandServiceImpl(
+            shippingRepository, orderRepository, orderItemRepository, refundRepository, transactionalEventPublisher, objectMapper,
+            paymentQueryPort, stubTransactionManager()
+        )
+    }
 
     private val shippingRequest = ShippingCreateRequest(
         orderId = 10L, carrierName = "CJ대한통운",
@@ -153,6 +165,8 @@ class ShippingCommandServiceImplTest {
         val shipping = createShipping()
         val order = createOrder()
 
+        whenever(shippingRepository.findOrderIdById(1L)).thenReturn(10L)
+        whenever(paymentQueryPort.findStatusAfterRunningChange(10L)).thenReturn("SUCCESS")
         whenever(shippingRepository.findById(1L)).thenReturn(Optional.of(shipping))
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.existsByOrderIdAndSellerId(10L, 5L)).thenReturn(true)
@@ -205,6 +219,7 @@ class ShippingCommandServiceImplTest {
         val request = ShippingStatusUpdateRequest(status = ShippingStatus.IN_TRANSIT)
         val shipping = createShipping()
 
+        whenever(shippingRepository.findOrderIdById(1L)).thenReturn(10L)
         whenever(shippingRepository.findById(1L)).thenReturn(Optional.of(shipping))
         whenever(orderRepository.findById(10L)).thenReturn(Optional.empty())
 

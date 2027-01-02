@@ -27,6 +27,12 @@ class GrpcRefundQueryPortContractTest : RefundQueryPortContract() {
         answersMessages(listOf(message(REFUNDS[0]), second.build()))
     }
 
+    override fun calleeAnswersWithReturnShippingFeeInSecondRefund(returnShippingFee: String?) {
+        val second = message(REFUNDS[1]).toBuilder().clearReturnShippingFee()
+        returnShippingFee?.let(second::setReturnShippingFee)
+        answersMessages(listOf(message(REFUNDS[0]), second.build()))
+    }
+
     override fun questionsAsked(): List<PeriodQuestion> = context.periodQuestionsAsked("FindCompletedRefundsBySellerAndPeriod")
 
     private fun answersMessages(refunds: List<CompletedRefundResponse>) =
@@ -34,7 +40,8 @@ class GrpcRefundQueryPortContractTest : RefundQueryPortContract() {
 
     private fun message(refund: RefundInfo): CompletedRefundResponse = CompletedRefundResponse.newBuilder()
         .setRefundId(refund.id)
-        .setRefundAmount(refund.refundAmount.toPlainString())
+        .setRefundAmount(refund.refundAmount.subtract(refund.returnShippingFee).toPlainString())
+        .setReturnShippingFee(refund.returnShippingFee.toPlainString())
         .build()
 
     companion object {
