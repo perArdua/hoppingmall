@@ -11,6 +11,7 @@ import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.dto.response.ProductResponse
 import com.hoppingmall.product.product.dto.response.SoldOutResponse
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach

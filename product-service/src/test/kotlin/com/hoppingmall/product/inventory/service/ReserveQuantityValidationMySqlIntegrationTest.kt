@@ -5,6 +5,7 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.DisplayName
@@ -26,56 +27,6 @@ abstract class ReserveQuantityValidationScenarios : MySqlIntegrationTestSupport(
     protected abstract fun seedStock(productId: Long, total: Int)
 
     protected abstract fun committedStockSql(): String
-
-    @Test
-    fun 음수_수량으로_단건_예약하면_재고가_늘지_않고_400_오류로_거절된다() {
-        seedStock(PRODUCT_A, 10)
-
-        val thrown = catchThrowable { inventoryCommandService.reserveStock(PRODUCT_A, -3) }
-
-        assertThat(stock(PRODUCT_A)).isEqualTo(10)
-        assertThat(reservationRowCount()).isZero()
-        assertBadRequest(thrown)
-    }
-
-    @Test
-    fun 수량_0으로_단건_예약하면_예약이_생기지_않고_400_오류로_거절된다() {
-        seedStock(PRODUCT_A, 10)
-
-        val thrown = catchThrowable { inventoryCommandService.reserveStock(PRODUCT_A, 0) }
-
-        assertThat(reservationRowCount()).isZero()
-        assertThat(stock(PRODUCT_A)).isEqualTo(10)
-        assertBadRequest(thrown)
-    }
-
-    @Test
-    fun 배치_예약에_음수_수량이_섞이면_어느_상품도_예약되지_않고_400_오류로_거절된다() {
-        seedStock(PRODUCT_A, 10)
-        seedStock(PRODUCT_B, 10)
-
-        val thrown = catchThrowable {
-            inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 2, PRODUCT_B to -3))
-        }
-
-        assertThat(listOf(stock(PRODUCT_A), stock(PRODUCT_B))).containsExactly(10, 10)
-        assertThat(reservationRowCount()).isZero()
-        assertBadRequest(thrown)
-    }
-
-    @Test
-    fun 배치_예약에_수량_0이_섞이면_어느_상품도_예약되지_않고_400_오류로_거절된다() {
-        seedStock(PRODUCT_A, 10)
-        seedStock(PRODUCT_B, 10)
-
-        val thrown = catchThrowable {
-            inventoryCommandService.batchReserveStock(listOf(PRODUCT_A to 2, PRODUCT_B to 0))
-        }
-
-        assertThat(listOf(stock(PRODUCT_A), stock(PRODUCT_B))).containsExactly(10, 10)
-        assertThat(reservationRowCount()).isZero()
-        assertBadRequest(thrown)
-    }
 
     @Test
     fun 요청_키_배치_예약에_음수나_0_수량이_섞이면_어느_상품도_예약되지_않고_400_오류로_거절된다() {

@@ -34,9 +34,7 @@ class InventoryCommandServiceImpl(
     private val inventoryReservationRepository: InventoryReservationRepository,
     private val productRepository: ProductRepository,
     private val bucketStockService: BucketStockService,
-    private val reservationGate: InventoryReservationGate,
     private val inventoryCacheEvictor: InventoryCacheEvictor,
-    private val reservationAttempt: InventoryReservationAttempt,
     private val requestKeyReservation: InventoryRequestKeyReservation,
     private val cancelGate: InventoryCancelGate,
     transactionManager: PlatformTransactionManager
@@ -92,12 +90,6 @@ class InventoryCommandServiceImpl(
     }
 
     @CacheEvict(cacheNames = ["inventory"], key = "#productId")
-    override fun decreaseStock(productId: Long, quantity: Int) {
-        requirePositiveStockChange(quantity)
-        bucketStockService.decrease(productId, quantity)
-    }
-
-    @CacheEvict(cacheNames = ["inventory"], key = "#productId")
     override fun increaseStock(productId: Long, quantity: Int) {
         requirePositiveStockChange(quantity)
         restoreStock(productId, quantity)
@@ -105,15 +97,6 @@ class InventoryCommandServiceImpl(
 
     private fun requirePositiveStockChange(quantity: Int) {
         if (quantity <= 0) throw InventoryInvalidStockChangeQuantityException()
-    }
-
-    @CacheEvict(cacheNames = ["inventory"], key = "#productId")
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun reserveStock(productId: Long, quantity: Int): String {
-        requirePositiveQuantity(quantity)
-        return withReserveGate(listOf(productId)) {
-            reservationAttempt.inReserveTransaction { lockAll -> reservationAttempt.reserveOne(productId, quantity, lockAll) }
-        }
     }
 
     override fun confirmReservations(reservationIds: List<String>): Boolean {
@@ -132,11 +115,6 @@ class InventoryCommandServiceImpl(
             locked.all { it[2].toString() == ReservationStatus.CONFIRMED.name }
         if (allConfirmed) return true
         throw ReservationConfirmFailedException()
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun cancelReservation(reservationId: String) {
-        cancelLocked(listOf(reservationId), inventoryReservationRepository::lockCancellable)
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -174,14 +152,6 @@ class InventoryCommandServiceImpl(
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    override fun batchReserveStock(items: List<Pair<Long, Int>>): Map<Long, String> {
-        items.forEach { (_, quantity) -> requirePositiveQuantity(quantity) }
-        return withReserveGate(items.map { it.first }) {
-            reservationAttempt.inReserveTransaction { lockAll -> reservationAttempt.batchReserveInTransaction(items, lockAll) }
-        }
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     override fun batchReserveStock(items: List<Pair<Long, Int>>, requestKey: String): Map<Long, String> {
         if (requestKey.isBlank() || requestKey.length > InventoryReservation.REQUEST_KEY_MAX_LENGTH) {
             throw InvalidReservationRequestKeyException()
@@ -193,9 +163,6 @@ class InventoryCommandServiceImpl(
     private fun requirePositiveQuantity(quantity: Int) {
         if (quantity <= 0) throw InventoryInvalidQuantityException()
     }
-
-    private fun <T> withReserveGate(productIds: List<Long>, block: () -> T): T =
-        reservationGate.withPermits(productIds, block)
 
     private fun restoreStock(productId: Long, quantity: Int) {
         bucketStockService.restore(productId, quantity)
