@@ -25,6 +25,7 @@ import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -148,7 +149,7 @@ class SagaTimeoutSchedulerReservationRestoreTest {
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
         assertThat(saga.isTimedOut()).isTrue()
-        verify(transactionalEventPublisher).publishEvent(any(), any(), any(), any(), any(), any())
+        verify(transactionalEventPublisher).publishEvent(any(), any(), eq("PaymentReversalRequested"), any(), any(), any())
         verify(sagaCompensationMetrics, never()).recordFailed()
     }
 }

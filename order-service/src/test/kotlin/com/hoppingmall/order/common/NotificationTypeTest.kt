@@ -1,5 +1,6 @@
 package com.hoppingmall.order.common
 
+import com.hoppingmall.common.event.NotificationEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -21,7 +22,8 @@ class NotificationTypeTest {
             NotificationType.POINT_EARNED,
             NotificationType.SHIPPING_STARTED,
             NotificationType.SHIPPING_DELIVERED,
-            NotificationType.ORDER_CANCEL_FAILED
+            NotificationType.ORDER_CANCEL_FAILED,
+            NotificationType.ORDER_CANCELLED
         )
     }
 
@@ -29,6 +31,13 @@ class NotificationTypeTest {
     fun 알림_타입의_name이_올바르다() {
         assertThat(NotificationType.SHIPPING_STARTED.name).isEqualTo("SHIPPING_STARTED")
         assertThat(NotificationType.SHIPPING_DELIVERED.name).isEqualTo("SHIPPING_DELIVERED")
+    }
+
+    @Test
+    fun 모든_알림_타입은_알림_이벤트_스키마에도_있어_발행된다() {
+        val symbols = NotificationEvent.getClassSchema().getField("type").schema().enumSymbols
+
+        assertThat(symbols).containsAll(NotificationType.entries.map { it.name })
     }
 
     @Test

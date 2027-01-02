@@ -5,6 +5,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
@@ -109,7 +110,7 @@ class SagaTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         order.updateStatus(OrderStatus.PAID)
         if (status == OrderStatus.CANCELLED) {
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
         }
         return orderRepository.save(order).id!!
     }

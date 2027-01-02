@@ -4,6 +4,7 @@ import org.springframework.data.repository.findByIdOrNull
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.response.OrderResponse
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
@@ -52,7 +53,7 @@ class OrderCancellation(
 
         when (order.status) {
             OrderStatus.PAYING -> {
-                if (!cancelPayingOrder(orderId)) {
+                if (!cancelPayingOrder(orderId, OrderCancelReason.BUYER_BEFORE_PAYMENT)) {
                     throw OrderInvalidStatusException()
                 }
             }
@@ -63,7 +64,7 @@ class OrderCancellation(
                     if (target.status != OrderStatus.CREATED) {
                         throw OrderInvalidStatusException()
                     }
-                    target.updateStatus(OrderStatus.CANCELLED)
+                    target.cancel(OrderCancelReason.BUYER_BEFORE_PAYMENT)
                     stockRestorationRecorder.record(orderId)
                 }
                 stockRestorationDelivery.deliverNow(orderId)
@@ -106,14 +107,14 @@ class OrderCancellation(
         return OrderResponse.from(updatedOrder, orderItems)
     }
 
-    fun cancelPayingOrder(orderId: Long): Boolean {
+    fun cancelPayingOrder(orderId: Long, reason: OrderCancelReason): Boolean {
         val won = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
             if (target.status != OrderStatus.PAYING) {
                 return@execute false
             }
-            target.updateStatus(OrderStatus.CANCELLED)
+            target.cancel(reason)
             stockRestorationRecorder.record(orderId)
             true
         } ?: false

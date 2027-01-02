@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.OrderCreateRequest
 import com.hoppingmall.order.order.dto.response.OrderResponse
 import com.hoppingmall.order.order.dto.response.toCreatedResponse
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderCartChangedException
 import com.hoppingmall.order.order.exception.OrderReservationFencedException
@@ -123,6 +124,6 @@ class OrderCommandServiceImpl(
     override fun cancelOrder(buyerId: Long, orderId: Long): OrderResponse =
         orderCancellation.cancelOrder(buyerId, orderId)
 
-    override fun cancelPayingOrder(orderId: Long): Boolean =
-        orderCancellation.cancelPayingOrder(orderId)
+    override fun cancelPayingOrder(orderId: Long, reason: OrderCancelReason): Boolean =
+        orderCancellation.cancelPayingOrder(orderId, reason)
 }

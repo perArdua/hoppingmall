@@ -7,6 +7,7 @@ import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -94,7 +95,7 @@ class OrderCancellationResultConsumer(
                 logger.warn("결제 취소 완료 이벤트로 CANCEL_FAILED 주문을 취소 완료로 맞춤: orderId=$orderId, eventId=$eventId")
                 order.updateStatus(OrderStatus.CANCEL_REQUESTED)
             }
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
             orderRepository.save(order)
             stockRestorationRecorder.record(orderId)
 

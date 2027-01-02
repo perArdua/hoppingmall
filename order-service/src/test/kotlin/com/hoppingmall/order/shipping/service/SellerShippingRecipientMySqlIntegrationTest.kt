@@ -15,6 +15,7 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.advanceTo
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -127,7 +128,7 @@ class SellerShippingRecipientMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private fun saveShippedOrder(status: OrderStatus): Pair<Long, Long> {
         val order = Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("1000"))
-        PATHS.getValue(status).forEach { order.updateStatus(it) }
+        PATHS.getValue(status).forEach { order.advanceTo(it) }
         if (status == OrderStatus.REFUNDED) order.completeRefund()
         val orderId = orderRepository.save(order).id!!
         orderItemRepository.save(

@@ -177,7 +177,7 @@ abstract class OrderCommandEntryContract {
     protected fun given(status: OrderStatus, refund: Refund? = null): Order {
         val order = Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("30000"))
         ReflectionTestUtils.setField(order, "id", ORDER_ID)
-        order.status = status
+        ReflectionTestUtils.setField(order, "status", status)
         stored = order
         refunds.clear()
         refund?.let { refunds.add(it) }

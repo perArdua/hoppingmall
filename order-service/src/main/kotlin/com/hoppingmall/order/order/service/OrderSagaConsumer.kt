@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.config.OrderConsumerGroups
 import com.hoppingmall.common.event.KafkaEventMapper
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.port.InventoryCommandPort
@@ -218,7 +219,7 @@ class OrderSagaConsumer(
                 return@execute false
             }
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(OrderCancelReason.STOCK_REFUSED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(event.orderId)
             restorationRecorded = stockRestorationRecorder.recordForSagaCancel(event.orderId)
@@ -240,6 +241,7 @@ class OrderSagaConsumer(
                 topic = KafkaTopics.PAYMENT_REVERSAL,
                 partitionKey = event.orderId.toString()
             )
+            transactionalEventPublisher.publishOrderCancelledNotification(event.orderId, order)
 
             log?.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
             log?.let { sagaEventLogRepository.save(it) }
@@ -325,8 +327,10 @@ class OrderSagaConsumer(
             }
 
             if (eventType == PAYMENT_CANCELLED && order.status in CANCELLED_PAYMENT_ALIGNABLE_STATUSES) {
+                val reason =
+                    if (order.status == OrderStatus.CANCEL_FAILED) OrderCancelReason.BUYER_AFTER_PAYMENT else OrderCancelReason.PAYMENT_CANCELLED
                 order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-                order.updateStatus(OrderStatus.CANCELLED)
+                order.cancel(reason)
                 orderRepository.save(order)
                 orderRepository.cancelPreparingShipping(orderId)
                 stockRestorationRecorder.record(orderId)
@@ -341,7 +345,13 @@ class OrderSagaConsumer(
                 return@execute false
             }
 
-            order.updateStatus(OrderStatus.CANCELLED)
+            order.cancel(
+                when (eventType) {
+                    PAYMENT_CANCELLED -> OrderCancelReason.PAYMENT_CANCELLED
+                    PAYMENT_FAILED -> OrderCancelReason.PAYMENT_FAILED
+                    else -> OrderCancelReason.UNKNOWN
+                }
+            )
             orderRepository.save(order)
             stockRestorationRecorder.record(orderId)
             sagaEventLogRepository.save(log)
@@ -352,6 +362,7 @@ class OrderSagaConsumer(
     companion object {
         const val PAYMENT_COMPLETED_EVENT_PREFIX = "payment-completed-"
         private const val PAYMENT_CANCELLED = "PaymentCancelled"
+        private const val PAYMENT_FAILED = "PaymentFailed"
         private val CANCELLED_PAYMENT_ALIGNABLE_STATUSES = setOf(OrderStatus.PAID, OrderStatus.CANCEL_FAILED)
     }
 }

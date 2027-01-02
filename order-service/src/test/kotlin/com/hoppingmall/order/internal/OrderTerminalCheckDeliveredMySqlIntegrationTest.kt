@@ -6,6 +6,7 @@ import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.config.RefundPolicyProperties
 import com.hoppingmall.order.support.MySqlJpaTestSupport
@@ -67,7 +68,7 @@ class OrderTerminalCheckDeliveredMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 끝난_배송_완료_주문과_끝난_취소_주문의_예약을_함께_답한다() {
         saveDeliveredOrder(deliveredDaysAgo = 130, "rsv-delivered")
         val cancelled = Order.create(buyerId = 1L, totalAmount = BigDecimal("10000"))
-        cancelled.updateStatus(OrderStatus.CANCELLED)
+        cancelled.cancel(OrderCancelReason.BUYER_BEFORE_PAYMENT)
         val cancelledId = orderRepository.save(cancelled).id!!
         saveItem(cancelledId, "rsv-cancelled")
         jdbcTemplate.update(

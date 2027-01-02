@@ -2,6 +2,7 @@ package com.hoppingmall.order.order.dto.response
 
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import java.math.BigDecimal
 import java.time.Duration
@@ -19,7 +20,9 @@ data class OrderResponse(
     val shippingAddress: OrderShippingAddressResponse? = null,
     val autoCancelAt: OffsetDateTime? = null,
     val autoCancelInSeconds: Long? = null,
-    val deliveredAt: LocalDateTime? = null
+    val deliveredAt: LocalDateTime? = null,
+    val cancelReason: OrderCancelReason? = null,
+    val cancelReasonMessage: String? = null
 ) {
     companion object {
         fun from(order: Order, orderItems: List<OrderItem>, payingTimeoutMinutes: Long? = null): OrderResponse {
@@ -34,7 +37,9 @@ data class OrderResponse(
                 shippingAddress = order.shippingAddress?.let { OrderShippingAddressResponse.from(it) },
                 autoCancelAt = autoCancelAt?.atZone(ZoneId.systemDefault())?.toOffsetDateTime(),
                 autoCancelInSeconds = autoCancelAt?.let { Duration.between(LocalDateTime.now(), it).seconds.coerceAtLeast(0) },
-                deliveredAt = order.deliveredAt
+                deliveredAt = order.deliveredAt,
+                cancelReason = order.cancelReason,
+                cancelReasonMessage = order.cancelReason?.message
             )
         }
     }

@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
@@ -172,7 +173,7 @@ class OrderCancellationFailedPaymentCheckTest {
     @Test
     fun CANCEL_REQUESTED가_아닌_주문의_취소_실패_이벤트는_결제를_조회하지_않는다() {
         val order = cancelRequestedOrder()
-        order.updateStatus(OrderStatus.CANCELLED)
+        order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
 
         consumer.handleCancellationResult(failedMessage(FAILED_EVENT_ID))

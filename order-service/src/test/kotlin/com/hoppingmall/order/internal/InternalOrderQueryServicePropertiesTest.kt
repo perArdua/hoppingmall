@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.config.RefundPolicyConfig
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
+import com.hoppingmall.order.support.advanceTo
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -77,7 +78,7 @@ class InternalOrderQueryServicePropertiesTest {
 
     private fun order(id: Long, daysAgo: Long, vararg path: OrderStatus): Order {
         val order = Order.create(buyerId = 1L, totalAmount = BigDecimal("1000"))
-        path.forEach { order.updateStatus(it) }
+        path.forEach { order.advanceTo(it) }
         order.updatedAt = LocalDateTime.now().minusDays(daysAgo)
         ReflectionTestUtils.setField(order, "id", id)
         return order

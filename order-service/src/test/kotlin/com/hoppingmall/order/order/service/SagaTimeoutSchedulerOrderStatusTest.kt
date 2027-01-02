@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.advanceTo
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
@@ -191,7 +192,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
         val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenAnswer {
             if (changed == OrderStatus.CANCELLED) order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-            order.updateStatus(changed)
+            order.advanceTo(changed)
             null
         }
 
@@ -218,7 +219,7 @@ class SagaTimeoutSchedulerOrderStatusTest {
 
     private fun givenOrder(vararg path: OrderStatus): Order {
         val order = Order.create(buyerId = 10L, totalAmount = BigDecimal("50000"))
-        path.forEach { order.updateStatus(it) }
+        path.forEach { order.advanceTo(it) }
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         return order
     }

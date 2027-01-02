@@ -16,6 +16,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.SettlementRefundProjection
+import com.hoppingmall.order.support.advanceTo
 import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.runBlocking
@@ -224,7 +225,7 @@ class InternalOrderGrpcQueryTest {
 
     private fun order(id: Long, status: OrderStatus, totalAmount: BigDecimal = BigDecimal("10000")): Order {
         val order = Order.create(buyerId = BUYER_ID, totalAmount = totalAmount)
-        PATHS.getValue(status).forEach { order.updateStatus(it) }
+        PATHS.getValue(status).forEach { order.advanceTo(it) }
         if (status == OrderStatus.REFUNDED) order.completeRefund()
         order.updatedAt = LocalDateTime.now().minusDays(365)
         ReflectionTestUtils.setField(order, "id", id)

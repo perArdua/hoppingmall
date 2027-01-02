@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
+import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
@@ -142,7 +143,7 @@ class OrderCancelFailedCompletionAlignmentTest {
     fun 이미_CANCELLED로_맞춰진_주문에_취소_완료_이벤트가_오면_재고를_다시_돌려주지_않는다() {
         val order = cancelFailedOrder()
         order.updateStatus(OrderStatus.CANCEL_REQUESTED)
-        order.updateStatus(OrderStatus.CANCELLED)
+        order.cancel(OrderCancelReason.BUYER_AFTER_PAYMENT)
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
 
         consumer.handleCancellationResult(completedMessage(COMPLETED_EVENT_ID))
