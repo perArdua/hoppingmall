@@ -109,6 +109,54 @@ class DLQMultiInstanceRetryTest {
         assertThat(saved.retryCount).isEqualTo(1)
     }
 
+    @Test
+    fun 두_관리자가_같은_FAILED_메시지를_동시에_다시_돌려도_한_번만_재발행한다() {
+        val id = saveExhaustedFailure()
+
+        val first = executor.submit<DLQRetryOutcome> { instanceA.retry(id) }
+        assertThat(publisher.firstEntered.await(5, TimeUnit.SECONDS)).isTrue()
+
+        val second = executor.submit<DLQRetryOutcome> { instanceB.retry(id) }
+        publisher.secondPublished.await(2, TimeUnit.SECONDS)
+        publisher.releaseFirst.countDown()
+
+        assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(DLQRetryOutcome.SUCCEEDED)
+        assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(DLQRetryOutcome.IN_PROGRESS)
+        assertThat(publisher.published).hasSize(1)
+        val saved = dlqMessageRepository.findByIdOrNull(id)!!
+        assertThat(saved.status).isEqualTo(DLQStatus.PROCESSED)
+        assertThat(saved.retryCount).isEqualTo(DLQCommandService.MAX_RETRY_COUNT + 1)
+    }
+
+    @Test
+    fun 앞_관리자의_FAILED_재처리가_또_실패해도_동시에_누른_뒤_관리자는_바로_다시_재발행하지_않는다() {
+        val id = saveExhaustedFailure()
+        publisher.firstResult = false
+
+        val first = executor.submit<DLQRetryOutcome> { instanceA.retry(id) }
+        assertThat(publisher.firstEntered.await(5, TimeUnit.SECONDS)).isTrue()
+
+        val second = executor.submit<DLQRetryOutcome> { instanceB.retry(id) }
+        publisher.secondPublished.await(2, TimeUnit.SECONDS)
+        publisher.releaseFirst.countDown()
+
+        assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(DLQRetryOutcome.FAILED)
+        assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(DLQRetryOutcome.IN_PROGRESS)
+        assertThat(publisher.published).hasSize(1)
+        val saved = dlqMessageRepository.findByIdOrNull(id)!!
+        assertThat(saved.status).isEqualTo(DLQStatus.FAILED)
+        assertThat(saved.retryCount).isEqualTo(DLQCommandService.MAX_RETRY_COUNT + 1)
+    }
+
+    private fun saveExhaustedFailure(): Long {
+        val id = saveFailure()
+        val message = dlqMessageRepository.findByIdOrNull(id)!!
+        message.retryCount = DLQCommandService.MAX_RETRY_COUNT
+        message.markAsFailed("최대 재시도 후 재발행 실패")
+        dlqMessageRepository.save(message)
+        return id
+    }
+
     private fun saveFailure(): Long {
         instanceA.saveDLQMessage(
             DeadLetterMessage(

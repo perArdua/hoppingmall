@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.test.web.servlet.MockMvc
@@ -75,8 +76,8 @@ class DLQSingleRetryResponseTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = DLQStatus::class, names = ["PROCESSED", "FAILED", "RETRYING"])
-    fun PENDING이_아니면_409_DLQ002이고_상태는_그대로다(status: DLQStatus) {
+    @EnumSource(value = DLQStatus::class, names = ["PROCESSED", "RETRYING"])
+    fun PENDING도_FAILED도_아니면_409_DLQ002이고_상태는_그대로다(status: DLQStatus) {
         val message = givenMessage(status)
 
         mockMvc().post(RETRY_URI).andExpect {
@@ -84,6 +85,47 @@ class DLQSingleRetryResponseTest {
             jsonPath("$.code") { value("DLQ002") }
         }
         assertThat(message.status).isEqualTo(status)
+        verify(publisher, never()).publish(any(), any(), any())
+    }
+
+    @Test
+    fun 자동_재시도를_다_쓴_FAILED를_관리자가_다시_돌려_성공하면_200이고_PROCESSED로_바뀐다() {
+        val message = givenMessage(DLQStatus.FAILED, retryCount = DLQCommandService.MAX_RETRY_COUNT)
+        whenever(publisher.publish(any(), any(), any())).thenReturn(true)
+
+        mockMvc().post(RETRY_URI).andExpect {
+            status { isOk() }
+            jsonPath("$.code") { value("SUCCESS") }
+        }
+        assertThat(message.status).isEqualTo(DLQStatus.PROCESSED)
+        verify(publisher, times(1)).publish(any(), any(), any())
+    }
+
+    @Test
+    fun 자동_재시도를_다_쓴_FAILED를_다시_돌려_또_실패하면_409_DLQ004이고_FAILED로_남아_다시_돌릴_수_있다() {
+        val message = givenMessage(DLQStatus.FAILED, retryCount = DLQCommandService.MAX_RETRY_COUNT)
+        whenever(publisher.publish(any(), any(), any())).thenReturn(false, true)
+
+        mockMvc().post(RETRY_URI).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("DLQ004") }
+        }
+        assertThat(message.status).isEqualTo(DLQStatus.FAILED)
+        assertThat(message.retryCount).isEqualTo(DLQCommandService.MAX_RETRY_COUNT + 1)
+
+        mockMvc().post(RETRY_URI).andExpect { status { isOk() } }
+        assertThat(message.status).isEqualTo(DLQStatus.PROCESSED)
+    }
+
+    @Test
+    fun 다른_관리자가_먼저_집은_FAILED면_409_DLQ003이고_재발행하지_않는다() {
+        givenMessage(DLQStatus.FAILED, retryCount = DLQCommandService.MAX_RETRY_COUNT)
+        whenever(repository.claimForRetry(any(), any(), any(), any())).thenReturn(0)
+
+        mockMvc().post(RETRY_URI).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("DLQ003") }
+        }
         verify(publisher, never()).publish(any(), any(), any())
     }
 

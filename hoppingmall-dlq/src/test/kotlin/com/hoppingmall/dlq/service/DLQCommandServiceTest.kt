@@ -1,5 +1,7 @@
 package com.hoppingmall.dlq.service
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -178,6 +180,36 @@ class DLQCommandServiceTest {
         }
 
         @Test
+        fun 자동_재시도는_FAILED_메시지를_다시_돌리지_않는다() {
+            val dlqMessage = createDLQMessage(id = 1L, status = DLQStatus.FAILED)
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(dlqMessage))
+
+            val result = dlqCommandService.retryDLQMessage(1L)
+
+            assertFalse(result)
+            assertEquals(DLQStatus.FAILED, dlqMessage.status)
+            verify(dlqMessagePublisher, never()).publish(any(), any(), any())
+        }
+
+        @Test
+        fun 재발행할_수_없는_메시지도_마지막_시도_시각을_남겨_토픽별_재처리의_앞자리를_차지하지_않는다() {
+            val service = DLQCommandService(
+                dlqMessageRepository, dlqMessagePublisher, dlqMetrics, AvroEventConverter(ObjectMapper())
+            )
+            val dlqMessage = createDLQMessage(id = 1L, value = """{"orderId":200}""", status = DLQStatus.FAILED)
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(dlqMessage))
+            val before = System.currentTimeMillis()
+
+            val outcome = service.retry(1L)
+
+            assertEquals(DLQRetryOutcome.FAILED, outcome)
+            assertEquals(DLQStatus.FAILED, dlqMessage.status)
+            assertTrue(dlqMessage.lastRetryAt!! >= before)
+            verify(dlqMessageRepository).save(dlqMessage)
+            verify(dlqMessagePublisher, never()).publish(any(), any(), any())
+        }
+
+        @Test
         fun 최대_재시도_횟수를_초과한_메시지는_FAILED로_처리한다() {
             val dlqMessageId = 1L
             val dlqMessage = createDLQMessage(
@@ -331,6 +363,27 @@ class DLQCommandServiceTest {
             assertEquals(2, result.totalAttempted)
             assertEquals(2, result.successCount)
             assertEquals(0, result.failureCount)
+        }
+
+        @Test
+        fun 토픽별_일괄_재처리는_남은_건수만큼_FAILED도_다시_돌린다() {
+            val pending = createDLQMessage(id = 1L, topic = "payment", status = DLQStatus.PENDING)
+            val failed = createDLQMessage(id = 2L, topic = "payment", status = DLQStatus.FAILED, retryCount = 3)
+            whenever(dlqMessageRepository.findByOriginalTopicAndStatusOrderByCreatedAtDesc(
+                "payment", DLQStatus.PENDING, PageRequest.of(0, 5)
+            )).thenReturn(PageImpl(listOf(pending)))
+            whenever(dlqMessageRepository.findByOriginalTopicAndStatusOrderByLastRetryAtAscIdAsc(
+                "payment", DLQStatus.FAILED, PageRequest.of(0, 4)
+            )).thenReturn(listOf(failed))
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(pending))
+            whenever(dlqMessageRepository.findById(2L)).thenReturn(Optional.of(failed))
+            whenever(dlqMessagePublisher.publish(any(), any(), any())).thenReturn(true)
+
+            val result = dlqCommandService.retryDLQMessagesByTopic("payment", 5)
+
+            assertEquals(2, result.totalAttempted)
+            assertEquals(2, result.successCount)
+            assertEquals(DLQStatus.PROCESSED, failed.status)
         }
     }
 
