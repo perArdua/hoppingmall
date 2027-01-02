@@ -107,7 +107,7 @@ class SettlementSummary(
         this.settlementAmount = settlement.settlementAmount
         this.carriedInAmount = settlement.carriedInAmount
         this.carryOverAmount = settlement.carryOverAmount
-        this.returnShippingFeeAmount = settlement.returnShippingFeeAmount
+        this.returnShippingFeeAmount = BigDecimal.ZERO
         this.status = settlement.status
         this.confirmedAt = settlement.confirmedAt
         this.paidAt = settlement.paidAt
