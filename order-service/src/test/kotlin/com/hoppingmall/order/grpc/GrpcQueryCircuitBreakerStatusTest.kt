@@ -438,7 +438,8 @@ class GrpcQueryCircuitBreakerStatusTest {
 
         @JvmStatic
         fun calleeFailures(): List<Arguments> =
-            Query.entries.flatMap { query -> CALLEE_FAILURE_CODES.map { Arguments.of(query, it) } }
+            Query.entries.flatMap { query -> CALLEE_FAILURE_CODES.map { Arguments.of(query, it) } } +
+                TRANSIENT_CALLEE_FAILURE_CODES.map { Arguments.of(Query.FIND_PAYMENT_STATUS_AFTER_RUNNING_CHANGE, it) }
 
         @JvmStatic
         fun transientCalleeFailures(): List<Arguments> =

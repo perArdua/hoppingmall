@@ -62,7 +62,6 @@ class GrpcPaymentQueryAdapter(
         }
 
     @CircuitBreaker(name = "payment-query", fallbackMethod = "findStatusAfterRunningChangeFallback")
-    @Retry(name = "payment-query-grpc")
     override fun findStatusAfterRunningChange(orderId: Long): String? =
         try {
             stub.withDeadlineAfter(RUNNING_CHANGE_DEADLINE_SECONDS, TimeUnit.SECONDS).findPaymentStatusAfterRunningChange(
