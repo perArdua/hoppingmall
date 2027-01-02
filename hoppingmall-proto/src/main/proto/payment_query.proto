@@ -6,6 +6,7 @@ option java_multiple_files = true;
 service PaymentQueryService {
   rpc FindPaymentByOrderId (PaymentOrderIdRequest) returns (PaymentResponse);
   rpc FindPaymentById (PaymentIdRequest) returns (PaymentResponse);
+  rpc FindPaymentStatusAfterRunningChange (PaymentOrderIdRequest) returns (PaymentStatusResponse);
 }
 
 message PaymentOrderIdRequest { int64 order_id = 1; }
@@ -18,3 +19,4 @@ message PaymentResponse {
   optional int64 coupon_id = 5;
   string status = 6;
 }
+message PaymentStatusResponse { string status = 1; }

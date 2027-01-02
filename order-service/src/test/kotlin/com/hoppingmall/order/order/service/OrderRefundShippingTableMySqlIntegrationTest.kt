@@ -26,7 +26,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
@@ -85,11 +84,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             }
         }
 
-        if (cell in CELLS_STILL_DIFFERENT) {
-            assertThat(differences).`as`("%s: 표와 같아졌으면 CELLS_STILL_DIFFERENT에서 지운다", cell).isNotEmpty()
-        } else {
-            assertThat(differences).`as`(cell).isEmpty()
-        }
+        assertThat(differences).`as`(cell).isEmpty()
     }
 
     @ParameterizedTest
@@ -98,11 +93,6 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         val covered = ROWS.filter { it.cell.startsWith("R-") && it.steps.first().event in request.events }.flatMap { it.situations }
 
         assertThat(covered).containsAll(SITUATIONS)
-    }
-
-    @Test
-    fun 아직_다른_칸은_모두_표에_있는_칸이다() {
-        assertThat(cells()).containsAll(CELLS_STILL_DIFFERENT)
     }
 
     private fun play(situation: Situation, row: Row): Outcome {
@@ -222,6 +212,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         doAnswer { payment }.whenever(paymentQueryPort).findByOrderId(orderId)
         doAnswer { payment }.whenever(paymentQueryPort).findByOrderIdOrThrowIfUnavailable(orderId)
         doAnswer { payment }.whenever(paymentQueryPort).findById(PAYMENT_ID)
+        doAnswer { status }.whenever(paymentQueryPort).findStatusAfterRunningChange(orderId)
     }
 
     private fun givenPaymentUnavailable(orderId: Long) {
@@ -229,6 +220,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findByOrderId(orderId)
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findByOrderIdOrThrowIfUnavailable(orderId)
         doAnswer { throw unavailable }.whenever(paymentQueryPort).findById(PAYMENT_ID)
+        doAnswer { throw unavailable }.whenever(paymentQueryPort).findStatusAfterRunningChange(orderId)
     }
 
     private fun fire(event: Event, orderId: Long) {
@@ -265,7 +257,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 request(orderId, RefundReason.DEFECTIVE, PRODUCT_A to 1)
             }
             Event.APPROVE -> refundCommandService.approveRefund(answeredRefundId(orderId), SELLER_ID)
-            Event.APPROVE_AS_ADMIN -> refundCommandService.approveRefund(answeredRefundId(orderId), ADMIN_ID)
+            Event.APPROVE_AS_ADMIN -> refundCommandService.approveRefund(answeredRefundId(orderId), ADMIN_ID, isAdmin = true)
             Event.REJECT -> reject(orderId, SELLER_ID, "첫 사유")
             Event.REJECT_AGAIN -> reject(orderId, SELLER_ID, "둘째 사유")
             Event.REJECT_AS_ADMIN -> reject(orderId, ADMIN_ID, "첫 사유")
@@ -303,7 +295,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
     }
 
     private fun reject(orderId: Long, userId: Long, reason: String) {
-        refundCommandService.rejectRefund(answeredRefundId(orderId), userId, RefundApprovalRequest(rejectionReason = reason))
+        refundCommandService.rejectRefund(answeredRefundId(orderId), userId, RefundApprovalRequest(rejectionReason = reason), userId == ADMIN_ID)
     }
 
     private fun moveShipping(orderId: Long, status: ShippingStatus) {
@@ -407,11 +399,6 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         private const val REVERSAL_ASKED = "PaymentReversalRequested"
         private const val REFUND_DONE = "RefundCompleted"
 
-        private val CELLS_STILL_DIFFERENT = setOf(
-            "R-05", "R-13", "R-62", "R-74", "R-75", "R-81", "R-86", "R-87",
-            "P-15 나", "P-23 나, 기다리는 신청", "P-24 가", "P-25 가", "P-25 겹침, 취소가 먼저", "P-49 가"
-        )
-
         private val WAITING_FOR_SHIPMENT = listOf(null, "PREPARING", "CANCELLED", "FAILED")
         private val NOT_MOVING = listOf(null, "CANCELLED", "FAILED")
         private val NO_REFUND = listOf(emptyList<RecordedRefund>())
@@ -464,6 +451,11 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-11", at(5, 6, 11), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row("R-12", at(7), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row("R-13", at(8), +Event.CANCEL, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED").answered("REJECTED:주문 취소") },
+            row(
+                "R-13 취소가 실패하면 닫은 신청은 그대로이고 다시 취소할 수 있다", at(8),
+                +Event.CANCEL, +Event.CANCEL_FAILED, Event.REQUEST refused "RFD005", +Event.CANCEL, +Event.CANCEL_DONE,
+                stock = true, sent = listOf(CANCEL_ASKED, CANCEL_ASKED)
+            ) { closed("CANCELLED").answered("REJECTED:주문 취소") },
             row("R-14", at(9, 10), Event.CANCEL refused "ORD012"),
             row("R-15", at(12..18), Event.CANCEL refused "ORD003"),
             row("R-16", at(19), Event.CANCEL refused "ORD003"),
@@ -500,8 +492,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-44", at(6).shipping(null, "PREPARING"), +Event.REQUEST_WHOLE_ORDER, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-45", at(6, 8, 9).shipping(null, "PREPARING"), +Event.REQUEST_DEFECT) { added("REQUESTED") },
             row("R-46", at(6, 8, 9, 11).shipping("CANCELLED", "FAILED"), +Event.REQUEST) { added("REQUESTED") },
-            row("R-47", at(5), Event.REQUEST refused "RFD019"),
-            row("R-47", (at(8, 12, 16) + at(13, 17).refunded(RecordedRefund.WAITING)).stock(Stock.WAITING), Event.REQUEST refused "RFD020"),
+            row("R-47", at(5) + at(8).stock(Stock.WAITING), Event.REQUEST refused "RFD019"),
+            row("R-47", (at(12, 16) + at(13, 17).refunded(RecordedRefund.WAITING)).stock(Stock.WAITING), Event.REQUEST refused "RFD020"),
             row("R-48", at(8, 9, 13, 17).filter { RecordedRefund.WAITING in it.refunds }, Event.REQUEST_ALL_OF_B refused "RFD004"),
             row("R-49", at(10, 14, 18).paid("SUCCESS"), Event.REQUEST refused "RFD008"),
             row("R-49", at(10, 14, 18).paid("REFUNDED"), Event.REQUEST refused "RFD006"),
@@ -633,6 +625,18 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row(
                 "P-24 가", at(8), +Event.CANCEL, Event.APPROVE refused "RFD003", sent = listOf(CANCEL_ASKED)
             ) { closed("CANCEL_REQUESTED").answered("REJECTED:주문 취소") },
+            row(
+                "P-23 겹침, 취소가 먼저", at(6), +Event.CANCEL, Event.REQUEST_DEFECT refused "RFD005", overlapped = true, sent = listOf(CANCEL_ASKED)
+            ) { closed("CANCEL_REQUESTED") },
+            row(
+                "P-23 겹침, 신청이 먼저", at(6), +Event.REQUEST_DEFECT, +Event.CANCEL, overlapped = true, sent = listOf(CANCEL_ASKED)
+            ) { closed("CANCEL_REQUESTED").added("REJECTED:주문 취소") },
+            row(
+                "P-24 겹침, 취소가 먼저", at(8), +Event.CANCEL, Event.APPROVE refused "RFD003", overlapped = true, sent = listOf(CANCEL_ASKED)
+            ) { closed("CANCEL_REQUESTED").answered("REJECTED:주문 취소") },
+            row(
+                "P-24 겹침, 승인이 먼저", at(8), +Event.APPROVE, Event.CANCEL refused "ORD012", overlapped = true, sent = listOf(REFUND_DONE)
+            ) { answered("COMPLETED") },
             row("P-24 나", at(8), +Event.APPROVE, Event.CANCEL refused "ORD012", sent = listOf(REFUND_DONE)) { answered("COMPLETED") },
             row(
                 "P-25 가", at(8), +Event.CANCEL, Event.REJECT refused "RFD003", sent = listOf(CANCEL_ASKED)
@@ -769,6 +773,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("P-49 가", at(14), +Event.CLOSE, +Event.FAIL_SHIPPING) { order("REFUNDED").shipping("FAILED") },
             row("P-49 나", at(14), +Event.DELIVER, +Event.CLOSE) { order("REFUNDED").shipping("DELIVERED") },
             row("P-49 나", at(14), +Event.FAIL_SHIPPING, +Event.CLOSE) { order("REFUNDED").shipping("FAILED") },
+            row("P-49 겹침, 닫기가 먼저", at(14), +Event.CLOSE, +Event.DELIVER, overlapped = true) { order("REFUNDED").shipping("DELIVERED") },
+            row("P-49 겹침, 닫기가 먼저", at(14), +Event.CLOSE, +Event.FAIL_SHIPPING, overlapped = true) { order("REFUNDED").shipping("FAILED") },
+            row("P-49 겹침, 배송이 먼저", at(14), +Event.DELIVER, +Event.CLOSE, overlapped = true) { order("REFUNDED").shipping("DELIVERED") },
+            row("P-49 겹침, 배송이 먼저", at(14), +Event.FAIL_SHIPPING, +Event.CLOSE, overlapped = true) { order("REFUNDED").shipping("FAILED") },
             row("P-50 가", at(10), +Event.CLOSE, Event.REGISTER refused "ORD003") { closed("REFUNDED") },
             row(
                 "P-50 가", at(10).shipping("PREPARING"), +Event.CLOSE, Event.START refused "SHP003", Event.CANCEL_SHIPPING refused "SHP003"

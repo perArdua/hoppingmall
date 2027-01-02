@@ -162,7 +162,7 @@ class RefundCommandServiceImpl(
                 throw RefundException(RefundErrorCode.REFUND_RETURN_SHIPPING_FEE_EXCEEDED)
             }
             requireStockConfirmed(request.orderId) {
-                if (order.status == OrderStatus.PAID && !orderRepository.hasUnrejectedRefund(request.orderId)) {
+                if (order.status == OrderStatus.PAID && !orderRepository.hasCompletedRefund(request.orderId)) {
                     RefundErrorCode.REFUND_PAYMENT_PROCESSING
                 } else {
                     RefundErrorCode.REFUND_PAYMENT_PROCESSING_NOT_CANCELLABLE
@@ -234,9 +234,9 @@ class RefundCommandServiceImpl(
         }!!
     }
 
-    override fun approveRefund(refundId: Long, approverId: Long): RefundResponse {
+    override fun approveRefund(refundId: Long, approverId: Long, isAdmin: Boolean): RefundResponse {
         val requested = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
-        if (requested.sellerId != approverId) {
+        if (!isAdmin && requested.sellerId != approverId) {
             throw RefundAccessDeniedException()
         }
         val payment = queryPayment { paymentQueryPort.findById(requested.paymentId) }
@@ -245,10 +245,6 @@ class RefundCommandServiceImpl(
         return transactionTemplate.execute { _ ->
             orderRepository.lockById(requested.orderId)
             val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
-
-            if (refund.sellerId != approverId) {
-                throw RefundAccessDeniedException()
-            }
 
             refund.approve(approverId)
 
@@ -276,9 +272,14 @@ class RefundCommandServiceImpl(
         }!!
     }
 
-    override fun rejectRefund(refundId: Long, approverId: Long, request: RefundApprovalRequest): RefundResponse {
+    override fun rejectRefund(
+        refundId: Long,
+        approverId: Long,
+        request: RefundApprovalRequest,
+        isAdmin: Boolean
+    ): RefundResponse {
         val requested = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
-        if (requested.sellerId != approverId) {
+        if (!isAdmin && requested.sellerId != approverId) {
             throw RefundAccessDeniedException()
         }
 

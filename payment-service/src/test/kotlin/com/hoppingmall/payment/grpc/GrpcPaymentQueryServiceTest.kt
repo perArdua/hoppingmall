@@ -4,6 +4,7 @@ import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.enum.PaymentMethod
 import com.hoppingmall.payment.payment.enum.PaymentStatus
+import com.hoppingmall.payment.payment.service.PaymentStatusReader
 import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.runBlocking
@@ -18,6 +19,7 @@ import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.whenever
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.test.util.ReflectionTestUtils
 import java.math.BigDecimal
 import java.util.Optional
@@ -29,6 +31,9 @@ class GrpcPaymentQueryServiceTest {
 
     @Mock
     private lateinit var paymentRepository: PaymentRepository
+
+    @Mock
+    private lateinit var paymentStatusReader: PaymentStatusReader
 
     @InjectMocks
     private lateinit var service: GrpcPaymentQueryService
@@ -94,6 +99,35 @@ class GrpcPaymentQueryServiceTest {
         assertThatThrownBy { runBlocking { service.findPaymentById(byId(PAYMENT_ID)) } }
             .isInstanceOfSatisfying(StatusException::class.java) {
                 assertThat(it.status.code).isEqualTo(Status.Code.NOT_FOUND)
+            }
+    }
+
+    @Test
+    fun 진행_중인_변경을_기다린_조회는_읽은_상태를_돌려준다() {
+        whenever(paymentStatusReader.findAfterRunningChange(ORDER_ID)).thenReturn("CANCELLED")
+
+        val response = runBlocking { service.findPaymentStatusAfterRunningChange(byOrder(ORDER_ID)) }
+
+        assertThat(response.status).isEqualTo("CANCELLED")
+    }
+
+    @Test
+    fun 진행_중인_변경을_기다린_조회도_결제가_없으면_NOT_FOUND다() {
+        whenever(paymentStatusReader.findAfterRunningChange(ORDER_ID)).thenReturn(null)
+
+        assertThatThrownBy { runBlocking { service.findPaymentStatusAfterRunningChange(byOrder(ORDER_ID)) } }
+            .isInstanceOfSatisfying(StatusException::class.java) {
+                assertThat(it.status.code).isEqualTo(Status.Code.NOT_FOUND)
+            }
+    }
+
+    @Test
+    fun 변경이_끝나기를_기다리다_포기하면_ABORTED다() {
+        whenever(paymentStatusReader.findAfterRunningChange(ORDER_ID)).thenThrow(CannotAcquireLockException("잠금 대기 초과"))
+
+        assertThatThrownBy { runBlocking { service.findPaymentStatusAfterRunningChange(byOrder(ORDER_ID)) } }
+            .isInstanceOfSatisfying(StatusException::class.java) {
+                assertThat(it.status.code).isEqualTo(Status.Code.ABORTED)
             }
     }
 

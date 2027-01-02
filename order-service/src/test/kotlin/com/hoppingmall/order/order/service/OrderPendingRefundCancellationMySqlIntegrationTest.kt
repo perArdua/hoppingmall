@@ -1,6 +1,5 @@
 package com.hoppingmall.order.order.service
 
-import com.hoppingmall.common.BusinessException
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -10,18 +9,12 @@ import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.any
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
-import org.mockito.kotlin.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.HttpStatus
 import java.math.BigDecimal
 
 @DisplayName("승인 대기 환불이 있는 주문의 사용자 취소 MySQL 통합 테스트")
@@ -47,22 +40,18 @@ class OrderPendingRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTest
     }
 
     @Test
-    fun 승인_대기_중인_환불이_있는_PAID_주문을_사용자가_취소하면_400이고_재고와_결제를_부르지_않는다() {
+    fun 기다리는_환불이_있는_주문을_구매자가_취소하면_신청을_모두_구매자가_주문_취소로_닫았다고_남긴다() {
         val orderId = savePaidOrder()
         savePendingRefund(orderId)
+        savePendingRefund(orderId)
+        val otherOrderId = savePaidOrder()
+        savePendingRefund(otherOrderId)
 
-        assertThatThrownBy { orderCommandService.cancelOrder(BUYER_ID, orderId) }
-            .isInstanceOf(BusinessException::class.java)
-            .satisfies({
-                val errorCode = (it as BusinessException).errorCode
-                assertThat(errorCode.status).isEqualTo(HttpStatus.BAD_REQUEST)
-                assertThat(errorCode.code).isEqualTo("ORD012")
-            })
+        orderCommandService.cancelOrder(BUYER_ID, orderId)
 
-        assertThat(orderStatus(orderId)).isEqualTo("PAID")
-        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
-        verifyNoInteractions(inventoryCommandPort)
-        verifyNoInteractions(paymentCommandPort)
+        assertThat(orderStatus(orderId)).isEqualTo("CANCEL_REQUESTED")
+        assertThat(refundRecords(orderId)).containsExactly("REJECTED/주문 취소/$BUYER_ID", "REJECTED/주문 취소/$BUYER_ID")
+        assertThat(refundRecords(otherOrderId)).containsExactly("REQUESTED")
     }
 
     private fun savePaidOrder(): Long {
@@ -87,6 +76,10 @@ class OrderPendingRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTest
             )
         )
     }
+
+    private fun refundRecords(orderId: Long): List<String> = jdbcTemplate.queryForList(
+        "SELECT CONCAT_WS('/', status, rejection_reason, approved_by) FROM refunds WHERE order_id = ? ORDER BY id", String::class.java, orderId
+    )
 
     private fun orderStatus(orderId: Long): String =
         jdbcTemplate.queryForObject("SELECT status FROM orders WHERE id = ?", String::class.java, orderId)!!
