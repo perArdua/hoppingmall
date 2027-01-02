@@ -20,7 +20,6 @@ import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import com.zaxxer.hikari.HikariDataSource
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -187,18 +186,22 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     }
 
     @Test
-    fun 첫_재처리가_주문만_커밋하고_재고_확정에서_실패하면_다음_재처리가_이어받아_한_번만_취소한다() {
+    fun 재처리의_재고_확정이_실패하면_메시지는_끝나고_다시_보내기가_이어받아_한_번만_취소한다() {
         val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
-        saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, paymentCompletedMessage(orderId, TRANSACTION_ID))
+        val message = paymentCompletedMessage(orderId, TRANSACTION_ID)
+        saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, message)
         productServer.defaultAnswer = Answer.REFUSE
 
         runDeadLetterRound()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
-        assertThat(deadLetters().single()).containsEntry("status", "PENDING").containsEntry("retry_count", 1)
+        assertThat(deadLetters().single()).containsEntry("status", "PROCESSED").containsEntry("retry_count", 1)
 
         productServer.defaultAnswer = Answer.APPLY
         productServer.answerNext(Answer.NOT_CONFIRMED)
+        passTime(60)
+        liveOrderStockConfirmation().confirmDue()
+        jdbcTemplate.update("UPDATE dlq_messages SET status = 'PENDING'")
         runDeadLetterRound()
 
         assertCancelledOnceWithReversal(orderId)
@@ -276,9 +279,10 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         val message = paymentCompletedMessage(orderId, TRANSACTION_ID)
         saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, message)
         productServer.defaultAnswer = Answer.REFUSE
-        assertThatThrownBy {
-            TransactionTemplate(transactionManager).executeWithoutResult { orderSagaConsumer.handlePaymentCompleted(message) }
-        }.isInstanceOf(Exception::class.java)
+        TransactionTemplate(transactionManager).executeWithoutResult { transaction ->
+            orderSagaConsumer.handlePaymentCompleted(message)
+            transaction.setRollbackOnly()
+        }
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAYING.name)
 
         productServer.defaultAnswer = Answer.APPLY
@@ -351,7 +355,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         val orderId = saveOrder(OrderStatus.PAYING, OrderedItem(PRODUCT_A, 3, "rsv-a", "CLAIMED"))
         val message = paymentCompletedMessage(orderId, TRANSACTION_ID)
         productServer.stop()
-        repeat(4) { runCatching { orderSagaConsumer.handlePaymentCompleted(message) } }
+        repeat(4) { orderSagaConsumer.handlePaymentCompleted(message) }
         saveDeadLetter(KafkaTopics.PAYMENT, OrderConsumerGroups.ORDER_SAGA, message)
         passTime(90)
         runSchedulers()
@@ -371,17 +375,20 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
     private fun runSchedulers() {
         resetCircuitBreakers()
         DLQScheduler(dlqMessageRepository, dlqCommandService).autoRetryPendingMessages()
-        liveOrderStockConfirmation().confirmOverdue()
+        liveOrderStockConfirmation().confirmDue()
         sagaTimeoutScheduler().checkTimedOutSagas()
     }
 
     private fun liveOrderStockConfirmation() = LiveOrderStockConfirmation(
         sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
-        TransactionTemplate(transactionManager), StockConfirmationMetrics(meterRegistry), 300_000
+        TransactionTemplate(transactionManager), StockConfirmationMetrics(meterRegistry), orderSagaConsumer
     )
 
     private fun passTime(seconds: Long) {
-        jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL ? SECOND", seconds)
+        jdbcTemplate.update(
+            "UPDATE saga_event_logs SET created_at = created_at - INTERVAL ? SECOND, next_confirm_at = next_confirm_at - INTERVAL ? SECOND",
+            seconds, seconds
+        )
         jdbcTemplate.update("UPDATE dlq_messages SET next_retry_at = next_retry_at - ?", seconds * 1000)
     }
 
@@ -428,7 +435,7 @@ class StockRestoreDeadLetterMySqlIntegrationTest : StockRestoreMySqlTestSupport(
             orderId = orderId,
             paymentId = PAYMENT_ID,
             paymentAmount = BigDecimal("50000"),
-            createdAt = LocalDateTime.now().minusMinutes(10)
+            createdAt = LocalDateTime.now().minusDays(1)
         )
         log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
         sagaEventLogRepository.save(log)

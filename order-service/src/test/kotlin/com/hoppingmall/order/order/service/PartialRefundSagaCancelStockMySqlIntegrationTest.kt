@@ -123,7 +123,7 @@ class PartialRefundSagaCancelStockMySqlIntegrationTest : StockRestoreMySqlTestSu
             orderId = orderId,
             paymentId = PAYMENT_ID,
             paymentAmount = BigDecimal("50000"),
-            createdAt = LocalDateTime.now().minusMinutes(10)
+            createdAt = LocalDateTime.now().minusDays(1)
         )
         log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
         sagaEventLogRepository.save(log)

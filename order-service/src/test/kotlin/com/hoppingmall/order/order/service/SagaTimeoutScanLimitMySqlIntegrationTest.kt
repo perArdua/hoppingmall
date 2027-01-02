@@ -41,7 +41,7 @@ class SagaTimeoutScanLimitMySqlIntegrationTest : MySqlJpaTestSupport() {
         }
         sagaEventLogRepository.saveAll(sagas)
 
-        val timedOut = sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5))
+        val timedOut = sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5), LocalDateTime.now().minusHours(23))
 
         assertThat(timedOut).hasSize(SCAN_LIMIT)
         assertThat(timedOut.map { it.eventId })

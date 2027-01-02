@@ -98,6 +98,7 @@ class SagaTimeoutSchedulerReservationRestoreTest {
             eventType = "PAYMENT_COMPLETED",
             orderId = 1L,
             paymentId = 100L,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = 100L
@@ -112,7 +113,7 @@ class SagaTimeoutSchedulerReservationRestoreTest {
             quantity = 1, reservationId = "rsv-1"
         )
 
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(100L)).thenReturn(Optional.of(saga))
         whenever(orderRepository.findById(1L)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.findByOrderId(1L)).thenReturn(listOf(orderItem))

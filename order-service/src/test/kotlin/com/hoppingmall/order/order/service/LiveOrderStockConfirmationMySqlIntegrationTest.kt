@@ -13,7 +13,6 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -83,7 +82,7 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
             sagaEventLogRepository, orderRepository, mock(), mock(), transactionTemplate, mock(), mock(), mock(), paymentReturnRecorder = mock()
         )
         confirmation = LiveOrderStockConfirmation(
-            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, transactionTemplate, mock(), 300_000
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, transactionTemplate, mock(), consumer
         )
     }
 
@@ -108,12 +107,13 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun product에_닿지_않는_사이에_배송이_시작된_주문의_재고를_닿게_된_뒤_확정한다() {
         savePaidOrder()
         productAvailable = false
-        assertThatThrownBy { consumer.handlePaymentCompleted(MESSAGE) }.hasMessageContaining("product에 닿지 않음")
+        consumer.handlePaymentCompleted(MESSAGE)
         moveTo(OrderStatus.SHIPPED)
         runSchedulers()
         assertThat(confirmed).isEmpty()
 
         productAvailable = true
+        jdbcTemplate.update("UPDATE saga_event_logs SET next_confirm_at = next_confirm_at - INTERVAL 1 MINUTE")
         runSchedulers()
 
         assertThat(orderStatus()).isEqualTo(OrderStatus.SHIPPED.name)
@@ -129,7 +129,7 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
         verify(inventoryCommandPort, times(1)).confirmReservations(listOf(RESERVATION_ID))
 
         jdbcTemplate.update("DELETE FROM saga_event_log_steps")
-        jdbcTemplate.update("UPDATE saga_event_logs SET remote_completed = false, created_at = ?", LocalDateTime.now().minusMinutes(4))
+        jdbcTemplate.update("UPDATE saga_event_logs SET remote_completed = false, created_at = ?", LocalDateTime.now())
         runSchedulers()
 
         verify(inventoryCommandPort, times(1)).confirmReservations(listOf(RESERVATION_ID))
@@ -146,14 +146,14 @@ class LiveOrderStockConfirmationMySqlIntegrationTest : MySqlJpaTestSupport() {
             ).apply { markStepCompleted(SagaEventLog.LOCAL_COMPLETED) }
         })
 
-        assertThat(sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5)).map { it.eventId })
+        assertThat(sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5), LocalDateTime.now().minusMinutes(5)).map { it.eventId })
             .containsExactly("payment-completed-$TRANSACTION_ID")
-        assertThat(sagaEventLogRepository.findOverdueConfirmationsOfLiveOrders(LocalDateTime.now().minusMinutes(5))).hasSize(100)
+        assertThat(sagaEventLogRepository.findDueConfirmations(LocalDateTime.now(), LocalDateTime.now(), 100)).hasSize(100)
     }
 
     private fun runSchedulers() {
         timeoutScheduler.checkTimedOutSagas()
-        confirmation.confirmOverdue()
+        confirmation.confirmDue()
     }
 
     private fun savePaidOrder(change: (SagaEventLog) -> Unit = {}) {

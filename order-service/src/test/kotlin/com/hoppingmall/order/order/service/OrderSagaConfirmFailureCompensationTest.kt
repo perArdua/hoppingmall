@@ -23,6 +23,9 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
+import org.springframework.dao.QueryTimeoutException
+import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito
@@ -126,15 +129,33 @@ class OrderSagaConfirmFailureCompensationTest {
         Mockito.lenient().`when`(sagaEventLogRepository.save(any<SagaEventLog>())).thenAnswer { it.arguments[0] }
     }
 
-    @Test
-    fun 확정_응답이_시간_초과로_유실되면_주문을_취소하지_않고_예외를_올려_다시_처리되게_한다() {
-        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1")))
-            .thenThrow(StatusRuntimeException(Status.DEADLINE_EXCEEDED))
+    @ParameterizedTest
+    @EnumSource(Status.Code::class, names = ["DEADLINE_EXCEEDED", "UNAVAILABLE", "UNIMPLEMENTED", "INTERNAL"])
+    fun 확정의_답을_받지_못하면_주문을_취소하지_않고_열린_행을_남긴_채_이벤트를_끝낸다(code: Status.Code) {
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenThrow(StatusRuntimeException(code.toStatus()))
 
-        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }
-            .isInstanceOf(StatusRuntimeException::class.java)
+        consumer.handlePaymentCompleted("{}")
 
         verifyOrderKeptForRetry()
+        assertThat(sagaLog.isStockConfirmationOpen()).isTrue()
+    }
+
+    @Test
+    fun 다시_보낼_열린_행이_없으면_확정_실패를_올려_이벤트를_다시_처리한다() {
+        sagaLog.markAsTimedOut()
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
+
+        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }.isInstanceOf(StatusRuntimeException::class.java)
+
+        verifyOrderKeptForRetry()
+    }
+
+    @Test
+    fun 확정한_뒤_DB에_남기지_못하면_예외를_올려_이벤트를_다시_처리한다() {
+        whenever(inventoryCommandPort.confirmReservations(listOf("rsv-1"))).thenReturn(true)
+        whenever(sagaEventLogRepository.save(sagaLog)).thenThrow(QueryTimeoutException("DB 응답 없음"))
+
+        assertThatThrownBy { consumer.handlePaymentCompleted("{}") }.isInstanceOf(QueryTimeoutException::class.java)
     }
 
     @Test

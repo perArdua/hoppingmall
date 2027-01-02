@@ -115,7 +115,7 @@ class SagaTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun saveLocalOnlySaga(eventId: String, eventType: String, orderId: Long, paymentId: Long?) {
-        val createdAt = LocalDateTime.now().minusMinutes(10)
+        val createdAt = LocalDateTime.now().minusDays(1)
         val log = SagaEventLog(
             eventId = eventId,
             eventType = eventType,

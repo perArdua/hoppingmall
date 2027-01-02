@@ -52,6 +52,13 @@ class SagaEventLog(
     @Column(nullable = false)
     var remoteCompleted: Boolean = false
 
+    @ColumnDefault("0")
+    @Column(nullable = false, insertable = false, updatable = false)
+    val confirmAttempts: Int = 0
+
+    @Column(insertable = false, updatable = false)
+    val nextConfirmAt: LocalDateTime? = null
+
     fun markStepCompleted(step: String) {
         completedSteps.add(step)
         if (step == REMOTE_COMPLETED) remoteCompleted = true

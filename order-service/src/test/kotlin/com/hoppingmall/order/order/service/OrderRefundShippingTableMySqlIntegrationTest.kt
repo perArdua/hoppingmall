@@ -1,6 +1,7 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.BusinessException
+import com.hoppingmall.order.metrics.StockConfirmationMetrics
 import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
@@ -22,6 +23,7 @@ import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
+import com.hoppingmall.order.support.ProductStockServer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -78,6 +80,13 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         SagaTimeoutScheduler(
             sagaEventLogRepository, orderRepository, paymentQueryPort, transactionalEventPublisher,
             TransactionTemplate(transactionManager), sagaCompensationMetrics, stockRestorationRecorder, stockRestorationDelivery, paymentReturnRecorder = paymentReturnRecorder
+        )
+    }
+
+    private val stockConfirmation by lazy {
+        LiveOrderStockConfirmation(
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+            TransactionTemplate(transactionManager), StockConfirmationMetrics(meterRegistry), orderSagaConsumer
         )
     }
 
@@ -284,7 +293,16 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 jdbcTemplate.update("UPDATE orders SET cancel_retry_count = 3 WHERE id = ?", orderId)
                 expireOrder(orderId)
             }
-            Event.SAGA_TIMEOUT -> sagaTimeoutScheduler.checkTimedOutSagas()
+            Event.STOCK_RESENT -> stockConfirmation.confirmDue()
+            Event.STOCK_RESENT_AND_REFUSED -> {
+                productServer.answerNext(ProductStockServer.Answer.NOT_CONFIRMED)
+                stockConfirmation.confirmDue()
+            }
+            Event.FIVE_MINUTES_PASS -> sagaTimeoutScheduler.checkTimedOutSagas()
+            Event.STOCK_LIMIT -> {
+                jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL 23 HOUR")
+                sagaTimeoutScheduler.checkTimedOutSagas()
+            }
             Event.TIME_PASSES -> runPaymentReturnWhenDue()
             Event.CANCEL -> orderCommandService.cancelOrder(BUYER_ID, orderId)
             Event.CLOSE -> internalOrderCloseService.close(orderId)
@@ -368,7 +386,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
     enum class Event {
         PAYMENT_COMPLETED, PAYMENT_CANCELLED, STOCK_REFUSED, CANCEL_DONE, CANCEL_FAILED,
-        ORDER_TIMEOUT, ORDER_TIMEOUT_AFTER_RETRIES, SAGA_TIMEOUT, TIME_PASSES,
+        ORDER_TIMEOUT, ORDER_TIMEOUT_AFTER_RETRIES, TIME_PASSES,
+        STOCK_RESENT, STOCK_RESENT_AND_REFUSED, FIVE_MINUTES_PASS, STOCK_LIMIT,
         CANCEL, CLOSE,
         REQUEST, REQUEST_DEFECT, REQUEST_ALL_OF_A, REQUEST_ALL_OF_B, REQUEST_WHOLE_ORDER, REQUEST_LATE, REQUEST_DEFECT_LATE,
         APPROVE, APPROVE_AS_ADMIN, REJECT, REJECT_AGAIN, REJECT_AS_ADMIN,
@@ -541,12 +560,18 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("R-37", at(19).paid("CANCELLED"), +Event.ORDER_TIMEOUT, stock = true) { order("CANCELLED") },
             row("R-37", at(19).paid("SUCCESS"), +Event.ORDER_TIMEOUT, sent = listOf(CANCEL_ASKED)),
             row("R-37", at(19).paid("SUCCESS"), +Event.ORDER_TIMEOUT_AFTER_RETRIES) { order("CANCEL_FAILED") },
-            row("R-38", at(5) + at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
+            row("R-38", at(5) + at(8).stock(Stock.WAITING), +Event.FIVE_MINUTES_PASS, +Event.TIME_PASSES),
             row(
-                "R-38", at(5) + at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES,
+                "R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING),
+                +Event.FIVE_MINUTES_PASS, +Event.STOCK_LIMIT, +Event.TIME_PASSES
+            ),
+            row("R-103", at(5).shipping(null), +Event.FIVE_MINUTES_PASS, +Event.STOCK_RESENT, +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
+            row("R-103", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_RESENT, +Event.STOCK_LIMIT, +Event.TIME_PASSES),
+            row("R-104", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_LIMIT, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
+            row(
+                "R-104", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_LIMIT, +Event.TIME_PASSES,
                 stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
             ) { closed("CANCELLED") },
-            row("R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES),
 
             row("R-40", at(5).shipping(null), +Event.PAYMENT_COMPLETED, +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
@@ -554,6 +579,11 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 "R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES,
                 stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
             ) { closed("CANCELLED") },
+            row(
+                "R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_RESENT_AND_REFUSED, +Event.STOCK_REFUSED, +Event.TIME_PASSES,
+                stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
+            ) { closed("CANCELLED") },
+            row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_RESENT_AND_REFUSED, +Event.STOCK_LIMIT, +Event.TIME_PASSES),
             row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
             row("R-43", at(9, 10, 14, 18, 19) + at(21..24), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
 
@@ -660,10 +690,10 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row(
                 "P-16 나", at(7), +Event.CANCEL, +Event.PAYMENT_CANCELLED, +Event.CANCEL_DONE, stock = true, sent = listOf(CANCEL_ASKED)
             ) { closed("CANCELLED") },
-            row("P-17 가", at(7).stock(Stock.WAITING), +Event.PAYMENT_CANCELLED, +Event.SAGA_TIMEOUT, stock = true) { closed("CANCELLED") },
+            row("P-17 가", at(7).stock(Stock.WAITING), +Event.PAYMENT_CANCELLED, +Event.STOCK_LIMIT, stock = true) { closed("CANCELLED") },
             row("P-17 가", at(7).stock(Stock.WAITING), +Event.PAYMENT_CANCELLED, +Event.STOCK_REFUSED, stock = true) { closed("CANCELLED") },
             row(
-                "P-17 나", at(7).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.PAYMENT_CANCELLED, stock = true, sent = listOf(REVERSAL_ASKED)
+                "P-17 나", at(7).stock(Stock.WAITING), +Event.STOCK_LIMIT, +Event.PAYMENT_CANCELLED, stock = true, sent = listOf(REVERSAL_ASKED)
             ) { closed("CANCELLED") },
             row(
                 "P-17 나", at(7).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.PAYMENT_CANCELLED, stock = true, sent = listOf(REVERSAL_ASKED)
@@ -683,9 +713,9 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row(
                 "P-21 나", at(5), +Event.PAYMENT_COMPLETED, +Event.CANCEL, +Event.CANCEL_DONE, stock = true, sent = listOf(CANCEL_ASKED)
             ) { closed("CANCELLED") },
-            row("P-22 가", at(5), +Event.CANCEL, +Event.SAGA_TIMEOUT, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
+            row("P-22 가", at(5), +Event.CANCEL, +Event.STOCK_LIMIT, sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row(
-                "P-22 나", at(5), +Event.SAGA_TIMEOUT, Event.CANCEL refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
+                "P-22 나", at(5), +Event.STOCK_LIMIT, Event.CANCEL refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
             ) { closed("CANCELLED") },
             row("P-23 가", at(6), +Event.CANCEL, Event.REQUEST refused "RFD005", sent = listOf(CANCEL_ASKED)) { closed("CANCEL_REQUESTED") },
             row(
@@ -757,9 +787,9 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 sent = listOf(CANCEL_ASKED), moneyReturned = 1
             ),
 
-            row("P-32 가", at(5), +Event.PAYMENT_COMPLETED, +Event.SAGA_TIMEOUT),
+            row("P-32 가", at(5), +Event.PAYMENT_COMPLETED, +Event.STOCK_LIMIT),
             row(
-                "P-32 나", at(5), +Event.SAGA_TIMEOUT, +Event.PAYMENT_COMPLETED, stock = true, sent = listOf(REVERSAL_ASKED)
+                "P-32 나", at(5), +Event.STOCK_LIMIT, +Event.PAYMENT_COMPLETED, stock = true, sent = listOf(REVERSAL_ASKED)
             ) { closed("CANCELLED") },
             row(
                 "P-33 가", at(5).shipping(null), +Event.STOCK_REFUSED, Event.REGISTER refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
@@ -768,18 +798,18 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             row("P-34 가", at(5), +Event.PAYMENT_COMPLETED, +Event.REQUEST_DEFECT) { added("REQUESTED") },
             row("P-34 나", at(5), Event.REQUEST refused "RFD019", +Event.PAYMENT_COMPLETED),
             row(
-                "P-35 가", at(5).shipping(null), +Event.SAGA_TIMEOUT, Event.REGISTER refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
+                "P-35 가", at(5).shipping(null), +Event.STOCK_LIMIT, Event.REGISTER refused "ORD003", stock = true, sent = listOf(REVERSAL_ASKED)
             ) { order("CANCELLED") },
             row(
-                "P-35 나", at(5).shipping(null), +Event.REGISTER, +Event.SAGA_TIMEOUT, stock = true, sent = listOf(REVERSAL_ASKED)
+                "P-35 나", at(5).shipping(null), +Event.REGISTER, +Event.STOCK_LIMIT, stock = true, sent = listOf(REVERSAL_ASKED)
             ) { order("CANCELLED").shipping("CANCELLED") },
-            row("P-35 나", at(5).shipping("PREPARING"), +Event.START, +Event.SAGA_TIMEOUT) { order("SHIPPED").shipping("IN_TRANSIT") },
+            row("P-35 나", at(5).shipping("PREPARING"), +Event.START, +Event.STOCK_LIMIT) { order("SHIPPED").shipping("IN_TRANSIT") },
             row(
-                "P-36 가", at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, Event.APPROVE refused "RFD022", +Event.REJECT,
+                "P-36 가", at(8).stock(Stock.WAITING), +Event.STOCK_LIMIT, Event.APPROVE refused "RFD022", +Event.REJECT,
                 stock = true, sent = listOf(REVERSAL_ASKED)
             ) { closed("CANCELLED").answered("REJECTED:첫 사유") },
             row(
-                "P-36 나", at(8).stock(Stock.WAITING), Event.APPROVE refused "RFD021", +Event.REJECT, +Event.SAGA_TIMEOUT,
+                "P-36 나", at(8).stock(Stock.WAITING), Event.APPROVE refused "RFD021", +Event.REJECT, +Event.STOCK_LIMIT,
                 stock = true, sent = listOf(REVERSAL_ASKED)
             ) { closed("CANCELLED").answered("REJECTED:첫 사유") },
 
@@ -879,17 +909,17 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
 
         private val CELL_NUMBER = Regex("^[RP]-\\d+")
 
-        private val CELLS_OF_TABLE: Set<String> = ((1..102).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
+        private val CELLS_OF_TABLE: Set<String> = ((1..104).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
 
         private val CELLS_WITH_SEVERAL_ROWS: Map<String, Int> = listOf(
             2 to listOf(
-                "R-08", "R-10", "R-13", "R-30", "R-32", "R-33", "R-38", "R-41", "R-44", "R-47", "R-49", "R-52",
-                "R-61", "R-62", "R-73", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "P-05", "P-06",
+                "R-08", "R-10", "R-13", "R-30", "R-32", "R-33", "R-42", "R-44", "R-47", "R-49", "R-52",
+                "R-61", "R-62", "R-73", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "R-103", "R-104", "P-05", "P-06",
                 "P-08", "P-14", "P-15", "P-16", "P-21", "P-22", "P-26", "P-27", "P-29", "P-30", "P-31", "P-32",
                 "P-33", "P-34", "P-36", "P-37", "P-38", "P-42", "P-47", "P-48", "P-52"
             ),
             3 to listOf(
-                "R-07", "R-37", "R-54", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
+                "R-07", "R-37", "R-41", "R-54", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
             ),
             4 to listOf(
                 "R-101", "P-17", "P-24", "P-25", "P-41"

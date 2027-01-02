@@ -7,11 +7,7 @@ import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException
-import io.grpc.Status
-import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -46,8 +42,7 @@ class StockConfirmAnswerMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         val orderId = savePayingOrder()
         productServer.answerNext(answer)
 
-        assertThatThrownBy { completePayment(orderId) }
-            .isInstanceOfSatisfying(StatusRuntimeException::class.java) { assertThat(it.status.code).isEqualTo(Status.Code.INTERNAL) }
+        completePayment(orderId)
         assertOrderKept(orderId, sagaSteps = arrayOf(SagaEventLog.LOCAL_COMPLETED))
         completePayment(orderId)
 
@@ -60,7 +55,7 @@ class StockConfirmAnswerMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         val orderId = savePayingOrder()
         productServer.answerNext(Answer.APPLY_AND_LOSE_ANSWER)
 
-        runCatching { completePayment(orderId) }
+        completePayment(orderId)
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
         completePayment(orderId)
 
@@ -73,21 +68,22 @@ class StockConfirmAnswerMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
         val orderId = savePayingOrder()
         circuitBreakerRegistry.circuitBreaker("inventory-command").transitionToForcedOpenState()
 
-        assertThatThrownBy { completePayment(orderId) }.isInstanceOf(CallNotPermittedException::class.java)
+        completePayment(orderId)
 
         assertOrderKept(orderId, sagaSteps = arrayOf(SagaEventLog.LOCAL_COMPLETED))
         assertThat(productServer.received).isEmpty()
     }
 
     @Test
-    fun product가_닿지_않는_동안_사가_시간이_넘으면_주문을_취소하고_재고는_product가_돌아온_뒤에_돌린다() {
+    fun product가_23시간_넘게_닿지_않으면_주문을_취소하고_재고는_product가_돌아온_뒤에_돌린다() {
         val orderId = savePayingOrder()
         productServer.stop()
 
-        assertThatThrownBy { completePayment(orderId) }
-            .isInstanceOfSatisfying(StatusRuntimeException::class.java) { assertThat(it.status.code).isEqualTo(Status.Code.UNAVAILABLE) }
-        assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAID.name)
+        completePayment(orderId)
         jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL 10 MINUTE WHERE order_id = ?", orderId)
+        sagaTimeoutScheduler().checkTimedOutSagas()
+        assertOrderKept(orderId, sagaSteps = arrayOf(SagaEventLog.LOCAL_COMPLETED))
+        jdbcTemplate.update("UPDATE saga_event_logs SET created_at = created_at - INTERVAL 23 HOUR WHERE order_id = ?", orderId)
         sagaTimeoutScheduler().checkTimedOutSagas()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)

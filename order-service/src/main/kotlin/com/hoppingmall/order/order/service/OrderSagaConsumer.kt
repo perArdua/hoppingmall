@@ -41,7 +41,7 @@ class OrderSagaConsumer(
     @KafkaListener(topics = [KafkaTopics.PAYMENT], groupId = OrderConsumerGroups.ORDER_SAGA)
     fun handlePaymentCompleted(message: String) {
         val event = kafkaEventMapper.readValue(message, PaymentCompletedEvent::class.java)
-        val eventId = "payment-completed-${event.transactionId}"
+        val eventId = "$PAYMENT_COMPLETED_EVENT_PREFIX${event.transactionId}"
 
         val existingLog = sagaEventLogRepository.findByEventId(eventId)
         if (existingLog != null && existingLog.isFullyCompleted()) {
@@ -133,7 +133,7 @@ class OrderSagaConsumer(
             return
         }
 
-        val confirmed = reservationIds.isEmpty() || inventoryCommandPort.confirmReservations(reservationIds)
+        val confirmed = reservationIds.isEmpty() || confirmOrLeaveToResend(eventId, event.orderId, reservationIds) ?: return
         if (!confirmed) {
             compensateFailedConfirmation(eventId, event)
             return
@@ -148,6 +148,15 @@ class OrderSagaConsumer(
         }
         logger.info("주문 결제 확정: orderId=${event.orderId}")
     }
+
+    private fun confirmOrLeaveToResend(eventId: String, orderId: Long, reservationIds: List<String>): Boolean? =
+        try {
+            inventoryCommandPort.confirmReservations(reservationIds)
+        } catch (e: Exception) {
+            if (sagaEventLogRepository.findByEventId(eventId)?.isStockConfirmationOpen() != true) throw e
+            logger.warn("재고 확정의 답을 받지 못함, 다시 보내기에 맡김: orderId=$orderId, cause=$e")
+            null
+        }
 
     private fun decideUnderOrderLock(eventId: String, orderId: Long, markConfirmed: Boolean): RemoteDecision {
         orderRepository.lockById(orderId)
@@ -341,6 +350,7 @@ class OrderSagaConsumer(
     }
 
     companion object {
+        const val PAYMENT_COMPLETED_EVENT_PREFIX = "payment-completed-"
         private const val PAYMENT_CANCELLED = "PaymentCancelled"
         private val CANCELLED_PAYMENT_ALIGNABLE_STATUSES = setOf(OrderStatus.PAID, OrderStatus.CANCEL_FAILED)
     }
