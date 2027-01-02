@@ -63,6 +63,8 @@ tasks.processTestResources {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "512m"
+	jvmArgs("-XX:+ExitOnOutOfMemoryError")
 	inputs.files(
 		listOf("user-service", "product-service", "order-service", "payment-service", "notification-service", "settlement-service")
 			.map { fileTree("../$it/src/main/resources/db/migration") }
