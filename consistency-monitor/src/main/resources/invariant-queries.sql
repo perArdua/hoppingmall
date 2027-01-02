@@ -370,7 +370,7 @@ WHERE r.id IN (:ids)
   AND r.completed_at >= '{{REFUND_STEPS_SINCE}}'
   AND r.completed_at < NOW() - INTERVAL {{REFUND_FOLLOW_UP_MAX_MINUTES}} MINUTE;
 -- @SQL payment steps-by-refund
-SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(DISTINCT s.step) = 5 AS finished
+SELECT l.refund_id, GROUP_CONCAT(DISTINCT s.step ORDER BY s.step) AS done_steps, COUNT(s.step) = 5 AS finished
 FROM refund_event_logs l
 JOIN refund_event_log_steps s ON s.refund_event_log_id = l.id
 WHERE l.refund_id IN (:ids)
@@ -421,6 +421,7 @@ WHERE s.order_id IN (:ids)
   AND s.deleted_at IS NULL
   AND o.deleted_at IS NULL
   AND s.status = 'IN_TRANSIT'
+  AND s.updated_at < NOW() - INTERVAL {{REFUNDED_IN_TRANSIT_MAX_DAYS}} DAY
   AND o.status = 'REFUNDED';
 -- @SQL order sweep-bounds
 SELECT MIN(s.id) AS min_id, MAX(s.id) AS max_id

@@ -26,14 +26,14 @@ class PaymentStatusReader(
 
     private fun lockAndRead(connection: Connection, paymentId: Long): String? {
         val restoreTo = sessionLockWait(connection)
-
+        setSessionLockWait(connection, LOCK_WAIT_SECONDS)
         try {
             return connection.prepareStatement(SELECT_STATUS_LOCKED).use { statement ->
                 statement.setLong(1, paymentId)
                 statement.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
             }
         } finally {
-            setSessionLockWait(connection, restoreTo)
+            sessionLockWait(connection)
         }
     }
 
