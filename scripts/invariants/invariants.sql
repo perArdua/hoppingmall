@@ -205,3 +205,9 @@ FROM notification_db.dlq_messages d
 WHERE d.deleted_at IS NULL AND d.archived_at IS NULL
   AND d.status IN ('PENDING', 'RETRYING', 'FAILED')
   AND d.created_at < NOW() - INTERVAL {{DLQ_MAX_SECONDS}} SECOND;
+
+-- @INV INV-15 | 더하기보다 먼저 온 멤버십 되돌리기가 60분 넘게 반영되지 않음
+SELECT CONCAT('user_db.membership_pending_reverts:', r.id) AS entity, r.user_id, r.payment_id, r.order_id, r.amount, r.event_id, r.created_at, TIMESTAMPDIFF(MINUTE, r.created_at, NOW()) AS age_minutes
+FROM user_db.membership_pending_reverts r
+WHERE r.deleted_at IS NULL
+  AND r.created_at < NOW() - INTERVAL 60 MINUTE;
