@@ -39,7 +39,6 @@ import com.hoppingmall.order.shipping.enum.ShippingStatus
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -277,19 +276,21 @@ class RefundCommandServiceImpl(
         }!!
     }
 
-    @Transactional
     override fun rejectRefund(refundId: Long, approverId: Long, request: RefundApprovalRequest): RefundResponse {
-        val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException() 
-
-        if (refund.sellerId != approverId) {
+        val requested = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
+        if (requested.sellerId != approverId) {
             throw RefundAccessDeniedException()
         }
 
-        refund.reject(request.rejectionReason ?: "", approverId)
-        refundRepository.save(refund)
+        return transactionTemplate.execute { _ ->
+            orderRepository.lockById(requested.orderId)
+            val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException()
 
-        val refundItems = refundItemRepository.findByRefundId(refundId)
-        return RefundResponse.from(refund, refundItems)
+            refund.reject(request.rejectionReason ?: "", approverId)
+            refundRepository.save(refund)
+
+            RefundResponse.from(refund, refundItemRepository.findByRefundId(refundId))
+        }!!
     }
 
     private fun settle(

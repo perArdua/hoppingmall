@@ -1,7 +1,6 @@
 package com.hoppingmall.order.internal
 
 import com.hoppingmall.order.order.domain.repository.OrderRepository
-import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.order.refund.exception.RefundNotCompletedException
@@ -22,14 +21,10 @@ class InternalOrderCloseService(
         if (order.isCancelled() || order.isRefunded()) {
             return OrderClosing.ALREADY_CLOSED
         }
-        if (order.isRefundable()) {
-            if (!refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId, RefundStatus.COMPLETED)) {
-                throw RefundNotCompletedException()
-            }
-            order.completeRefund()
-        } else {
-            order.updateStatus(OrderStatus.CANCELLED)
+        if (!refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId, RefundStatus.COMPLETED)) {
+            throw RefundNotCompletedException()
         }
+        order.completeRefund()
         orderRepository.save(order)
         orderRepository.cancelPreparingShipping(orderId)
         return OrderClosing.CLOSED

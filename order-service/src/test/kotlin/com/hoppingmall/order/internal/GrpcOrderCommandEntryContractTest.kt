@@ -28,7 +28,7 @@ class GrpcOrderCommandEntryContractTest : OrderCommandEntryContract() {
 
     @Test
     fun 닫을_수_없으면_그때의_주문_상태를_알린다() {
-        given(OrderStatus.CANCEL_FAILED)
+        given(OrderStatus.CANCEL_FAILED, refund(full = true, completed = true))
 
         assertThat(server.close(ORDER_ID).notClosable.status).isEqualTo("CANCEL_FAILED")
     }

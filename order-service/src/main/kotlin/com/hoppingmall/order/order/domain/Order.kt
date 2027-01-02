@@ -106,12 +106,10 @@ class Order private constructor(
 
     fun completeRefund() {
         if (status !in refundableStatuses) {
-            throw OrderInvalidStatusException()
+            throw OrderInvalidStatusException(status)
         }
         this.status = OrderStatus.REFUNDED
     }
-
-    fun isRefundable(): Boolean = status in refundableStatuses
 
     fun isTerminalBefore(updatedBefore: LocalDateTime, deliveredBefore: LocalDateTime): Boolean =
         (status in TERMINAL_STATUSES && updatedAt?.isBefore(updatedBefore) == true) ||

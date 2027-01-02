@@ -412,9 +412,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         private const val REFUND_DONE = "RefundCompleted"
 
         private val CELLS_STILL_DIFFERENT = setOf(
-            "R-05", "R-13", "R-62", "R-74", "R-75", "R-81", "R-86", "R-87", "R-98",
-            "P-15 나", "P-23 나, 기다리는 신청", "P-24 가", "P-25 가", "P-25 겹침, 취소가 먼저", "P-25 겹침, 거절이 먼저",
-            "P-41 겹침, 승인이 먼저", "P-41 겹침, 거절이 먼저", "P-42 겹침", "P-49 가"
+            "R-05", "R-13", "R-62", "R-74", "R-75", "R-81", "R-86", "R-87",
+            "P-15 나", "P-23 나, 기다리는 신청", "P-24 가", "P-25 가", "P-25 겹침, 취소가 먼저", "P-49 가"
         )
 
         private val WAITING_FOR_SHIPMENT = listOf(null, "PREPARING", "CANCELLED", "FAILED")
@@ -715,6 +714,9 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
             ) { order("REFUNDED").answered("COMPLETED").added("COMPLETED") },
             row("P-39 가", at(8), Event.REQUEST_ALL_OF_B refused "RFD004", +Event.REJECT) { answered("REJECTED:첫 사유") },
             row("P-39 나", at(8), +Event.REJECT, +Event.REQUEST_ALL_OF_B) { answered("REJECTED:첫 사유").added("REQUESTED") },
+            row(
+                "P-39 겹침, 거절이 먼저", at(8), +Event.REJECT, +Event.REQUEST_ALL_OF_B, overlapped = true
+            ) { answered("REJECTED:첫 사유").added("REQUESTED") },
             row("P-40", at(8), +Event.APPROVE, Event.APPROVE refused "RFD003", sent = listOf(REFUND_DONE)) { answered("COMPLETED") },
             row("P-41 가", at(8), +Event.APPROVE, Event.REJECT refused "RFD003", sent = listOf(REFUND_DONE)) { answered("COMPLETED") },
             row("P-41 나", at(8), +Event.REJECT, Event.APPROVE refused "RFD003") { answered("REJECTED:첫 사유") },
