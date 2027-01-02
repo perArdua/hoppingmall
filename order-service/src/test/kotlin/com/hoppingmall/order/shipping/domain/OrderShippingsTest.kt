@@ -15,13 +15,24 @@ import java.time.LocalDateTime
 class OrderShippingsTest {
 
     @Test
-    fun 배송이_하나면_누가_묻든_그_배송이다() {
-        listOf(shipping(SELLER_ID), shipping(null)).forEach { only ->
-            val shippings = OrderShippings(listOf(only))
+    fun 판매자가_비어_있는_배송은_누가_묻든_그_배송이다() {
+        val wholeOrder = shipping(null)
+        val shippings = OrderShippings(listOf(wholeOrder))
 
-            listOf(SELLER_ID, OTHER_SELLER_ID, null).forEach { assertThat(shippings.coveringSeller(it)).isSameAs(only) }
-            assertThat(shippings.shownTo(BUYER_ID)).isSameAs(only)
-        }
+        listOf(SELLER_ID, OTHER_SELLER_ID, null).forEach { assertThat(shippings.coveringSeller(it)).isSameAs(wholeOrder) }
+        assertThat(shippings.hasOtherSellerThan(SELLER_ID)).isFalse()
+    }
+
+    @Test
+    fun 배송이_하나뿐이어도_다른_판매자의_배송은_주지_않는다() {
+        val only = shipping(SELLER_ID)
+        val shippings = OrderShippings(listOf(only))
+
+        assertThat(shippings.coveringSeller(SELLER_ID)).isSameAs(only)
+        assertThat(shippings.coveringSeller(OTHER_SELLER_ID)).isNull()
+        assertThat(shippings.coveringSeller(null)).isNull()
+        assertThat(shippings.hasOtherSellerThan(SELLER_ID)).isFalse()
+        assertThat(shippings.hasOtherSellerThan(OTHER_SELLER_ID)).isTrue()
     }
 
     @Test
@@ -29,7 +40,6 @@ class OrderShippingsTest {
         val shippings = OrderShippings(emptyList())
 
         assertThat(shippings.coveringSeller(SELLER_ID)).isNull()
-        assertThat(shippings.shownTo(BUYER_ID)).isNull()
         assertThat(shippings.isEveryDelivered()).isFalse()
     }
 
@@ -53,16 +63,6 @@ class OrderShippingsTest {
 
         assertThat(shippings.coveringSeller(SELLER_ID)).isSameAs(own)
         assertThat(shippings.coveringSeller(OTHER_SELLER_ID)).isSameAs(wholeOrder)
-    }
-
-    @Test
-    fun 배송이_여럿인_주문을_조회하면_판매자는_자기_배송을_구매자는_먼저_등록된_배송을_본다() {
-        val first = shipping(SELLER_ID)
-        val second = shipping(OTHER_SELLER_ID)
-        val shippings = OrderShippings(listOf(first, second))
-
-        assertThat(shippings.shownTo(OTHER_SELLER_ID)).isSameAs(second)
-        assertThat(shippings.shownTo(BUYER_ID)).isSameAs(first)
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryServiceImpl
+import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.service.ShippingCommandService
 import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
@@ -31,7 +32,7 @@ class OrderDetailShippingAddressAccessTest {
     private val orderRepository: OrderRepository = mock()
     private val orderItemRepository: OrderItemRepository = mock()
     private val controller = OrderController(
-        mock<OrderCommandService>(), OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()), mock<ShippingCommandService>()
+        mock<OrderCommandService>(), OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow(), mock<ShippingRepository>()), mock<ShippingCommandService>()
     )
 
     @BeforeEach

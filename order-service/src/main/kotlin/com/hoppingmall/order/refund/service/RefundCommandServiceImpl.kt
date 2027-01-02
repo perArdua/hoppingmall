@@ -34,6 +34,7 @@ import com.hoppingmall.order.refund.exception.RefundNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentNotFoundException
 import com.hoppingmall.order.refund.exception.RefundPaymentProcessingException
 import com.hoppingmall.order.refund.exception.code.RefundErrorCode
+import com.hoppingmall.order.shipping.domain.OrderParcels
 import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.enum.ShippingStatus
@@ -229,6 +230,7 @@ class RefundCommandServiceImpl(
                 publishRefundCompletedEvent(savedRefund, savedRefundItems, payment)
                 savedRefund.complete()
                 refundRepository.save(savedRefund)
+                followCompletedRefund(order, orderItems, quantitiesByStatus, refundItems)
             }
 
             RefundResponse.from(savedRefund, savedRefundItems)
@@ -256,18 +258,14 @@ class RefundCommandServiceImpl(
             requireStockConfirmed(refund.orderId) { RefundErrorCode.REFUND_APPROVAL_PAYMENT_PROCESSING }
 
             val refundItems = refundItemRepository.findByRefundId(refundId)
-            settle(
-                refund,
-                refundItems,
-                order,
-                orderItemRepository.findByOrderId(refund.orderId),
-                refundItemRepository.findRefundQuantitiesByStatus(refund.orderId),
-                payment
-            )
+            val orderItems = orderItemRepository.findByOrderId(refund.orderId)
+            val quantitiesByStatus = refundItemRepository.findRefundQuantitiesByStatus(refund.orderId)
+            settle(refund, refundItems, order, orderItems, quantitiesByStatus, payment)
 
             publishRefundCompletedEvent(refund, refundItems, payment)
             refund.complete()
             refundRepository.save(refund)
+            followCompletedRefund(order, orderItems, quantitiesByStatus, refundItems)
 
             RefundResponse.from(refund, refundItems)
         }!!
@@ -309,13 +307,8 @@ class RefundCommandServiceImpl(
             return
         }
 
-        val refundingQuantities = refundItems.associate { it.orderItemId to it.quantity }
-        val completedQuantities = quantitiesByStatus
-            .filter { it.status == RefundStatus.COMPLETED.name }
-            .associate { it.orderItemId to it.quantity }
-        val coversOrder = orderItems.all {
-            (completedQuantities[it.id!!] ?: 0L) + (refundingQuantities[it.id!!] ?: 0) >= it.quantity
-        }
+        val completedQuantities = completedQuantitiesWith(refundItems, quantitiesByStatus)
+        val coversOrder = orderItems.all { (completedQuantities[it.id!!] ?: 0L) >= it.quantity }
         refund.settle(
             isFullRefund = coversOrder,
             pointRefundAmount = RefundPointShare.of(
@@ -328,6 +321,29 @@ class RefundCommandServiceImpl(
                 isFullRefund = coversOrder
             )
         )
+    }
+
+    private fun followCompletedRefund(
+        order: Order,
+        orderItems: List<OrderItem>,
+        quantitiesByStatus: List<RefundStatusQuantityProjection>,
+        refundItems: List<RefundItem>
+    ) {
+        if (orderItems.distinctBy { it.sellerId }.size < 2) return
+        val shippings = shippingRepository.findAllByOrderIdOrderById(order.id!!)
+        val parcels = OrderParcels(orderItems, completedQuantitiesWith(refundItems, quantitiesByStatus), shippings)
+        shippings
+            .filter { it.status == ShippingStatus.PREPARING && it.sellerId?.let(parcels::isRefunded) == true }
+            .forEach { it.updateStatus(ShippingStatus.CANCELLED) }
+        order.followShippings(parcels)
+    }
+
+    private fun completedQuantitiesWith(
+        refundItems: List<RefundItem>,
+        quantitiesByStatus: List<RefundStatusQuantityProjection>
+    ): Map<Long, Long> {
+        val completed = quantitiesByStatus.filter { it.status == RefundStatus.COMPLETED.name }.associate { it.orderItemId to it.quantity }
+        return completed + refundItems.associate { it.orderItemId to (completed[it.orderItemId] ?: 0L) + it.quantity }
     }
 
     private fun requireStockConfirmed(orderId: Long, refusal: () -> RefundErrorCode) {

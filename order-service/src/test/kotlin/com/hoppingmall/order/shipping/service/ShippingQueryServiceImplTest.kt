@@ -2,6 +2,7 @@ package com.hoppingmall.order.shipping.service
 
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
@@ -32,6 +33,9 @@ class ShippingQueryServiceImplTest {
 
     @Mock
     private lateinit var orderRepository: OrderRepository
+
+    @Mock
+    private lateinit var refundRepository: RefundRepository
 
     @InjectMocks
     private lateinit var service: ShippingQueryServiceImpl

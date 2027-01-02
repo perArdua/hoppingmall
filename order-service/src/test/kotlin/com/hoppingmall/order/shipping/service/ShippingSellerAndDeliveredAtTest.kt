@@ -13,7 +13,7 @@ import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
-import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.shipping.exception.ShippingSellerRequiredException
 import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.paidPaymentQueryPort
 import com.hoppingmall.order.support.stubTransactionManager
@@ -80,21 +80,19 @@ class ShippingSellerAndDeliveredAtTest {
     }
 
     @Test
-    fun 판매자가_여럿인_주문의_배송은_누가_등록하든_주문_전체를_덮으므로_판매자를_비워_둔다() {
+    fun 판매자가_여럿인_주문의_배송에는_등록한_판매자나_관리자가_고른_판매자를_적는다() {
         givenSellers(SELLER_ID, OTHER_SELLER_ID)
 
         service.createShipping(SELLER_ID, createRequest())
-        assertThat(saved.single().sellerId).isNull()
+        service.createShipping(ADMIN_ID, createRequest().copy(sellerId = OTHER_SELLER_ID), isAdmin = true)
 
-        saved.clear()
-        service.createShipping(ADMIN_ID, createRequest(), isAdmin = true)
-        assertThat(saved.single().sellerId).isNull()
+        assertThat(saved.map { it.sellerId }).containsExactly(SELLER_ID, OTHER_SELLER_ID)
     }
 
     @Test
-    fun 판매자가_여럿인_주문에_둘째_판매자가_배송을_등록하면_지금처럼_거절한다() {
+    fun 판매자가_비어_있는_배송이_있는_주문에는_둘째_배송을_만들지_않는다() {
         givenSellers(SELLER_ID, OTHER_SELLER_ID)
-        service.createShipping(SELLER_ID, createRequest())
+        register(shipping(null))
 
         assertThatThrownBy { service.createShipping(OTHER_SELLER_ID, createRequest()) }
             .isInstanceOf(ShippingAlreadyExistsException::class.java)
@@ -149,7 +147,7 @@ class ShippingSellerAndDeliveredAtTest {
         val second = register(shipping(OTHER_SELLER_ID))
 
         assertThatThrownBy { service.updateStatusByOrder(ADMIN_ID, ORDER_ID, OrderStatus.SHIPPED, true) }
-            .isInstanceOf(ShippingNotFoundException::class.java)
+            .isInstanceOf(ShippingSellerRequiredException::class.java)
         service.updateStatusByOrderAsSeller(OTHER_SELLER_ID, ORDER_ID, OrderStatus.SHIPPED)
 
         assertThat(first.status).isEqualTo(ShippingStatus.PREPARING)

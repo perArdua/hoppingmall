@@ -15,6 +15,6 @@ interface ShippingCommandService {
         request: ShippingStatusUpdateRequest,
         isAdmin: Boolean = false
     ): ShippingResponse
-    fun updateStatusByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean): OrderResponse
+    fun updateStatusByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean, sellerId: Long? = null): OrderResponse
     fun updateStatusByOrderAsSeller(sellerId: Long, orderId: Long, status: OrderStatus): SellerOrderResponse
 }

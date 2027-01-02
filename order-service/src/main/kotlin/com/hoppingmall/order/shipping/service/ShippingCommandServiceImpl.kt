@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.order.common.NotificationType
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.order.order.domain.Order
+import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
@@ -20,6 +21,7 @@ import com.hoppingmall.order.port.PaymentQueryUnavailableException
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.order.shipping.domain.OrderParcels
 import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -35,6 +37,8 @@ import com.hoppingmall.order.shipping.exception.ShippingPaymentNotValidException
 import com.hoppingmall.order.shipping.exception.ShippingPaymentUnavailableException
 import com.hoppingmall.order.shipping.exception.ShippingRecipientNotAllowedException
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
+import com.hoppingmall.order.shipping.exception.ShippingSellerNotInOrderException
+import com.hoppingmall.order.shipping.exception.ShippingSellerRequiredException
 import com.hoppingmall.order.shipping.exception.ShippingStockNotConfirmedException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
@@ -63,6 +67,8 @@ class ShippingCommandServiceImpl(
         isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED
     }
 
+    private val statusesWithDepartedShipping = setOf(OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.REFUNDED)
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -81,14 +87,19 @@ class ShippingCommandServiceImpl(
             throw ShippingSelfOrderException()
         }
 
-        if (order.status != OrderStatus.PAID) {
+        val shippings = shippingRepository.findAllByOrderIdOrderById(request.orderId)
+        val orderShippings = OrderShippings(shippings)
+        val shippingSellerId = shippingSellerOf(orderItems, orderShippings, sellerId, request.sellerId, isAdmin)
+
+        val isShippedByOthers = order.status == OrderStatus.SHIPPED && orderShippings.hasOtherSellerThan(shippingSellerId)
+        if (order.status != OrderStatus.PAID && !isShippedByOthers) {
             throw OrderInvalidStatusException()
         }
-        requireNotFullyRefunded(request.orderId)
+        requireGoodsToShip(OrderParcels(orderItems, completedQuantitiesOf(request.orderId), shippings), request.orderId, shippingSellerId)
 
         val recipient = recipientOf(order, request)
 
-        shippingOf(request.orderId, sellerId, isAdmin)?.let { existing ->
+        orderShippings.coveringSeller(shippingSellerId)?.let { existing ->
             if (!existing.canRestart()) {
                 throw ShippingAlreadyExistsException()
             }
@@ -104,7 +115,7 @@ class ShippingCommandServiceImpl(
             recipientName = recipient.name,
             recipientPhone = recipient.phone,
             recipientAddress = recipient.address,
-            sellerId = orderItems.map { it.sellerId }.distinct().singleOrNull()
+            sellerId = shippingSellerId
         )
 
         val savedShipping = try {
@@ -131,7 +142,7 @@ class ShippingCommandServiceImpl(
 
             val order = orderRepository.findByIdOrNull(shipping.orderId) ?: throw OrderNotFoundException()
 
-            if (!isAdmin && !orderItemRepository.existsByOrderIdAndSellerId(shipping.orderId, sellerId)) {
+            if (!isAdmin && !isOwnShipping(shipping, sellerId)) {
                 throw ShippingAccessDeniedException()
             }
             if (!isAdmin && order.buyerId == sellerId) {
@@ -144,12 +155,20 @@ class ShippingCommandServiceImpl(
         }!!
     }
 
-    override fun updateStatusByOrder(userId: Long, orderId: Long, status: OrderStatus, isAdmin: Boolean): OrderResponse {
+    override fun updateStatusByOrder(
+        userId: Long,
+        orderId: Long,
+        status: OrderStatus,
+        isAdmin: Boolean,
+        sellerId: Long?
+    ): OrderResponse {
         val target = shippingStatusOf(status)
         val payment = askPaymentToStart(orderId, userId, target, isAdmin)
         return transactionTemplate.execute {
-            val order = moveByOrder(userId, orderId, target, isAdmin, payment)
-            OrderResponse.from(order, orderItemRepository.findByOrderId(orderId))
+            val (order, _) = moveByOrder(userId, orderId, target, isAdmin, payment, sellerId)
+            OrderResponse.from(
+                order, orderItemRepository.findByOrderId(orderId), shippings = shippingRepository.findAllByOrderIdOrderById(orderId)
+            )
         }!!
     }
 
@@ -157,8 +176,8 @@ class ShippingCommandServiceImpl(
         val target = shippingStatusOf(status)
         val payment = askPaymentToStart(orderId, sellerId, target, false)
         return transactionTemplate.execute {
-            val order = moveByOrder(sellerId, orderId, target, false, payment)
-            SellerOrderResponse.detail(order, orderItemRepository.findByOrderIdInAndSellerId(listOf(orderId), sellerId))
+            val (order, shipping) = moveByOrder(sellerId, orderId, target, false, payment)
+            SellerOrderResponse.detail(order, orderItemRepository.findByOrderIdInAndSellerId(listOf(orderId), sellerId), shipping)
         }!!
     }
 
@@ -170,7 +189,7 @@ class ShippingCommandServiceImpl(
 
     private fun askPaymentToStart(orderId: Long, userId: Long, target: ShippingStatus?, isAdmin: Boolean): PaymentAnswer {
         if (target != ShippingStatus.IN_TRANSIT) return PaymentAnswer.NOT_ASKED
-        if (orderRepository.findByIdOrNull(orderId)?.status != OrderStatus.PAID) return PaymentAnswer.NOT_ASKED
+        if (!hasShippingToStart(orderId)) return PaymentAnswer.NOT_ASKED
         if (!isAdmin && !orderItemRepository.existsByOrderIdAndSellerId(orderId, userId)) return PaymentAnswer.NOT_ASKED
         return try {
             val status = paymentQueryPort.findStatusAfterRunningChange(orderId)
@@ -186,13 +205,21 @@ class ShippingCommandServiceImpl(
         }
     }
 
+    private fun hasShippingToStart(orderId: Long): Boolean = when (orderRepository.findByIdOrNull(orderId)?.status) {
+        OrderStatus.PAID -> true
+        OrderStatus.SHIPPED ->
+            shippingRepository.findAllByOrderIdOrderById(orderId).any { it.status == ShippingStatus.PREPARING }
+        else -> false
+    }
+
     private fun moveByOrder(
         userId: Long,
         orderId: Long,
         target: ShippingStatus?,
         isAdmin: Boolean,
-        payment: PaymentAnswer
-    ): Order {
+        payment: PaymentAnswer,
+        requestedSellerId: Long? = null
+    ): Pair<Order, Shipping> {
         orderRepository.lockById(orderId)
         val order = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
         if (!isAdmin && !orderItemRepository.existsByOrderIdAndSellerId(orderId, userId)) {
@@ -204,16 +231,46 @@ class ShippingCommandServiceImpl(
         if (target == null) {
             throw OrderInvalidStatusException()
         }
-        val shipping = shippingOf(orderId, userId, isAdmin) ?: throw ShippingNotFoundException()
+        val orderShippings = OrderShippings(shippingRepository.findAllByOrderIdOrderById(orderId))
+        val shippingSellerId =
+            if (isAdmin) shippingSellerOf(orderItemRepository.findByOrderId(orderId), orderShippings, userId, requestedSellerId, true)
+            else userId
+        val shipping = orderShippings.coveringSeller(shippingSellerId) ?: throw ShippingNotFoundException()
         shipping.id?.let { shippingRepository.lockOrderIdById(it) }
 
         moveShipping(shipping, order, target, payment)
 
-        return order
+        return order to shipping
     }
 
-    private fun shippingOf(orderId: Long, userId: Long, isAdmin: Boolean): Shipping? =
-        OrderShippings(shippingRepository.findAllByOrderIdOrderById(orderId)).coveringSeller(userId.takeUnless { isAdmin })
+    private fun shippingSellerOf(
+        orderItems: List<OrderItem>,
+        orderShippings: OrderShippings,
+        userId: Long,
+        requestedSellerId: Long?,
+        isAdmin: Boolean
+    ): Long? {
+        if (!isAdmin) return userId
+        val sellerIds = orderItems.map { it.sellerId }.distinct()
+        if (requestedSellerId != null) {
+            return requestedSellerId.takeIf { it in sellerIds } ?: throw ShippingSellerNotInOrderException()
+        }
+        if (sellerIds.size > 1 && orderShippings.wholeOrder == null) {
+            throw ShippingSellerRequiredException()
+        }
+        return sellerIds.singleOrNull()
+    }
+
+    private fun isOwnShipping(shipping: Shipping, sellerId: Long): Boolean =
+        (shipping.sellerId == null || shipping.sellerId == sellerId) &&
+            orderItemRepository.existsByOrderIdAndSellerId(shipping.orderId, sellerId)
+
+    private fun parcelsOf(orderId: Long): OrderParcels = OrderParcels(
+        orderItemRepository.findByOrderId(orderId), completedQuantitiesOf(orderId), shippingRepository.findAllByOrderIdOrderById(orderId)
+    )
+
+    private fun completedQuantitiesOf(orderId: Long): Map<Long, Long> =
+        refundRepository.findCompletedQuantities(orderId).associate { it.orderItemId to it.quantity }
 
     private fun responseFor(shipping: Shipping, order: Order, isAdmin: Boolean): ShippingResponse =
         if (isAdmin) ShippingResponse.from(shipping) else ShippingResponse.forSeller(shipping, order.status)
@@ -223,40 +280,66 @@ class ShippingCommandServiceImpl(
 
         when (status) {
             ShippingStatus.IN_TRANSIT -> {
-                requireNotFullyRefunded(shipping.orderId)
+                val parcels = parcelsOf(shipping.orderId)
+                requireGoodsToShip(parcels, shipping.orderId, shipping.sellerId)
                 requireStartable(shipping.orderId, payment)
                 if (orderRepository.isHeldBySagaTimeout(shipping.orderId)) {
                     throw OrderInvalidStatusException()
                 }
-                order.updateStatus(OrderStatus.SHIPPED)
+                if (!order.isShippable()) {
+                    throw OrderInvalidStatusException(order.status)
+                }
+                order.followShippings(parcels)
                 publishShippingNotification(
                     shipping = shipping,
                     notificationType = NotificationType.SHIPPING_STARTED,
                     title = "상품이 배송 시작되었습니다",
-                    content = "상품이 배송 중입니다. 운송장번호: ${shipping.trackingNumber}"
+                    content = startedContent(shipping, parcels)
                 )
             }
             ShippingStatus.DELIVERED -> {
-                if (order.isRefunded()) {
-                    shipping.recordDelivery(LocalDateTime.now())
-                } else {
-                    order.updateStatus(OrderStatus.DELIVERED)
-                    shipping.recordDelivery(order.deliveredAt!!)
-                }
+                shipping.recordDelivery(LocalDateTime.now())
+                val parcels = parcelsOf(shipping.orderId)
+                followShippings(order, parcels)
+                val notArrived = if (parcels.isShippedAsOne) 0 else parcels.countNotArrivedExcept(shipping)
                 publishShippingNotification(
                     shipping = shipping,
                     notificationType = NotificationType.SHIPPING_DELIVERED,
-                    title = "배송이 완료되었습니다",
-                    content = "배송이 완료되었습니다."
+                    title = if (notArrived == 0) "배송이 완료되었습니다" else "주문한 상품 일부가 도착했습니다",
+                    content = deliveredContent(shipping, parcels, notArrived)
                 )
             }
-            ShippingStatus.FAILED -> if (!order.isRefunded()) order.updateStatus(OrderStatus.PAID)
+            ShippingStatus.FAILED -> followShippings(order, parcelsOf(shipping.orderId))
             else -> {}
         }
     }
 
-    private fun requireNotFullyRefunded(orderId: Long) {
-        if (refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId, RefundStatus.COMPLETED)) {
+    private fun followShippings(order: Order, parcels: OrderParcels) {
+        if (order.status !in statusesWithDepartedShipping) {
+            throw OrderInvalidStatusException(order.status)
+        }
+        order.followShippings(parcels)
+    }
+
+    private fun startedContent(shipping: Shipping, parcels: OrderParcels): String {
+        if (parcels.isShippedAsOne) return "상품이 배송 중입니다. 운송장번호: ${shipping.trackingNumber}"
+        val started = "${parcels.goodsOf(shipping.sellerId!!)} 배송이 시작되었습니다. 운송장번호: ${shipping.trackingNumber}"
+        val notArrived = parcels.countNotArrivedExcept(shipping)
+        return if (notArrived == 0) started else "$started. 이 주문에서 아직 도착하지 않은 다른 배송이 ${notArrived}건 있습니다."
+    }
+
+    private fun deliveredContent(shipping: Shipping, parcels: OrderParcels, notArrived: Int): String {
+        if (parcels.isShippedAsOne) return "배송이 완료되었습니다."
+        val goods = parcels.goodsOf(shipping.sellerId!!)
+        return if (notArrived == 0) "$goods 배송이 완료되었습니다. 이 주문에 남은 배송은 없습니다."
+        else "$goods 배송이 도착했습니다. 이 주문에서 아직 도착하지 않은 배송이 ${notArrived}건 남아 있습니다."
+    }
+
+    private fun requireGoodsToShip(parcels: OrderParcels, orderId: Long, sellerId: Long?) {
+        val isSellerRefunded = !parcels.isShippedAsOne && sellerId != null && parcels.isRefunded(sellerId)
+        if (isSellerRefunded ||
+            refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId, RefundStatus.COMPLETED)
+        ) {
             throw ShippingOrderRefundedException()
         }
     }

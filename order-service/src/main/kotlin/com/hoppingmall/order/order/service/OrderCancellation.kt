@@ -10,8 +10,11 @@ import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.order.exception.OrderPartiallyRefundedException
+import com.hoppingmall.order.order.exception.OrderPartiallyShippedException
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.common.BusinessException
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.port.PaymentCancellationResult
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -46,7 +49,7 @@ class OrderCancellation(
         }
 
         if (!order.isCancellable()) {
-            throw OrderInvalidStatusException()
+            throw refusalOf(order)
         }
 
         val orderItems = orderItemRepository.findByOrderId(orderId)
@@ -75,7 +78,7 @@ class OrderCancellation(
                     orderRepository.lockById(orderId)
                     val target = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException()
                     if (target.status != expectedStatus) {
-                        throw OrderInvalidStatusException()
+                        throw refusalOf(target)
                     }
                     if (refundRepository.existsByOrderIdAndStatusInAndDeletedAtIsNull(orderId, cancellationBlockingRefundStatuses)) {
                         throw OrderPartiallyRefundedException()
@@ -106,6 +109,10 @@ class OrderCancellation(
         log.info("주문 취소: orderId={}, buyerId={}, status={}", orderId, buyerId, updatedOrder.status)
         return OrderResponse.from(updatedOrder, orderItems)
     }
+
+    private fun refusalOf(order: Order): BusinessException =
+        if (order.status == OrderStatus.SHIPPED && orderRepository.isShippedPerSeller(order.id!!)) OrderPartiallyShippedException()
+        else OrderInvalidStatusException()
 
     fun cancelPayingOrder(orderId: Long, reason: OrderCancelReason): Boolean {
         val won = transactionTemplate.execute {

@@ -5,6 +5,7 @@ import com.hoppingmall.common.EnumNameConverter
 import com.hoppingmall.order.order.enum.OrderCancelReason
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
+import com.hoppingmall.order.shipping.domain.OrderParcels
 import jakarta.persistence.*
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -63,6 +64,8 @@ class Order private constructor(
 
         private val refundableStatuses: Set<OrderStatus> = setOf(OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED)
 
+        private val shippingStatuses: Set<OrderStatus> = setOf(OrderStatus.PAID, OrderStatus.SHIPPED)
+
         val TERMINAL_STATUSES: Set<OrderStatus> =
             allowedTransitions.filterValues { it.isEmpty() }.keys - refundableStatuses
 
@@ -97,6 +100,16 @@ class Order private constructor(
             deliveredAt = LocalDateTime.now()
         }
     }
+
+    fun followShippings(parcels: OrderParcels) {
+        if (status !in shippingStatuses) return
+        status = parcels.orderStatus() ?: return
+        if (status == OrderStatus.DELIVERED) {
+            deliveredAt = parcels.lastArrivedAt() ?: LocalDateTime.now()
+        }
+    }
+
+    fun isShippable(): Boolean = status in shippingStatuses
 
     fun autoCancelAt(payingTimeoutMinutes: Long): LocalDateTime? =
         if (status == OrderStatus.PAYING) updatedAt?.plusMinutes(payingTimeoutMinutes) else null

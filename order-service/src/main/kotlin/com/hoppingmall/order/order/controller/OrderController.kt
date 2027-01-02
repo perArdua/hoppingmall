@@ -91,7 +91,7 @@ class OrderController(
 
     @Idempotent(ttlHours = 24)
     @PatchMapping("/{orderId}/status")
-    @Operation(description = "주문을 발송(SHIPPED)·배송 완료(DELIVERED)로 바꾼다. 관리자에게는 주문 전체(OrderResponse)를, 판매자에게는 판매자 주문 상세와 같은 SellerOrderResponse(자기 항목·자기 합계, 구매자 id 없음, 배송지는 PAID·SHIPPED일 때만)를 준다.")
+    @Operation(description = "주문의 배송 가운데 부른 판매자의 것을 발송(SHIPPED)·배송 완료(DELIVERED)로 바꾼다. 주문 상태는 남은 판매자들의 배송으로 정해진다. 판매자가 여럿인 주문에서 관리자는 seller_id를 보낸다. 관리자에게는 주문 전체(OrderResponse)를, 판매자에게는 판매자 주문 상세와 같은 SellerOrderResponse(자기 항목·자기 합계, 구매자 id 없음, 배송지는 자기 배송이 도착하기 전까지만)를 준다.")
     fun updateOrderStatus(
         @AuthenticationPrincipal userPrincipal: UserPrincipal,
         @PathVariable orderId: Long,
@@ -102,7 +102,7 @@ class OrderController(
         }
         val userId = userPrincipal.getUserId()
         val order: Any = if (userPrincipal.getRole() == ADMIN_ROLE) {
-            shippingCommandService.updateStatusByOrder(userId, orderId, request.status, true)
+            shippingCommandService.updateStatusByOrder(userId, orderId, request.status, true, request.sellerId)
         } else {
             shippingCommandService.updateStatusByOrderAsSeller(userId, orderId, request.status)
         }

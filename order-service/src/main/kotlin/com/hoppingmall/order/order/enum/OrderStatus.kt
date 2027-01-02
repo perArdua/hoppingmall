@@ -1,5 +1,7 @@
 package com.hoppingmall.order.order.enum
 
+import com.hoppingmall.order.shipping.enum.ShippingStatus
+
 enum class OrderStatus {
     CREATED,
     PAYING,
@@ -11,5 +13,9 @@ enum class OrderStatus {
     CANCEL_FAILED,
     REFUNDED;
 
-    fun isRecipientVisibleToSeller(): Boolean = this == PAID || this == SHIPPED
+    fun isRecipientVisibleToSeller(ownShipping: ShippingStatus?): Boolean = when (this) {
+        PAID, SHIPPED -> ownShipping != ShippingStatus.DELIVERED
+        DELIVERED -> ownShipping == ShippingStatus.IN_TRANSIT
+        else -> false
+    }
 }

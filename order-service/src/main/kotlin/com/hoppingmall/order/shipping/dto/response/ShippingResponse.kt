@@ -39,7 +39,7 @@ data class ShippingResponse(
 
         fun forSeller(shipping: Shipping, orderStatus: OrderStatus?): ShippingResponse {
             val full = from(shipping)
-            if (orderStatus?.isRecipientVisibleToSeller() == true) return full.copy(buyerId = null)
+            if (orderStatus?.isRecipientVisibleToSeller(shipping.status) == true) return full.copy(buyerId = null)
             return full.copy(buyerId = null, recipientName = null, recipientPhone = null, recipientAddress = null)
         }
     }

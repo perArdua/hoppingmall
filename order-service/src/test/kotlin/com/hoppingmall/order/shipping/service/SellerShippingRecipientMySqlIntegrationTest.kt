@@ -11,6 +11,7 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
@@ -37,6 +38,9 @@ class SellerShippingRecipientMySqlIntegrationTest : MySqlJpaTestSupport() {
     private lateinit var orderItemRepository: OrderItemRepository
 
     @Autowired
+    private lateinit var refundRepository: RefundRepository
+
+    @Autowired
     private lateinit var shippingRepository: ShippingRepository
 
     private val objectMapper = ObjectMapper()
@@ -45,7 +49,7 @@ class SellerShippingRecipientMySqlIntegrationTest : MySqlJpaTestSupport() {
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
         .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
 
-    private val service by lazy { ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository) }
+    private val service by lazy { ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository, refundRepository) }
 
     @BeforeEach
     fun cleanShippings() {

@@ -51,7 +51,7 @@ class ShippingSelfOrderAccessTest {
             shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
             paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
         ),
-        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
+        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository, mock())
     )
 
     private lateinit var order: Order
@@ -141,6 +141,7 @@ class ShippingSelfOrderAccessTest {
         order.updateStatus(OrderStatus.PAID)
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         itemsSoldBy(SELLER_ID)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         changeShippingStatus(ADMIN_ID, "ADMIN", ShippingStatus.IN_TRANSIT)
 
