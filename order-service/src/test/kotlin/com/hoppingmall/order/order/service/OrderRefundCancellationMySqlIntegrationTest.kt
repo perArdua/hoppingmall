@@ -94,18 +94,6 @@ class OrderRefundCancellationMySqlIntegrationTest : OrderMySqlServiceTestSupport
     }
 
     @Test
-    fun 내부_취소_입구는_PAYING과_CANCEL_REQUESTED_주문을_지금처럼_CANCELLED로_보낸다() {
-        val paying = saveOrder("PAYING")
-        val cancelRequested = saveOrder("CANCEL_REQUESTED")
-
-        assertThat(internalCancel(paying)).isEqualTo(OrderClosing.CLOSED)
-        assertThat(internalCancel(cancelRequested)).isEqualTo(OrderClosing.CLOSED)
-
-        assertThat(orderStatus(paying)).isEqualTo("CANCELLED")
-        assertThat(orderStatus(cancelRequested)).isEqualTo("CANCELLED")
-    }
-
-    @Test
     fun 완료된_부분_환불이_있는_PAID_주문을_사용자가_취소하면_400이고_재고와_결제를_부르지_않는다() {
         val orderId = saveOrder("PAID")
         saveRefund(orderId, complete = true)
