@@ -50,6 +50,8 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "512m"
+	jvmArgs("-XX:+ExitOnOutOfMemoryError")
 	inputs.files(fileTree("../docker/grafana"))
 		.withPropertyName("grafanaQueries")
 		.withPathSensitivity(PathSensitivity.RELATIVE)

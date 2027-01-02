@@ -48,6 +48,8 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "512m"
+	jvmArgs("-XX:+ExitOnOutOfMemoryError")
 	testLogging {
 		events("passed", "skipped")
 	}

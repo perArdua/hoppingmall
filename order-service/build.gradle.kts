@@ -94,6 +94,8 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "512m"
+	jvmArgs("-XX:+ExitOnOutOfMemoryError")
 	systemProperty("user.timezone", "Asia/Seoul")
 }
 
