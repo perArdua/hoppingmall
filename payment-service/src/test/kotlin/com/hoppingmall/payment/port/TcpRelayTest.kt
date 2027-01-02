@@ -37,6 +37,18 @@ class TcpRelayTest {
         }
     }
 
+    @Test
+    fun 닫은_포트를_바로_다시_열_수_있다() {
+        ServerSocket(0, 50, loopback).use { target ->
+            repeat(20) {
+                val relay = TcpRelay(target.localPort)
+                connectThrough(relay).use { relay.close() }
+
+                TcpRelay(target.localPort, relay.port).close()
+            }
+        }
+    }
+
     private fun connectThrough(relay: TcpRelay): Socket {
         val before = relay.connectionsAccepted()
         return Socket(loopback, relay.port).also { await().until { relay.connectionsAccepted() > before } }

@@ -25,7 +25,13 @@ message BatchReserveStockResponse {
     string reservation_id = 2;
   }
   message Reserved { repeated Reservation reservations = 1; }
-  message SoldOut {}
+  message ShortStock {
+    int64 product_id = 1;
+    int64 held_quantity = 2;
+    bool may_return = 3;
+    optional int64 held_until_epoch_millis = 4;
+  }
+  message SoldOut { repeated ShortStock short_stocks = 1; }
   message Busy {}
   message BudgetExceeded {}
   message KeyConflict {}

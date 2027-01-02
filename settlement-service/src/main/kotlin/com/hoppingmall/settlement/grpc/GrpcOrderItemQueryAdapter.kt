@@ -42,7 +42,7 @@ class GrpcOrderItemQueryAdapter(
         return response.itemsList.map { it.toOrderItemInfo() }
     }
 
-    private fun findDeliveredItemsBySellerAndPeriodFallback(
+    fun findDeliveredItemsBySellerAndPeriodFallback(
         sellerId: Long,
         startDate: LocalDateTime,
         endDate: LocalDateTime,

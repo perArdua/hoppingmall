@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
@@ -44,7 +45,7 @@ class ShippingSelfOrderAccessTest {
 
     private val shippingController = ShippingController(
         ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
         ),
         ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
     )

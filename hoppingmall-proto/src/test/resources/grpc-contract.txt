@@ -212,7 +212,14 @@ field hoppingmall.product.BatchReserveStockResponse.Reservation.reservation_id =
 message hoppingmall.product.BatchReserveStockResponse.Reserved
 field hoppingmall.product.BatchReserveStockResponse.Reserved.reservations = 1 repeated hoppingmall.product.BatchReserveStockResponse.Reservation
 
+message hoppingmall.product.BatchReserveStockResponse.ShortStock
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.held_quantity = 2 singular int64
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.may_return = 3 singular bool
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.held_until_epoch_millis = 4 optional int64
+
 message hoppingmall.product.BatchReserveStockResponse.SoldOut
+field hoppingmall.product.BatchReserveStockResponse.SoldOut.short_stocks = 1 repeated hoppingmall.product.BatchReserveStockResponse.ShortStock
 
 message hoppingmall.product.BatchReserveStockResponse.Busy
 

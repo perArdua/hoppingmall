@@ -21,7 +21,7 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
         WHERE s.timed_out = false
         AND s.remote_completed = false
         AND s.event_type = 'PAYMENT_COMPLETED'
-        AND o.status IN ('PAID', 'SHIPPED', 'DELIVERED')
+        AND o.status IN ('PAID', 'SHIPPED', 'DELIVERED', 'CANCEL_FAILED')
         AND NOT EXISTS (
             SELECT 1 FROM saga_event_log_steps step
             WHERE step.saga_event_log_id = s.id AND step.step = 'REMOTE_COMPLETED'
@@ -42,12 +42,36 @@ interface SagaEventLogRepository : JpaRepository<SagaEventLog, Long> {
             SELECT 1 FROM saga_event_log_steps step
             WHERE step.saga_event_log_id = s.id AND step.step = 'REMOTE_COMPLETED'
         )
+        AND NOT EXISTS (
+            SELECT 1 FROM orders o
+            WHERE o.id = s.order_id AND o.status IN ('SHIPPED', 'DELIVERED', 'CANCEL_FAILED', 'CANCEL_REQUESTED')
+        )
         ORDER BY s.created_at ASC
         LIMIT $TIMEOUT_SCAN_LIMIT
     """,
         nativeQuery = true
     )
     fun findTimedOutSagas(@Param("createdBefore") createdBefore: LocalDateTime): List<SagaEventLog>
+
+    @Query(
+        value = """
+        SELECT s.* FROM saga_event_logs s
+        JOIN orders o ON o.id = s.order_id
+        WHERE s.timed_out = false
+        AND s.remote_completed = false
+        AND s.event_type = 'PAYMENT_COMPLETED'
+        AND s.created_at < :createdBefore
+        AND o.status IN ('SHIPPED', 'DELIVERED', 'CANCEL_FAILED')
+        AND NOT EXISTS (
+            SELECT 1 FROM saga_event_log_steps step
+            WHERE step.saga_event_log_id = s.id AND step.step = 'REMOTE_COMPLETED'
+        )
+        ORDER BY s.created_at ASC
+        LIMIT $TIMEOUT_SCAN_LIMIT
+    """,
+        nativeQuery = true
+    )
+    fun findOverdueConfirmationsOfLiveOrders(@Param("createdBefore") createdBefore: LocalDateTime): List<SagaEventLog>
 
     @Query(
         """

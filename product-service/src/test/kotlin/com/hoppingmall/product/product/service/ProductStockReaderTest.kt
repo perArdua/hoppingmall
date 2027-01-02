@@ -1,8 +1,13 @@
 package com.hoppingmall.product.product.service
 
+import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.service.BucketStockService
+import com.hoppingmall.product.inventory.service.HeldStockReader
+import com.hoppingmall.product.inventory.service.HeldStockReader.ShortStock
+import com.hoppingmall.product.product.dto.response.ProductResponse
+import com.hoppingmall.product.product.dto.response.SoldOutResponse
 import com.hoppingmall.product.support.withId
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -13,8 +18,14 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
+import java.math.BigDecimal
+import java.time.LocalDateTime
 
 @DisplayName("ProductStockReader")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -26,6 +37,12 @@ class ProductStockReaderTest {
 
     @Mock
     private lateinit var bucketStockService: BucketStockService
+
+    @Mock
+    private lateinit var heldStockReader: HeldStockReader
+
+    @Mock
+    private lateinit var transactionManager: PlatformTransactionManager
 
     @InjectMocks
     private lateinit var reader: ProductStockReader
@@ -90,6 +107,52 @@ class ProductStockReaderTest {
         assertThat(reader.stockOf(active)).isEqualTo(93)
         verifyNoInteractions(inventoryRepository)
     }
+
+    @Test
+    fun 재고가_있는_상품은_결제를_기다리는_재고를_읽지_않는다() {
+        stockIs(3)
+
+        val response = reader.withInStock(response())
+
+        assertThat(response.inStock to response.soldOut).isEqualTo(true to null)
+        verifyNoInteractions(heldStockReader)
+    }
+
+    @Test
+    fun 재고가_없는_상품은_재고를_읽은_트랜잭션을_끝낸_뒤_결제를_기다리는_재고를_읽어_담는다() {
+        stockIs(0)
+        val heldUntil = LocalDateTime.of(2027, 1, 1, 9, 30)
+        whenever(heldStockReader.shortOf(listOf(1L to 1))).thenReturn(listOf(ShortStock(1L, 2, true, heldUntil)))
+
+        val response = reader.withInStock(response())
+
+        assertThat(response.inStock to response.soldOut).isEqualTo(false to SoldOutResponse(true, 2, heldUntil))
+        inOrder(transactionManager, heldStockReader) {
+            verify(transactionManager).commit(any())
+            verify(heldStockReader).shortOf(listOf(1L to 1))
+        }
+    }
+
+    @Test
+    fun 결제를_기다리는_재고를_알_수_없으면_재고가_없다고만_한다() {
+        stockIs(0)
+        whenever(heldStockReader.shortOf(listOf(1L to 1))).thenReturn(emptyList())
+
+        val response = reader.withInStock(response())
+
+        assertThat(response.inStock to response.soldOut).isEqualTo(false to null)
+    }
+
+    private fun stockIs(quantity: Int) {
+        whenever(transactionManager.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+        whenever(inventoryRepository.findAllByProductIdIn(listOf(1L))).thenReturn(listOf(inventory(1L, 100)))
+        whenever(bucketStockService.totalStocks(listOf(1L))).thenReturn(mapOf(1L to quantity))
+    }
+
+    private fun response() = ProductResponse(
+        id = 1L, sellerId = 2L, categoryId = 3L, name = "상품", description = "설명", price = BigDecimal("1000"),
+        status = ProductStatus.AVAILABLE, imageUrls = emptyList(), createdAt = LocalDateTime.of(2027, 1, 1, 0, 0), updatedAt = null
+    )
 
     private fun inventory(productId: Long, stockQuantity: Int): Inventory =
         Inventory.create(productId = productId, stockQuantity = stockQuantity).withId(productId)

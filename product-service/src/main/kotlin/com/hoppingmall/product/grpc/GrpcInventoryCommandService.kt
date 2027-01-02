@@ -6,6 +6,7 @@ import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.busy
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.keyConflict
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.reservation
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.reserved
+import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.shortStock
 import com.hoppingmall.product.grpc.BatchReserveStockResponseKt.soldOut
 import com.hoppingmall.product.internal.enums.AppliedRequestOperation
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
@@ -14,14 +15,18 @@ import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
+import com.hoppingmall.product.inventory.service.HeldStockReader
 import com.hoppingmall.product.inventory.service.InventoryCommandService
-import io.grpc.Context
+import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import net.devh.boot.grpc.server.service.GrpcService
 import org.slf4j.LoggerFactory
+import java.time.ZoneId
 
 @GrpcService
 class GrpcInventoryCommandService(
     private val inventoryCommandService: InventoryCommandService,
+    private val reservationQueue: InventoryReservationQueue,
+    private val heldStockReader: HeldStockReader,
     private val appliedRequestKeyGuard: AppliedRequestKeyGuard,
     private val rejections: InventoryCommandRejections
 ) : InventoryCommandServiceGrpcKt.InventoryCommandServiceCoroutineImplBase() {
@@ -32,7 +37,7 @@ class GrpcInventoryCommandService(
         require(request.itemsCount > 0) { "items must not be empty" }
         val items = request.itemsList.map { it.productId to it.quantity }
         return try {
-            val reservationIds = CallReserveBudget.within(Context.current().deadline) {
+            val reservationIds = reservationQueue.inTurn(items, request.requestKey, CallReserveBudget.ofCurrentCall()) {
                 inventoryCommandService.batchReserveStock(items, request.requestKey)
             }
             batchReserveStockResponse {
@@ -49,7 +54,7 @@ class GrpcInventoryCommandService(
             }
         } catch (e: InventoryInsufficientStockException) {
             rejected(InventoryCommandRejection.RESERVE_SOLD_OUT, e)
-            batchReserveStockResponse { soldOut = soldOut {} }
+            batchReserveStockResponse { soldOut = soldOut { shortStocks.addAll(shortStocksOf(items)) } }
         } catch (e: InventoryBusyException) {
             rejectedAsBusy(InventoryCommandRejection.RESERVE_BUSY, e)
             batchReserveStockResponse { busy = busy {} }
@@ -107,6 +112,16 @@ class GrpcInventoryCommandService(
         }
         return IncreaseStockResponse.getDefaultInstance()
     }
+
+    private fun shortStocksOf(items: List<Pair<Long, Int>>): List<BatchReserveStockResponse.ShortStock> =
+        heldStockReader.shortOf(items).map { short ->
+            shortStock {
+                productId = short.productId
+                heldQuantity = short.heldQuantity
+                mayReturn = short.mayReturn
+                short.heldUntil?.let { heldUntilEpochMillis = it.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+            }
+        }
 
     private fun requireReservationIds(count: Int) = require(count > 0) { "reservation_ids must not be empty" }
 
