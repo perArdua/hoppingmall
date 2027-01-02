@@ -117,6 +117,29 @@ class DLQBulkRetryMySqlTransactionTest {
         assertThat(countByStatus(DLQStatus.PENDING)).isEqualTo(2L)
     }
 
+    @Test
+    fun 일괄_재처리는_PENDING을_먼저_돌리고_남은_건수만큼_FAILED를_마지막_시도가_오래된_순서로_돌린다() {
+        publisher.blockSecond = false
+        savePending(1)
+        val failedIds = dlqMessageRepository.saveAll(
+            listOf(30L to 3_000L, 10L to 1_000L, 20L to 2_000L).map { (offset, lastRetryAt) ->
+                message(offset).apply {
+                    retryCount = DLQCommandService.MAX_RETRY_COUNT
+                    this.lastRetryAt = lastRetryAt
+                    markAsFailed("최대 재시도 후 재발행 실패")
+                }
+            }
+        ).map { it.id!! }
+
+        val result = dlqCommandService.retryDLQMessagesByTopic(TOPIC, 50)
+
+        assertThat(result.totalAttempted).isEqualTo(3)
+        assertThat(result.successCount).isEqualTo(3)
+        assertThat(countByStatus(DLQStatus.PENDING)).isEqualTo(0L)
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM dlq_messages WHERE status = 'FAILED'", Long::class.java))
+            .containsExactly(failedIds.first())
+    }
+
     private fun savePending(count: Int): List<Long> =
         dlqMessageRepository.saveAll((1..count).map { message(it.toLong()) }).map { it.id!! }
 
