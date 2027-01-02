@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
@@ -41,7 +42,7 @@ class OrderStatusUpdateSellerOwnershipTest {
         mock<OrderCommandService>(),
         mock<OrderQueryService>(),
         ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
         )
     )
 

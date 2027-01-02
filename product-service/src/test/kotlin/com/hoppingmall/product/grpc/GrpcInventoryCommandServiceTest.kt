@@ -9,6 +9,8 @@ import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededExcept
 import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.ReservationRequestKeyConflictException
+import com.hoppingmall.product.inventory.service.HeldStockReader
+import com.hoppingmall.product.inventory.service.HeldStockReader.ShortStock
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.ReserveDeadline
 import io.grpc.Context
@@ -37,6 +39,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import java.time.Duration
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -47,8 +51,11 @@ import java.util.concurrent.TimeUnit
 class GrpcInventoryCommandServiceTest {
 
     private val inventoryCommandService: InventoryCommandService = mock()
+    private val heldStockReader: HeldStockReader = mock()
     private val meterRegistry = SimpleMeterRegistry()
-    private val service = GrpcInventoryCommandService(inventoryCommandService, mock(), InventoryCommandRejections(meterRegistry))
+    private val service = GrpcInventoryCommandService(
+        inventoryCommandService, reservationQueue(), heldStockReader, mock(), InventoryCommandRejections(meterRegistry)
+    )
     private val server = InventoryCommandTestServer(service, reserveThreads = 1)
     private val callers = Executors.newCachedThreadPool()
 
@@ -92,6 +99,23 @@ class GrpcInventoryCommandServiceTest {
 
         assertThat(answer.outcomeCase).isEqualTo(rejection.outcome)
         assertThat(rejected()).isEqualTo(NOTHING_REJECTED + (rejection.reason to 1.0))
+    }
+
+    @Test
+    fun 재고가_모자라면_상품마다_결제를_기다리는_수량과_풀리는_시각을_함께_답하고_시각을_모르면_비운다() {
+        val heldUntil = LocalDateTime.of(2027, 1, 1, 9, 30)
+        whenever(inventoryCommandService.batchReserveStock(any(), any())).thenAnswer { throw InventoryInsufficientStockException() }
+        whenever(heldStockReader.shortOf(listOf(1L to 2, 2L to 3)))
+            .thenReturn(listOf(ShortStock(1L, 4, true, heldUntil), ShortStock(2L, 0, false, null)))
+
+        val shortStocks = server.stub().batchReserveStock(reserveRequest("key-1", 1L to 2, 2L to 3)).soldOut.shortStocksList
+
+        assertThat(shortStocks.map { it.productId }).containsExactly(1L, 2L)
+        assertThat(shortStocks.map { it.heldQuantity }).containsExactly(4L, 0L)
+        assertThat(shortStocks.map { it.mayReturn }).containsExactly(true, false)
+        assertThat(shortStocks[0].heldUntilEpochMillis)
+            .isEqualTo(heldUntil.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        assertThat(shortStocks[1].hasHeldUntilEpochMillis()).isFalse()
     }
 
     @Test

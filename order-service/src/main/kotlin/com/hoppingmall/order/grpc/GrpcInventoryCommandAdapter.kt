@@ -11,6 +11,7 @@ import com.hoppingmall.order.port.InventoryRefusalStatus
 import com.hoppingmall.order.port.InventoryRequestRefusedException
 import com.hoppingmall.order.port.InventorySoldOutException
 import com.hoppingmall.order.port.ReservationKeyConflictException
+import com.hoppingmall.order.port.ShortStock
 import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsRequest
 import com.hoppingmall.product.grpc.BatchCancelConfirmedReservationsResponse
 import com.hoppingmall.product.grpc.BatchCancelReservationsRequest
@@ -28,6 +29,7 @@ import io.grpc.StatusRuntimeException
 import net.devh.boot.grpc.client.inject.GrpcClient
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -129,11 +131,21 @@ class GrpcInventoryCommandAdapter(
         when (response.outcomeCase) {
             BatchReserveStockResponse.OutcomeCase.RESERVED ->
                 response.reserved.reservationsList.associate { it.productId to it.reservationId }
-            BatchReserveStockResponse.OutcomeCase.SOLD_OUT -> throw InventorySoldOutException()
+            BatchReserveStockResponse.OutcomeCase.SOLD_OUT -> throw InventorySoldOutException(shortStocksIn(response.soldOut))
             BatchReserveStockResponse.OutcomeCase.BUSY -> throw InventoryBusyException(INVENTORY_BUSY)
             BatchReserveStockResponse.OutcomeCase.BUDGET_EXCEEDED -> throw InventoryBusyException(INVENTORY_BUDGET_EXCEEDED)
             BatchReserveStockResponse.OutcomeCase.KEY_CONFLICT -> throw ReservationKeyConflictException()
             BatchReserveStockResponse.OutcomeCase.OUTCOME_NOT_SET, null -> throw RuntimeException("배치 재고 예약 응답 없음")
+        }
+
+    private fun shortStocksIn(soldOut: BatchReserveStockResponse.SoldOut): List<ShortStock> =
+        soldOut.shortStocksList.map {
+            ShortStock(
+                productId = it.productId,
+                heldQuantity = it.heldQuantity,
+                mayReturn = it.mayReturn,
+                heldUntil = if (it.hasHeldUntilEpochMillis()) Instant.ofEpochMilli(it.heldUntilEpochMillis) else null
+            )
         }
 
     private fun refusalIn(e: StatusRuntimeException): RuntimeException? {

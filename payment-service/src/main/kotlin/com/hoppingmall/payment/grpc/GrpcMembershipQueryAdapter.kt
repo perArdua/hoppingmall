@@ -28,7 +28,7 @@ class GrpcMembershipQueryAdapter(
         return response.earningRate.toBigDecimalOrNull() ?: BigDecimal.ZERO
     }
 
-    private fun getPointEarningRateFallback(userId: Long, e: Exception): BigDecimal {
+    fun getPointEarningRateFallback(userId: Long, e: Exception): BigDecimal {
         log.warn("CB fallback: 멤버십 적립률 조회 실패 userId=$userId", e)
         return BigDecimal("0.01")
     }

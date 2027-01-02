@@ -46,6 +46,7 @@ interface OrderRepository : JpaRepository<Order, Long> {
         FROM SagaEventLog s JOIN s.completedSteps step
         WHERE s.orderId = :orderId
         AND s.timedOut = false
+        AND s.remoteCompleted = false
         AND step = 'TIMEOUT_CLAIMED'
     """
     )

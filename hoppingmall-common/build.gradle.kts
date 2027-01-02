@@ -5,6 +5,7 @@ plugins {
 	id("io.spring.dependency-management") version "1.1.7"
 	id("com.github.davidmc24.gradle.plugin.avro") version "1.9.1"
 	`java-library`
+	`java-test-fixtures`
 }
 
 group = "com.hoppingmall"
@@ -51,6 +52,11 @@ dependencies {
 	compileOnly("io.github.resilience4j:resilience4j-retry:2.2.0")
 	compileOnly("io.grpc:grpc-kotlin-stub:1.4.1")
 	compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+
+	testFixturesImplementation("org.springframework:spring-context")
+	testFixturesImplementation("org.assertj:assertj-core")
+	testFixturesImplementation("ch.qos.logback:logback-classic")
+	testFixturesImplementation("io.github.resilience4j:resilience4j-spring6:2.2.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")

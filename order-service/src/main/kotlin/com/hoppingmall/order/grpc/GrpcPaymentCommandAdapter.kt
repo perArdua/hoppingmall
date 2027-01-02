@@ -35,7 +35,7 @@ class GrpcPaymentCommandAdapter(
         }
     }
 
-    private fun cancelPaymentFallback(orderId: Long, e: Exception): PaymentCancellationResult {
+    fun cancelPaymentFallback(orderId: Long, e: Exception): PaymentCancellationResult {
         log.warn("CB fallback: 결제 취소 실패 orderId=$orderId", e)
         return PaymentCancellationResult.FAILED
     }

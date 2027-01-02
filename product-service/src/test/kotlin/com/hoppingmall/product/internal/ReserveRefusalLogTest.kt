@@ -7,6 +7,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.product.grpc.GrpcInventoryCommandService
 import com.hoppingmall.product.grpc.InventoryCommandRejections
 import com.hoppingmall.product.grpc.InventoryCommandTestServer
+import com.hoppingmall.product.grpc.reservationQueue
 import com.hoppingmall.product.internal.InventoryCommandEntryContract.Refusal
 import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
 import com.hoppingmall.product.inventory.service.InventoryCommandService
@@ -32,7 +33,7 @@ class ReserveRefusalLogTest {
     private val inventoryCommandService: InventoryCommandService = mock()
     private val guard: AppliedRequestKeyGuard = mock()
     private val server = InventoryCommandTestServer(
-        GrpcInventoryCommandService(inventoryCommandService, guard, InventoryCommandRejections(SimpleMeterRegistry()))
+        GrpcInventoryCommandService(inventoryCommandService, reservationQueue(), mock(), guard, InventoryCommandRejections(SimpleMeterRegistry()))
     )
     private val grpc = GrpcInventoryCommandCaller(server)
     private val appLogger = LoggerFactory.getLogger("com.hoppingmall") as Logger

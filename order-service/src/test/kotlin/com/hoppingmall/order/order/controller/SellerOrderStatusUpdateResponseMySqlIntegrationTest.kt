@@ -16,6 +16,7 @@ import com.hoppingmall.order.order.dto.request.OrderStatusUpdateRequest
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryService
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
@@ -60,7 +61,7 @@ class SellerOrderStatusUpdateResponseMySqlIntegrationTest : MySqlJpaTestSupport(
             mock<OrderCommandService>(),
             mock<OrderQueryService>(),
             ShippingCommandServiceImpl(
-                shippingRepository, orderRepository, orderItemRepository, mock<TransactionalEventPublisher>(), ObjectMapper()
+                shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), mock<TransactionalEventPublisher>(), ObjectMapper()
             )
         )
     }
