@@ -28,6 +28,7 @@ import com.hoppingmall.payment.port.OrderSummaryQueryPort
 import com.hoppingmall.payment.port.exception.OrderSummaryQueryFailedException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
@@ -106,34 +107,59 @@ class PaymentCommandServiceImpl(
             paymentService.processPayment(savedPayment)
         }
 
-        val earnRate = if (savedPayment.amount > BigDecimal.ZERO) {
-            pointEarnRateStrategy.getEarnRate(savedPayment.userId)
-        } else null
+        PaymentResponse.from(recordResult(savedPayment.id!!, paymentResult, findEarnRate(savedPayment)))
+    }
 
-        val finalPayment = transactionTemplate.execute {
-            val updatedPayment = updatePaymentWithResult(savedPayment, paymentResult)
-            val saved = paymentRepository.save(updatedPayment)
+    override fun closePendingPayment(paymentId: Long) {
+        val payment = paymentRepository.findByIdOrNull(paymentId) ?: throw PaymentNotFoundException()
+        val result = paymentService.findResult(payment) ?: PaymentResult.failed(payment, UNKNOWN_RESULT_MESSAGE)
+        recordResult(paymentId, result, if (result.isSuccess) findEarnRate(payment) else null)
+    }
 
-            if (saved.status == PaymentStatus.SUCCESS) {
-                log.info("결제 성공: paymentId={}, orderId={}, userId={}, amount={}", saved.id, saved.orderId, userId, saved.amount)
-                paymentMetrics.recordPaymentCompleted(saved.amount, saved.method.name)
-                publishPaymentEvents(saved, earnRate)
-            }
+    private fun findEarnRate(payment: Payment): BigDecimal? =
+        if (payment.amount > BigDecimal.ZERO) pointEarnRateStrategy.getEarnRate(payment.userId) else null
 
-            if (saved.status == PaymentStatus.FAILED) {
-                log.warn("결제 실패: paymentId={}, orderId={}, userId={}, error={}", saved.id, saved.orderId, userId, saved.errorMessage)
-                paymentMetrics.recordPaymentFailed()
-                if (couponId != null) {
-                    couponCommandService.restoreCouponByPayment(couponId!!, userId)
-                }
-                restoreUsedPoints(saved, "use-restore-${saved.id}", "결제 실패 포인트 반환")
-                paymentNotificationService.publishPaymentFailedNotification(saved)
-            }
-
-            saved
+    private fun recordResult(paymentId: Long, result: PaymentResult, earnRate: BigDecimal?): Payment {
+        val recorded = transactionTemplate.execute {
+            val payment = paymentRepository.findByIdForUpdate(paymentId) ?: throw PaymentNotFoundException()
+            if (payment.isPending()) saveResult(payment, result, earnRate) else payment
         }!!
 
-        PaymentResponse.from(finalPayment)
+        if (recorded.isFailed() && result.isSuccess && !recorded.isZeroAmount()) {
+            cancelAtGateway(recorded, result.transactionId!!)
+        }
+        return recorded
+    }
+
+    private fun saveResult(payment: Payment, result: PaymentResult, earnRate: BigDecimal?): Payment {
+        val saved = paymentRepository.save(updatePaymentWithResult(payment, result))
+
+        if (saved.status == PaymentStatus.SUCCESS) {
+            log.info("결제 성공: paymentId={}, orderId={}, userId={}, amount={}", saved.id, saved.orderId, saved.userId, saved.amount)
+            paymentMetrics.recordPaymentCompleted(saved.amount, saved.method.name)
+            publishPaymentEvents(saved, earnRate)
+        }
+
+        if (saved.status == PaymentStatus.FAILED) {
+            log.warn("결제 실패: paymentId={}, orderId={}, userId={}, error={}", saved.id, saved.orderId, saved.userId, saved.errorMessage)
+            paymentMetrics.recordPaymentFailed()
+            if (saved.couponId != null) {
+                couponCommandService.restoreCouponByPayment(saved.couponId, saved.userId)
+            }
+            restoreUsedPoints(saved, "use-restore-${saved.id}", "결제 실패 포인트 반환")
+            paymentNotificationService.publishPaymentFailedNotification(saved)
+        }
+
+        return saved
+    }
+
+    private fun cancelAtGateway(payment: Payment, transactionId: String) {
+        try {
+            paymentService.cancel(payment, transactionId)
+            log.warn("실패로 닫힌 결제의 늦은 성공을 결제사에서 취소: paymentId={}, orderId={}, transactionId={}", payment.id, payment.orderId, transactionId)
+        } catch (e: Exception) {
+            log.error("실패로 닫힌 결제의 늦은 성공을 결제사에서 취소하지 못함: paymentId={}, orderId={}, transactionId={}", payment.id, payment.orderId, transactionId, e)
+        }
     }
 
     @Transactional
@@ -247,5 +273,9 @@ class PaymentCommandServiceImpl(
             paymentEventService.publishMembershipUpdateEvent(payment)
         }
         paymentNotificationService.publishPaymentCompletedNotification(payment)
+    }
+
+    companion object {
+        private const val UNKNOWN_RESULT_MESSAGE = "결제 결과를 확인하지 못해 결제를 종료했습니다."
     }
 }

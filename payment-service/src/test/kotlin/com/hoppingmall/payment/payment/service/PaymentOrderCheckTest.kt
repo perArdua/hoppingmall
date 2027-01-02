@@ -76,6 +76,8 @@ class PaymentOrderCheckTest {
 
     private val orderSummaryQueryPort = FakeOrderSummaryQueryPort()
 
+    private val storedPayments = mutableMapOf<Long, Payment>()
+
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionManager.getTransaction(anyOrNull())).thenReturn(SimpleTransactionStatus())
@@ -86,8 +88,10 @@ class PaymentOrderCheckTest {
                 idField.isAccessible = true
                 idField.set(payment, PAYMENT_ID)
             }
+            storedPayments[payment.id!!] = payment
             payment
         }
+        Mockito.lenient().`when`(paymentRepository.findByIdForUpdate(any())).thenAnswer { storedPayments[it.arguments[0]] }
         Mockito.lenient().`when`(paymentService.processPayment(any())).thenAnswer { invocation ->
             PaymentResult.success(invocation.arguments[0] as Payment, "tx-order-check")
         }
