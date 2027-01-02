@@ -87,7 +87,7 @@ class RefundController(
         @AuthenticationPrincipal principal: UserPrincipal
     ): ResponseEntity<ApiResponse<RefundResponse>> {
         val approverId = principal.getUserId()
-        return ResponseEntity.ok(ApiResponse.success(refundCommandService.approveRefund(refundId, approverId)))
+        return ResponseEntity.ok(ApiResponse.success(refundCommandService.approveRefund(refundId, approverId, principal.isAdmin())))
     }
 
     @Idempotent(ttlHours = 24)
@@ -98,6 +98,12 @@ class RefundController(
         @AuthenticationPrincipal principal: UserPrincipal
     ): ResponseEntity<ApiResponse<RefundResponse>> {
         val approverId = principal.getUserId()
-        return ResponseEntity.ok(ApiResponse.success(refundCommandService.rejectRefund(refundId, approverId, request)))
+        return ResponseEntity.ok(ApiResponse.success(refundCommandService.rejectRefund(refundId, approverId, request, principal.isAdmin())))
+    }
+
+    private fun UserPrincipal.isAdmin(): Boolean = getRole() == ADMIN_ROLE
+
+    companion object {
+        private const val ADMIN_ROLE = "ADMIN"
     }
 }

@@ -35,7 +35,7 @@ class OrderCancellation(
 
     private val log = LoggerFactory.getLogger(OrderCommandServiceImpl::class.java)
 
-    private val cancellationBlockingRefundStatuses = setOf(RefundStatus.REQUESTED, RefundStatus.APPROVED, RefundStatus.COMPLETED)
+    private val cancellationBlockingRefundStatuses = setOf(RefundStatus.APPROVED, RefundStatus.COMPLETED)
 
     fun cancelOrder(buyerId: Long, orderId: Long): OrderResponse {
         val order = orderRepository.findByIdOrNull(orderId) ?: throw OrderNotFoundException() 
@@ -79,6 +79,8 @@ class OrderCancellation(
                     if (refundRepository.existsByOrderIdAndStatusInAndDeletedAtIsNull(orderId, cancellationBlockingRefundStatuses)) {
                         throw OrderPartiallyRefundedException()
                     }
+                    refundRepository.findByOrderIdAndStatusAndDeletedAtIsNull(orderId, RefundStatus.REQUESTED)
+                        .forEach { it.reject(ORDER_CANCELLED_REASON, buyerId) }
                     target.requestCancellation()
                     orderRepository.cancelPreparingShipping(orderId)
                     transactionalEventPublisher.publishEvent(
@@ -128,5 +130,9 @@ class OrderCancellation(
         }
         stockRestorationDelivery.deliverNow(orderId)
         return true
+    }
+
+    companion object {
+        private const val ORDER_CANCELLED_REASON = "주문 취소"
     }
 }

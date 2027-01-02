@@ -303,6 +303,17 @@ class RefundCommandServiceImplTest {
     }
 
     @Test
+    fun 관리자가_거절하면_환불에_관리자를_남긴다() {
+        val refund = createRefund()
+        whenever(refundRepository.findById(1L)).thenReturn(Optional.of(refund))
+
+        val result = service.rejectRefund(1L, 999L, RefundApprovalRequest(rejectionReason = "사유 불충분"), isAdmin = true)
+
+        assertThat(result.approvedBy).isEqualTo(999L)
+        assertThat(result.sellerId).isEqualTo(5L)
+    }
+
+    @Test
     fun 존재하지_않는_환불_거절_시_예외가_발생한다() {
         val request = RefundApprovalRequest(rejectionReason = "사유 불충분")
 
