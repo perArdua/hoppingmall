@@ -1,6 +1,7 @@
 package com.hoppingmall.payment.payment.domain.repository
 
 import com.hoppingmall.payment.payment.domain.Payment
+import com.hoppingmall.payment.payment.enum.PaymentStatus
 import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 @Repository
 interface PaymentRepository : JpaRepository<Payment, Long> {
@@ -24,6 +26,14 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
     @Query("SELECT p FROM Payment p WHERE p.id = :id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findByIdForUpdate(@Param("id") id: Long): Payment?
+
+    @Query("SELECT p.id FROM Payment p WHERE p.status = :status AND p.createdAt < :createdBefore AND p.id > :afterId ORDER BY p.id")
+    fun findIdsByStatusCreatedBefore(
+        @Param("status") status: PaymentStatus,
+        @Param("createdBefore") createdBefore: LocalDateTime,
+        @Param("afterId") afterId: Long,
+        pageable: Pageable
+    ): List<Long>
 
     @Modifying
     @Query(
