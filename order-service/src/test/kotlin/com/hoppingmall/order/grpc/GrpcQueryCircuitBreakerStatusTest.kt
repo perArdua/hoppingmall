@@ -6,6 +6,7 @@ import com.hoppingmall.payment.grpc.PaymentIdRequest
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
 import com.hoppingmall.payment.grpc.PaymentResponse
+import com.hoppingmall.payment.grpc.PaymentStatusResponse
 import com.hoppingmall.product.grpc.ProductIdRequest
 import com.hoppingmall.product.grpc.ProductIdsRequest
 import com.hoppingmall.product.grpc.ProductListResponse
@@ -243,7 +244,8 @@ class GrpcQueryCircuitBreakerStatusTest {
         FIND_PRODUCTS_BY_IDS(PRODUCT_QUERY, false, ProductQueryUnavailableException::class.java, { it.productQueryAdapter.findProductsByIds(listOf(PRODUCT_ID)) }),
         FIND_PAYMENT_BY_ORDER_ID(PAYMENT_QUERY, true, PaymentQueryUnavailableException::class.java, { it.paymentQueryAdapter.findByOrderId(ORDER_ID) }),
         FIND_PAYMENT_BY_ORDER_ID_OR_THROW_IF_UNAVAILABLE(PAYMENT_QUERY, true, PaymentQueryUnavailableException::class.java, { it.paymentQueryAdapter.findByOrderIdOrThrowIfUnavailable(ORDER_ID) }),
-        FIND_PAYMENT_BY_ID(PAYMENT_QUERY, true, PaymentQueryUnavailableException::class.java, { it.paymentQueryAdapter.findById(PAYMENT_ID) })
+        FIND_PAYMENT_BY_ID(PAYMENT_QUERY, true, PaymentQueryUnavailableException::class.java, { it.paymentQueryAdapter.findById(PAYMENT_ID) }),
+        FIND_PAYMENT_STATUS_AFTER_RUNNING_CHANGE(PAYMENT_QUERY, true, PaymentQueryUnavailableException::class.java, { it.paymentQueryAdapter.findStatusAfterRunningChange(ORDER_ID) })
     }
 
     class FakeProductQueryService : ProductQueryServiceGrpc.ProductQueryServiceImplBase() {
@@ -310,31 +312,38 @@ class GrpcQueryCircuitBreakerStatusTest {
         }
 
         override fun findPaymentByOrderId(request: PaymentOrderIdRequest, responseObserver: StreamObserver<PaymentResponse>) {
-            reply(responseObserver)
+            reply(responseObserver, payment())
         }
 
         override fun findPaymentById(request: PaymentIdRequest, responseObserver: StreamObserver<PaymentResponse>) {
-            reply(responseObserver)
+            reply(responseObserver, payment())
         }
 
-        private fun reply(responseObserver: StreamObserver<PaymentResponse>) {
+        override fun findPaymentStatusAfterRunningChange(
+            request: PaymentOrderIdRequest,
+            responseObserver: StreamObserver<PaymentStatusResponse>
+        ) {
+            reply(responseObserver, PaymentStatusResponse.newBuilder().setStatus("SUCCESS").build())
+        }
+
+        private fun <T> reply(responseObserver: StreamObserver<T>, response: T) {
             calls.incrementAndGet()
             val failed = failure
             if (failed != null) {
                 responseObserver.onError(failed.asRuntimeException())
                 return
             }
-            responseObserver.onNext(
-                PaymentResponse.newBuilder()
-                    .setId(PAYMENT_ID)
-                    .setOrderId(ORDER_ID)
-                    .setAmount("5000.00")
-                    .setPointAmount("0")
-                    .setStatus("SUCCESS")
-                    .build()
-            )
+            responseObserver.onNext(response)
             responseObserver.onCompleted()
         }
+
+        private fun payment(): PaymentResponse = PaymentResponse.newBuilder()
+            .setId(PAYMENT_ID)
+            .setOrderId(ORDER_ID)
+            .setAmount("5000.00")
+            .setPointAmount("0")
+            .setStatus("SUCCESS")
+            .build()
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -429,7 +438,8 @@ class GrpcQueryCircuitBreakerStatusTest {
 
         @JvmStatic
         fun calleeFailures(): List<Arguments> =
-            Query.entries.flatMap { query -> CALLEE_FAILURE_CODES.map { Arguments.of(query, it) } }
+            Query.entries.flatMap { query -> CALLEE_FAILURE_CODES.map { Arguments.of(query, it) } } +
+                TRANSIENT_CALLEE_FAILURE_CODES.map { Arguments.of(Query.FIND_PAYMENT_STATUS_AFTER_RUNNING_CHANGE, it) }
 
         @JvmStatic
         fun transientCalleeFailures(): List<Arguments> =

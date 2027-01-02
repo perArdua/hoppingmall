@@ -5,6 +5,7 @@ import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.payment.PaymentServiceApplication
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.service.PaymentCommandService
+import com.hoppingmall.payment.payment.service.PaymentStatusReader
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.grpc.inprocess.InProcessChannelBuilder
@@ -73,6 +74,7 @@ class PaymentCommandServer(
         context.registerBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
         context.registerBean(MeterRegistry::class.java, Supplier { meterRegistry })
         context.registerBean(PaymentRepository::class.java, Supplier { mock<PaymentRepository>() })
+        context.registerBean(PaymentStatusReader::class.java, Supplier { mock<PaymentStatusReader>() })
         context.registerBean(PaymentCommandService::class.java, Supplier { paymentCommandService })
         val scanned = PaymentServiceApplication::class.java.getAnnotation(SpringBootApplication::class.java).scanBasePackages
         ClassPathBeanDefinitionScanner(context).apply {
