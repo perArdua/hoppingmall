@@ -21,7 +21,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -60,7 +59,9 @@ class RefundCompletedDLQReplayTest {
     fun 이미_끝까지_처리된_환불의_FAILED_메시지를_다시_돌리면_돈과_재고와_주문은_그대로고_메시지만_PROCESSED가_된다() {
         val message = failedMessage()
         whenever(dlqMessageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(message))
-        whenever(dlqMessageRepository.claimForRetry(any(), any(), any(), any())).thenReturn(1)
+        whenever(
+            dlqMessageRepository.claimForRetry(MESSAGE_ID, DLQStatus.FAILED, DLQCommandService.MAX_RETRY_COUNT, DLQStatus.RETRYING)
+        ).thenReturn(1)
         whenever(refundEventLogRepository.findByEventIdWithSteps(EVENT_ID)).thenReturn(finishedLog())
 
         val outcome = dlqCommandService.retry(MESSAGE_ID)

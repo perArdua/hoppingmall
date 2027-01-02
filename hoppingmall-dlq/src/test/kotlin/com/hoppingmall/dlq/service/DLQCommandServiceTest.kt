@@ -1,5 +1,7 @@
 package com.hoppingmall.dlq.service
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.event.AvroEventConverter
 import com.hoppingmall.dlq.domain.DLQMessage
 import com.hoppingmall.dlq.domain.DLQStatus
 import com.hoppingmall.dlq.domain.DeadLetterMessage
@@ -186,6 +188,24 @@ class DLQCommandServiceTest {
 
             assertFalse(result)
             assertEquals(DLQStatus.FAILED, dlqMessage.status)
+            verify(dlqMessagePublisher, never()).publish(any(), any(), any())
+        }
+
+        @Test
+        fun 재발행할_수_없는_메시지도_마지막_시도_시각을_남겨_토픽별_재처리의_앞자리를_차지하지_않는다() {
+            val service = DLQCommandService(
+                dlqMessageRepository, dlqMessagePublisher, dlqMetrics, AvroEventConverter(ObjectMapper())
+            )
+            val dlqMessage = createDLQMessage(id = 1L, value = """{"orderId":200}""", status = DLQStatus.FAILED)
+            whenever(dlqMessageRepository.findById(1L)).thenReturn(Optional.of(dlqMessage))
+            val before = System.currentTimeMillis()
+
+            val outcome = service.retry(1L)
+
+            assertEquals(DLQRetryOutcome.FAILED, outcome)
+            assertEquals(DLQStatus.FAILED, dlqMessage.status)
+            assertTrue(dlqMessage.lastRetryAt!! >= before)
+            verify(dlqMessageRepository).save(dlqMessage)
             verify(dlqMessagePublisher, never()).publish(any(), any(), any())
         }
 

@@ -134,6 +134,24 @@ class DLQDirectReprocessTest {
     }
 
     @Test
+    fun 자동_재시도를_다_쓴_FAILED_메시지도_관리자가_다시_돌리면_처리기가_처리한다() {
+        val id = saveFailure(kafkaService, CANCELLATION_GROUP)
+        dlqMessageRepository.save(
+            dlqMessageRepository.findByIdOrNull(id)!!.apply {
+                retryCount = DLQCommandService.MAX_RETRY_COUNT
+                markAsFailed("최대 재시도 후 실패")
+            }
+        )
+
+        val outcome = kafkaService.retry(id)
+
+        assertThat(outcome).isEqualTo(DLQRetryOutcome.SUCCEEDED)
+        assertThat(dlqMessageRepository.findByIdOrNull(id)!!.status).isEqualTo(DLQStatus.PROCESSED)
+        assertThat(cancellationReprocessor.received).containsExactly(VALUE)
+        assertThat(publisher.published).isEmpty()
+    }
+
+    @Test
     fun 처리기가_없는_소비_그룹의_실패는_지금처럼_원래_토픽으로_재발행한다() {
         val id = saveFailure(kafkaService, "statistics-compensation-service")
 
