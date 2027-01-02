@@ -109,12 +109,9 @@ class RefundCompletionConsumer(
         runStepOnce(event.eventId, eventLog, RefundEventLog.INVENTORY_RESTORED) {
             event.items.forEachIndexed { index, item ->
                 runStepOnce(event.eventId, eventLog, RefundEventLog.inventoryItemStep(index)) {
-                    val requestKey = inventoryRequestKey(event.refundId, item)
-                    if (requestKey == null) {
-                        inventoryCommandPort.increaseStock(item.productId, item.quantity)
-                    } else {
-                        inventoryCommandPort.increaseStock(item.productId, item.quantity, requestKey)
-                    }
+                    inventoryCommandPort.increaseStock(
+                        item.productId, item.quantity, requestKey(event.refundId, index, item)
+                    )
                 }
             }
         }
@@ -122,24 +119,17 @@ class RefundCompletionConsumer(
         runStepOnce(event.eventId, eventLog, RefundEventLog.STATS_UPDATED) {
             event.items.forEachIndexed { index, item ->
                 runStepOnce(event.eventId, eventLog, RefundEventLog.statsItemStep(index)) {
-                    val requestKey = inventoryRequestKey(event.refundId, item)?.let { "$it$STATS_REQUEST_KEY_SUFFIX" }
-                    incrementRefundStats(item, requestKey)
+                    incrementRefundStats(item, requestKey(event.refundId, index, item) + STATS_REQUEST_KEY_SUFFIX)
                 }
             }
         }
     }
 
-    private fun incrementRefundStats(item: RefundItemEvent, requestKey: String?) {
+    private fun incrementRefundStats(item: RefundItemEvent, requestKey: String) {
         val quantity = item.quantity.toLong()
         val productPrice = item.productPrice
         if (productPrice == null) {
-            if (requestKey == null) {
-                productStatisticsPort.incrementRefundStats(item.productId, quantity, item.refundPrice)
-            } else {
-                productStatisticsPort.incrementRefundStats(item.productId, quantity, item.refundPrice, requestKey)
-            }
-        } else if (requestKey == null) {
-            productStatisticsPort.incrementRefundStats(item.productId, quantity, item.refundPrice, productPrice)
+            productStatisticsPort.incrementRefundStats(item.productId, quantity, item.refundPrice, requestKey)
         } else {
             productStatisticsPort.incrementRefundStats(item.productId, quantity, item.refundPrice, productPrice, requestKey)
         }
@@ -163,8 +153,8 @@ class RefundCompletionConsumer(
         }
     }
 
-    private fun inventoryRequestKey(refundId: Long, item: RefundItemEvent): String? =
-        item.orderItemId?.let { "refund-$refundId-item-$it" }
+    private fun requestKey(refundId: Long, index: Int, item: RefundItemEvent): String =
+        item.orderItemId?.let { "refund-$refundId-item-$it" } ?: "refund-$refundId-line-$index"
 
     companion object {
         private const val STATS_REQUEST_KEY_SUFFIX = "-stat"

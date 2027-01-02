@@ -149,7 +149,9 @@ class GrpcServerErrorLogConfigTest {
     private fun errorsWhile(calls: (ManagedChannel) -> Unit): List<ILoggingEvent> {
         val rootLogger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
         val appender = ListAppender<ILoggingEvent>().apply { start() }
-        val channel = InProcessChannelBuilder.forName(SERVER_NAME).build()
+        val channel = InProcessChannelBuilder.forName(SERVER_NAME)
+            .intercept(InternalTokenClientInterceptor(COMMON_SCAN_TOKEN))
+            .build()
         rootLogger.addAppender(appender)
         try {
             calls(channel)

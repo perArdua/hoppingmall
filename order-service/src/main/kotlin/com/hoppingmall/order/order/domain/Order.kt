@@ -73,7 +73,7 @@ class Order private constructor(
     fun updateStatus(newStatus: OrderStatus) {
         val allowed = allowedTransitions[this.status] ?: emptySet()
         if (newStatus !in allowed) {
-            throw OrderInvalidStatusException()
+            throw OrderInvalidStatusException(this.status)
         }
         this.status = newStatus
         if (newStatus == OrderStatus.DELIVERED) {

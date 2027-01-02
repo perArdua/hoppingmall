@@ -4,10 +4,17 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.product.ProductServiceApplication
+import com.hoppingmall.product.internal.service.AppliedRequestKeyGuard
+import com.hoppingmall.product.inventory.service.HeldStockReader
+import com.hoppingmall.product.inventory.service.InventoryCommandService
+import com.hoppingmall.product.inventory.service.InventoryReservationQueue
 import com.hoppingmall.product.product.domain.repository.ProductImageRepository
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.product.service.ProductStatisticsCommandService
 import com.hoppingmall.product.product.service.ProductStockReader
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
@@ -15,6 +22,8 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration
@@ -57,6 +66,12 @@ class GrpcServerErrorLogRegistrationTest {
         .withBean(ProductRepository::class.java, Supplier { productRepository })
         .withBean(ProductImageRepository::class.java, Supplier { mock<ProductImageRepository>() })
         .withBean(ProductStockReader::class.java, Supplier { mock<ProductStockReader>() })
+        .withBean(InventoryCommandService::class.java, Supplier { mock<InventoryCommandService>() })
+        .withBean(InventoryReservationQueue::class.java, Supplier { reservationQueue() })
+        .withBean(HeldStockReader::class.java, Supplier { mock<HeldStockReader>() })
+        .withBean(AppliedRequestKeyGuard::class.java, Supplier { mock<AppliedRequestKeyGuard>() })
+        .withBean(ProductStatisticsCommandService::class.java, Supplier { mock<ProductStatisticsCommandService>() })
+        .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         .withInitializer { context -> scanGrpcServerBeans(context as BeanDefinitionRegistry) }
 
     @Test
@@ -65,11 +80,11 @@ class GrpcServerErrorLogRegistrationTest {
         whenever(productRepository.findNullableById(any())).thenThrow(failure)
 
         val errors = errorsWhile { channel ->
-            assertThat(statusOf { stub(channel).findProductById(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
+            assertEndsAsUnexpectedFailure { stub(channel).findProductById(REQUEST) }
         }
 
         assertThat(errors.map { it.formattedMessage }).containsExactly(
-            "UnhandledException: method=hoppingmall.product.ProductQueryService/FindProductById, status=UNKNOWN, message=연결 실패"
+            "UnhandledException: method=hoppingmall.product.ProductQueryService/FindProductById, status=INTERNAL, message=연결 실패"
         )
         assertThat(errors.map { it.throwableProxy.className })
             .containsOnly(DataAccessResourceFailureException::class.java.name)
@@ -110,6 +125,12 @@ class GrpcServerErrorLogRegistrationTest {
         ClassPathBeanDefinitionScanner(registry).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
         }.scan(*scanned)
+    }
+
+    private fun assertEndsAsUnexpectedFailure(call: () -> Any) {
+        val received = assertThrows<StatusRuntimeException> { call() }
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)).isEqualTo("S001")
     }
 
     private fun statusOf(call: () -> Any): Status.Code =

@@ -22,10 +22,14 @@ import org.springframework.boot.test.context.FilteredClassLoader
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.PropertySource
 
 @Configuration
 @ComponentScan("com.hoppingmall.common.grpc")
+@PropertySource("classpath:common-grpc-scan.properties")
 class CommonGrpcScanConfig
+
+const val COMMON_SCAN_TOKEN = "common-scan-token"
 
 @DisplayName("gRPC 서버 기동을 포함한 health와 준비 상태")
 @DisplayNameGeneration(ReplaceUnderscores::class)

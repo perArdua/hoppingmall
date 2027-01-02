@@ -45,8 +45,7 @@ class InternalOrderControllerTest {
     @BeforeEach
     fun setUp() {
         controller = InternalOrderController(
-            orderRepository,
-            refundRepository,
+            InternalOrderCloseService(orderRepository, refundRepository),
             InternalOrderQueryService(orderRepository, orderItemRepository, refundItemRepository)
         )
     }

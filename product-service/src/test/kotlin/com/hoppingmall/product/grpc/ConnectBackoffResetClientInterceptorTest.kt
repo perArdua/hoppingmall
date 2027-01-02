@@ -1,5 +1,7 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
+import com.hoppingmall.common.grpc.DeadlineClientInterceptor
 import io.grpc.Channel
 import io.grpc.ClientInterceptors
 import io.grpc.ManagedChannel
@@ -67,11 +69,11 @@ class ConnectBackoffResetClientInterceptorTest {
 
     @Test
     fun 모든_gRPC_클라이언트_주입에_재연결_대기_초기화_인터셉터가_있다() {
-        val clients = listOf(GrpcCartItemQueryAdapter::class, GrpcOrderItemQueryAdapter::class, GrpcOrderQueryAdapter::class, GrpcReservationLinkAdapter::class)
+        val clients = listOf(GrpcCartItemQueryAdapter::class, GrpcOrderItemQueryAdapter::class, GrpcOrderQueryAdapter::class, GrpcOrderTerminalCheckAdapter::class, GrpcReservationLinkAdapter::class)
             .flatMap { adapter -> adapter.java.declaredConstructors.flatMap { it.parameters.toList() } }
             .mapNotNull { it.getAnnotation(GrpcClient::class.java) }
 
-        assertThat(clients).hasSize(4)
+        assertThat(clients).hasSize(5)
         assertThat(clients).allSatisfy { client ->
             assertThat(client.interceptors.toList()).contains(ConnectBackoffResetClientInterceptor::class)
         }

@@ -10,10 +10,10 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -58,15 +58,16 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private lateinit var consumer: OrderCancellationResultConsumer
 
+    private val stockRestorationRecorder: StockRestorationRecorder = mock()
+
     @BeforeEach
     fun setUp() {
         jdbcTemplate.update("DELETE FROM saga_event_log_steps")
         jdbcTemplate.update("DELETE FROM saga_event_logs")
         consumer = OrderCancellationResultConsumer(
             orderRepository,
-            orderItemRepository,
             sagaEventLogRepository,
-            inventoryCommandPort,
+            stockRestorationRecorder, StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             TransactionTemplate(transactionManager),
@@ -75,18 +76,19 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 확정된_예약_취소_호출이_실패한_메시지가_다시_오면_확정된_예약_취소를_다시_부른다() {
+    fun 확정된_예약_취소_호출이_실패해도_메시지는_끝나고_다시_와도_다시_부르지_않는다() {
         val orderId = saveCancelRequestedOrder()
         doThrow(ResourceAccessException("product 연결 실패"))
             .doNothing()
             .whenever(inventoryCommandPort).cancelConfirmedReservations(any())
 
-        assertThatThrownBy { consumer.handleCancellationResult(completedMessage(orderId)) }
-            .isInstanceOf(ResourceAccessException::class.java)
+        assertThatCode { consumer.handleCancellationResult(completedMessage(orderId)) }
+            .doesNotThrowAnyException()
         assertThatCode { consumer.handleCancellationResult(completedMessage(orderId)) }
             .doesNotThrowAnyException()
 
-        verify(inventoryCommandPort, times(2)).cancelConfirmedReservations(listOf(RESERVATION_ID))
+        verify(stockRestorationRecorder, times(1)).record(orderId)
+        verify(inventoryCommandPort, times(1)).cancelConfirmedReservations(listOf(RESERVATION_ID))
         assertThat(sagaSteps()).containsExactlyInAnyOrder("LOCAL_COMPLETED", "REMOTE_COMPLETED")
     }
 
@@ -97,11 +99,10 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
             .doNothing()
             .whenever(inventoryCommandPort).cancelConfirmedReservations(any())
 
-        assertThatThrownBy { consumer.handleCancellationResult(completedMessage(orderId)) }
-            .isInstanceOf(ResourceAccessException::class.java)
+        consumer.handleCancellationResult(completedMessage(orderId))
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
-        assertThat(sagaSteps()).containsExactly("LOCAL_COMPLETED")
+        assertThat(sagaSteps()).containsExactlyInAnyOrder("LOCAL_COMPLETED", "REMOTE_COMPLETED")
         consumer.handleCancellationResult(completedMessage(orderId))
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)

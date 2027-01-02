@@ -1,12 +1,13 @@
 package com.hoppingmall.order.port
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.idempotency.IdempotencyConflictException
 import com.hoppingmall.idempotency.IdempotencyRequestContext
+import com.hoppingmall.order.order.dto.response.OrderShortStock
 import com.hoppingmall.order.order.exception.OrderBusyException
 import com.hoppingmall.order.order.exception.OrderOutOfStockException
 import org.springframework.stereotype.Component
-import org.springframework.web.client.HttpClientErrorException
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 @Component
 class OrderStockReservation(
@@ -16,21 +17,23 @@ class OrderStockReservation(
     fun reserveStock(items: List<Pair<Long, Int>>): Map<Long, String> =
         try {
             inventoryCommandPort.batchReserveStock(items)
-        } catch (e: HttpClientErrorException.BadRequest) {
-            if (productErrorCode(e) == PRODUCT_INSUFFICIENT_STOCK) throw OrderOutOfStockException()
-            throw e
-        } catch (e: HttpClientErrorException.TooManyRequests) {
+        } catch (e: InventorySoldOutException) {
+            throw OrderOutOfStockException(e.shortStocks.map(::seenByBuyer))
+        } catch (e: InventoryBusyException) {
             throw OrderBusyException()
-        } catch (e: HttpClientErrorException.Conflict) {
-            if (IdempotencyRequestContext.claimKey() != null) throw IdempotencyConflictException()
-            throw e
+        } catch (e: ReservationKeyConflictException) {
+            throw conflictSeenByBuyer(e)
+        } catch (e: InventoryRequestRefusedException) {
+            throw if (e.status == InventoryRefusalStatus.CONFLICT) conflictSeenByBuyer(e) else e
         }
 
-    private fun productErrorCode(e: HttpClientErrorException): String? =
-        runCatching { errorBodyReader.readTree(e.responseBodyAsString).path("code").textValue() }.getOrNull()
+    private fun seenByBuyer(short: ShortStock) = OrderShortStock(
+        productId = short.productId,
+        mayReturn = short.mayReturn,
+        heldQuantity = short.heldQuantity,
+        heldUntil = short.heldUntil?.let { LocalDateTime.ofInstant(it, ZoneId.systemDefault()) }
+    )
 
-    companion object {
-        private const val PRODUCT_INSUFFICIENT_STOCK = "INV002"
-        private val errorBodyReader = ObjectMapper()
-    }
+    private fun conflictSeenByBuyer(conflict: RuntimeException): RuntimeException =
+        if (IdempotencyRequestContext.claimKey() != null) IdempotencyConflictException() else conflict
 }

@@ -5,6 +5,10 @@ interface OrderTerminalCheckPort {
 
     data class TerminalCheck(
         val terminalReservationIds: List<String>,
-        val cancelledReservationIds: List<String>?
+        val cancelledReservationIds: List<String>
     )
+
+    companion object {
+        const val MAX_RESERVATION_IDS = 500
+    }
 }

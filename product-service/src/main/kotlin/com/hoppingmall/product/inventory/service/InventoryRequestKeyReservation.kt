@@ -23,6 +23,7 @@ class InventoryRequestKeyReservation(
     private val inventoryReservationRepository: InventoryReservationRepository,
     private val reservationGate: InventoryReservationGate,
     private val reservationAttempt: InventoryReservationAttempt,
+    private val bucketStockService: BucketStockService,
     meterRegistry: MeterRegistry,
     transactionManager: PlatformTransactionManager
 ) {
@@ -41,6 +42,11 @@ class InventoryRequestKeyReservation(
         .description("Reserves refused a permit that returned the same request key's in-progress reservations")
         .register(meterRegistry)
 
+    private val busySoldOutCounter = Counter.builder("inventory.reserve.sold_out")
+        .tag("reason", "busy")
+        .description("Reserves refused a permit that were answered insufficient stock from the committed bucket totals")
+        .register(meterRegistry)
+
     private val deadlockRetryCounter = Counter.builder("inventory.reserve.retried")
         .tag("reason", "deadlock")
         .description("Request key reserves rolled back by an InnoDB deadlock and run again")
@@ -57,19 +63,48 @@ class InventoryRequestKeyReservation(
                 } catch (e: DataIntegrityViolationException) {
                     replayAfterViolation(requestKey, items, e)
                 } catch (e: InventoryInsufficientStockException) {
-                    reserveTransaction.execute { findInProgress(requestKey, items, "재고 부족") } ?: throw e
+                    answerWaitingSoldOut(items)
+                    replayOrThrow(requestKey, items, e)
                 }
             }
         } catch (e: InventoryBusyException) {
-            replayAfterBusy(requestKey, items) ?: throw e
+            answerAfterBusy(requestKey, items, e)
         }
     }
 
-    private fun replayAfterBusy(requestKey: String, items: List<Pair<Long, Int>>): Map<Long, String>? {
+    fun replayOrThrow(requestKey: String, items: List<Pair<Long, Int>>, soldOut: InventoryInsufficientStockException): Map<Long, String> =
+        reserveTransaction.execute {
+            replayInProgress(inventoryReservationRepository.findByRequestKey(requestKey), requestKey, items, "재고 부족")
+        } ?: throw soldOut
+
+    private fun answerWaitingSoldOut(items: List<Pair<Long, Int>>) {
+        val waiting = reservationGate.waitingFor(items.map { it.first })
+        if (waiting.isEmpty()) return
+        runCatching { bucketStockService.committedStocks(waiting.flatMap { it.productIds }) }
+            .onSuccess { stocks -> reservationGate.answerSoldOut(waiting.filter { it.needsMoreThan(stocks) }) }
+            .onFailure { log.warn("기다리는 예약에 재고 부족을 알리지 못함: productIds={}", items.map { it.first }, it) }
+    }
+
+    fun answerAfterBusy(requestKey: String, items: List<Pair<Long, Int>>, busy: InventoryBusyException): Map<Long, String> {
         reservationGate.awaitInFlight(requestKey, busyReplayWaitMs())
-        val replayed = reserveTransaction.execute { findInProgress(requestKey, items, "허가 초과") } ?: return null
-        busyReplayCounter.increment()
-        return replayed
+        return answerWithoutPermit(requestKey, items) ?: throw busy
+    }
+
+    fun answerWithoutPermit(requestKey: String, items: List<Pair<Long, Int>>): Map<Long, String>? {
+        var soldOut = false
+        val replayed = reserveTransaction.execute {
+            val stockShort = bucketStockService.isSoldOut(items)
+            val existing = inventoryReservationRepository.findByRequestKey(requestKey)
+            soldOut = stockShort && existing.all { it.status in CLOSED }
+            replayInProgress(existing, requestKey, items, "허가 초과")
+        }
+        if (replayed != null) {
+            busyReplayCounter.increment()
+            return replayed
+        }
+        if (!soldOut) return null
+        busySoldOutCounter.increment()
+        throw InventoryInsufficientStockException()
     }
 
     private fun busyReplayWaitMs(now: Long = System.currentTimeMillis()): Long {
@@ -127,8 +162,12 @@ class InventoryRequestKeyReservation(
         return replay(existing, items)
     }
 
-    private fun findInProgress(requestKey: String, items: List<Pair<Long, Int>>, reason: String): Map<Long, String>? {
-        val existing = inventoryReservationRepository.findByRequestKey(requestKey)
+    private fun replayInProgress(
+        existing: List<InventoryReservation>,
+        requestKey: String,
+        items: List<Pair<Long, Int>>,
+        reason: String
+    ): Map<Long, String>? {
         if (existing.isEmpty() || existing.any { it.status !in REPLAYABLE }) return null
         val replayed = replay(existing, items)
         log.info("{} 뒤 같은 요청 키의 진행 중 예약을 돌려줌: requestKey={}, count={}", reason, requestKey, replayed.size)

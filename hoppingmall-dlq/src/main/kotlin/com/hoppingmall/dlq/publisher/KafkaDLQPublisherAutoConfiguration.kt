@@ -1,5 +1,6 @@
 package com.hoppingmall.dlq.publisher
 
+import com.hoppingmall.common.shutdown.ShutdownBudget
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
 import org.apache.kafka.clients.CommonClientConfigs
@@ -34,6 +35,7 @@ class KafkaDLQPublisherAutoConfiguration : DisposableBean {
         val producerFactory = DefaultKafkaProducerFactory<String, Any>(
             republishProducerConfig(consumerFactory.configurationProperties)
         )
+        producerFactory.setPhysicalCloseTimeout(ShutdownBudget.PRODUCER_CLOSE.toSeconds().toInt())
         republishProducerFactory = producerFactory
         return KafkaDLQMessagePublisher(KafkaTemplate(producerFactory))
     }

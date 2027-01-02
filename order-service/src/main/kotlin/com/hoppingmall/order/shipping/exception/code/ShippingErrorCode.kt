@@ -14,4 +14,5 @@ enum class ShippingErrorCode(
     SHIPPING_ACCESS_DENIED("SHP004", "주문의 구매자·판매자·관리자만 배송 정보에 접근할 수 있습니다.", HttpStatus.FORBIDDEN),
     SHIPPING_RECIPIENT_NOT_ALLOWED("SHP005", "배송지가 있는 주문의 배송 등록에는 받는 사람 값을 보낼 수 없습니다.", HttpStatus.BAD_REQUEST),
     SHIPPING_SELF_ORDER("SHP006", "자기 주문의 배송은 등록하거나 바꿀 수 없습니다.", HttpStatus.FORBIDDEN),
+    SHIPPING_ORDER_REFUNDED("SHP007", "전체 환불된 주문이라 배송할 수 없습니다.", HttpStatus.CONFLICT),
 }

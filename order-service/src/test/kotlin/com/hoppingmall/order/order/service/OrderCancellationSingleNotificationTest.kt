@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -120,7 +121,7 @@ class OrderCancellationSingleNotificationTest {
         val order = orderOf(OrderStatus.PAYING, OrderStatus.PAID)
         stubOrder(order)
         val consumer = OrderSagaConsumer(
-            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
+            sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher, objectMapper, mock<KafkaEventMapper>(), transactionTemplate, mock<SagaCompensationMetrics>()
         )
 
@@ -143,8 +144,8 @@ class OrderCancellationSingleNotificationTest {
         whenever(orderRepository.findByStatusAndUpdatedAtBefore(eq(OrderStatus.CANCEL_REQUESTED), any(), any())).thenReturn(listOf(order))
         whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenReturn(payment("CANCELLED"))
         val scheduler = OrderTimeoutScheduler(
-            orderRepository, orderItemRepository, mock<OrderCommandService>(), paymentQueryPort,
-            inventoryCommandPort, transactionalEventPublisher, transactionTemplate
+            orderRepository, mock<OrderCommandService>(), paymentQueryPort,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher, transactionTemplate
         )
 
         scheduler.checkTimedOutOrders()
@@ -158,8 +159,8 @@ class OrderCancellationSingleNotificationTest {
     }
 
     private fun cancellationResultConsumer() = OrderCancellationResultConsumer(
-        orderRepository, orderItemRepository, sagaEventLogRepository,
-        inventoryCommandPort, transactionalEventPublisher,
+        orderRepository, sagaEventLogRepository,
+        mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), transactionalEventPublisher,
         objectMapper, transactionTemplate, paymentQueryPort
     )
 

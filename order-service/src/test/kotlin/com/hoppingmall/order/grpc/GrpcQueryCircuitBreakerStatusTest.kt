@@ -149,6 +149,30 @@ class GrpcQueryCircuitBreakerStatusTest {
     }
 
     @Test
+    fun 한_상품의_조회가_기한을_넘기면_두_번째_요청에서_서킷이_열려_멀쩡한_다른_상품의_조회도_보내지_않고_거절된다() {
+        productService.timedOutProductId = SLOW_PRODUCT_ID
+
+        assertThat(catchThrowable { productQueryAdapter.findProductById(SLOW_PRODUCT_ID) }.cause)
+            .isInstanceOf(StatusRuntimeException::class.java)
+        assertThat(productQuery().state).isEqualTo(CircuitBreaker.State.CLOSED)
+        assertThat(productQueryAdapter.findProductById(PRODUCT_ID)!!.id).isEqualTo(PRODUCT_ID)
+
+        assertThat(catchThrowable { productQueryAdapter.findProductById(SLOW_PRODUCT_ID) })
+            .isInstanceOf(ProductQueryUnavailableException::class.java)
+        assertThat(productQuery().state).isEqualTo(CircuitBreaker.State.OPEN)
+
+        val servedBefore = productService.calls.get()
+        val single = catchThrowable { productQueryAdapter.findProductById(PRODUCT_ID) }
+        val list = catchThrowable { productQueryAdapter.findProductsByIds(listOf(PRODUCT_ID)) }
+
+        assertThat(single).isInstanceOf(ProductQueryUnavailableException::class.java)
+        assertThat(single.cause).isInstanceOf(CallNotPermittedException::class.java)
+        assertThat(list).isInstanceOf(ProductQueryUnavailableException::class.java)
+        assertThat(list.cause).isInstanceOf(CallNotPermittedException::class.java)
+        assertThat(productService.calls.get()).isEqualTo(servedBefore)
+    }
+
+    @Test
     fun 반쯤_열린_서킷에서_없는_상품_조회는_확인_호출로_세지_않고_있는_상품_조회_세_번이_서킷을_닫는다() {
         productQuery().transitionToOpenState()
         productQuery().transitionToHalfOpenState()
@@ -228,14 +252,19 @@ class GrpcQueryCircuitBreakerStatusTest {
         @Volatile
         var failure: Status? = null
 
+        @Volatile
+        var timedOutProductId: Long? = null
+
         fun reset() {
             calls.set(0)
             failure = null
+            timedOutProductId = null
         }
 
         override fun findProductById(request: ProductIdRequest, responseObserver: StreamObserver<ProductResponse>) {
             calls.incrementAndGet()
-            val failed = failure ?: Status.NOT_FOUND.takeIf { request.productId != PRODUCT_ID }
+            val failed = failure ?: Status.DEADLINE_EXCEEDED.takeIf { request.productId == timedOutProductId }
+                ?: Status.NOT_FOUND.takeIf { request.productId != PRODUCT_ID }
             if (failed != null) {
                 responseObserver.onError(failed.asRuntimeException())
                 return
@@ -368,6 +397,7 @@ class GrpcQueryCircuitBreakerStatusTest {
         private const val PAYMENT_QUERY = "payment-query"
         private const val PRODUCT_ID = 1L
         private const val MISSING_PRODUCT_ID = 404L
+        private const val SLOW_PRODUCT_ID = 2L
         private const val ORDER_ID = 10L
         private const val PAYMENT_ID = 20L
 

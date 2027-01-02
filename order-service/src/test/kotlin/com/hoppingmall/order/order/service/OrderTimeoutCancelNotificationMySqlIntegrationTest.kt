@@ -10,12 +10,13 @@ import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
+import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.support.MySqlJpaTestSupport
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
@@ -34,10 +35,8 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.web.client.RestTemplateBuilder
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.RestTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -53,8 +52,6 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
-
-    private val restTemplate: RestTemplate = mock()
 
     private val paymentQueryStub: PaymentQueryServiceGrpc.PaymentQueryServiceBlockingStub = mock()
 
@@ -121,10 +118,6 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
     }
 
     private fun newScheduler(): OrderTimeoutScheduler {
-        val restTemplateBuilder: RestTemplateBuilder = mock()
-        whenever(restTemplateBuilder.connectTimeout(any())).thenReturn(restTemplateBuilder)
-        whenever(restTemplateBuilder.readTimeout(any())).thenReturn(restTemplateBuilder)
-        whenever(restTemplateBuilder.build()).thenReturn(restTemplate)
         val transactionTemplate = TransactionTemplate(transactionManager)
         val orderCommandService = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, mock<CartItemRepository>(),
@@ -133,18 +126,17 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort,
-                HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
+                mock<PaymentCommandPort>(),
                 transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
             ),
             OrderCreationCheck(mock<CartItemRepository>(), mock<ProductQueryPort>())
         )
         return OrderTimeoutScheduler(
             orderRepository,
-            orderItemRepository,
             orderCommandService,
             GrpcPaymentQueryAdapter(paymentQueryStub),
-            inventoryCommandPort,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             transactionTemplate
         )
@@ -197,6 +189,5 @@ class OrderTimeoutCancelNotificationMySqlIntegrationTest : MySqlJpaTestSupport()
 
     companion object {
         private const val BUYER_ID = 10L
-        private const val PAYMENT_URL = "http://localhost:8085"
     }
 }

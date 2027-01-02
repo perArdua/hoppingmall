@@ -17,6 +17,7 @@ import com.hoppingmall.order.refund.dto.request.RefundCreateRequest
 import com.hoppingmall.order.refund.dto.request.RefundItemRequest
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
+import com.hoppingmall.order.support.confirmedStockWindow
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -91,7 +92,7 @@ class RefundDuplicateItemRequestTest {
         service = RefundCommandServiceImpl(
             refundRepository, refundItemRepository, orderRepository,
             orderItemRepository, paymentQueryPort, shippingRepository,
-            refundEventPublisher, transactionTemplate
+            refundEventPublisher, confirmedStockWindow(), transactionTemplate
         )
     }
 

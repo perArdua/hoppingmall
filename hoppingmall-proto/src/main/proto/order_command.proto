@@ -1,0 +1,22 @@
+syntax = "proto3";
+package hoppingmall.order;
+option java_package = "com.hoppingmall.order.grpc";
+option java_multiple_files = true;
+
+service OrderCommandService {
+  rpc CloseOrder (CloseOrderRequest) returns (CloseOrderResponse);
+}
+
+message CloseOrderRequest { int64 order_id = 1; }
+message CloseOrderResponse {
+  message Closed { bool already = 1; }
+  message NoOrder {}
+  message RefundIncomplete {}
+  message NotClosable { string status = 1; }
+  oneof outcome {
+    Closed closed = 1;
+    NoOrder no_order = 2;
+    RefundIncomplete refund_incomplete = 3;
+    NotClosable not_closable = 4;
+  }
+}

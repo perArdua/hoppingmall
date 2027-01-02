@@ -1,15 +1,20 @@
 package com.hoppingmall.payment.port
 
+import com.hoppingmall.common.grpc.GrpcClientCallConfig
+import com.hoppingmall.common.grpc.GrpcClientRequestContextConfig
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.order.grpc.OrderSummaryResponse
 import com.hoppingmall.payment.grpc.GrpcOrderSummaryQueryAdapter
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
+import com.hoppingmall.payment.payment.service.PaymentCommandService
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration
 import net.devh.boot.grpc.client.channelfactory.GrpcChannelFactory
@@ -242,7 +247,11 @@ class GrpcOrderSummaryQueryPortContractTest : OrderSummaryQueryPortContract() {
 
         private fun registerGrpcBeans(context: GenericApplicationContext) {
             context.registerBean(OpenTelemetry::class.java, Supplier { OpenTelemetry.noop() })
+            context.registerBean(GrpcClientRequestContextConfig::class.java, Supplier { GrpcClientRequestContextConfig() })
+            context.registerBean(GrpcClientCallConfig::class.java, Supplier { GrpcClientCallConfig() })
             context.registerBean(PaymentRepository::class.java, Supplier { mock<PaymentRepository>() })
+            context.registerBean(PaymentCommandService::class.java, Supplier { mock<PaymentCommandService>() })
+            context.registerBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
             ClassPathBeanDefinitionScanner(context).apply {
                 addExcludeFilter(RegexPatternTypeFilter(Pattern.compile(".*Test\\$.*")))
             }.scan(GrpcOrderSummaryQueryAdapter::class.java.packageName)

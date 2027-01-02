@@ -4,9 +4,12 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.hoppingmall.common.grpc.GrpcErrorTrailers
 import com.hoppingmall.common.grpc.GrpcServerErrorLogInterceptor
+import com.hoppingmall.common.grpc.InternalTokenServerInterceptor
 import com.hoppingmall.order.OrderServiceApplication
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
+import com.hoppingmall.order.internal.InternalOrderCloseService
 import com.hoppingmall.order.internal.InternalOrderQueryService
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
@@ -18,6 +21,8 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.stub.MetadataUtils
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerAutoConfiguration
 import net.devh.boot.grpc.server.autoconfigure.GrpcServerFactoryAutoConfiguration
@@ -64,6 +69,8 @@ class GrpcServerErrorLogRegistrationTest {
         .withBean(ShippingRepository::class.java, Supplier { mock<ShippingRepository>() })
         .withBean(CartItemRepository::class.java, Supplier { mock<CartItemRepository>() })
         .withBean(ReservationFence::class.java, Supplier { mock<ReservationFence>() })
+        .withBean(InternalOrderCloseService::class.java, Supplier { mock<InternalOrderCloseService>() })
+        .withBean(MeterRegistry::class.java, Supplier { SimpleMeterRegistry() })
         .withInitializer { context -> scanGrpcServerBeans(context as BeanDefinitionRegistry) }
 
     @Test
@@ -73,13 +80,13 @@ class GrpcServerErrorLogRegistrationTest {
         whenever(orderItemRepository.findByOrderId(any())).thenThrow(failure)
 
         val errors = errorsWhile { channel ->
-            assertThat(statusOf { stub(channel).getOrderSummary(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
-            assertThat(statusOf { stub(channel).findOrderItemsByOrderId(REQUEST) }).isEqualTo(Status.Code.UNKNOWN)
+            assertEndsAsUnexpectedFailure { stub(channel).getOrderSummary(REQUEST) }
+            assertEndsAsUnexpectedFailure { stub(channel).findOrderItemsByOrderId(REQUEST) }
         }
 
         assertThat(errors.map { it.formattedMessage }).containsExactly(
-            "UnhandledException: method=hoppingmall.order.OrderQueryService/GetOrderSummary, status=UNKNOWN, message=연결 실패",
-            "UnhandledException: method=hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId, status=UNKNOWN, message=연결 실패"
+            "UnhandledException: method=hoppingmall.order.OrderQueryService/GetOrderSummary, status=INTERNAL, message=연결 실패",
+            "UnhandledException: method=hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId, status=INTERNAL, message=연결 실패"
         )
         assertThat(errors.map { it.throwableProxy.className })
             .containsOnly(DataAccessResourceFailureException::class.java.name)
@@ -120,6 +127,12 @@ class GrpcServerErrorLogRegistrationTest {
         ClassPathBeanDefinitionScanner(registry).apply {
             addExcludeFilter { reader, _ -> !GRPC_SERVER_CLASS.matches(reader.classMetadata.className) }
         }.scan(*scanned)
+    }
+
+    private fun assertEndsAsUnexpectedFailure(call: () -> Any) {
+        val received = assertThrows<StatusRuntimeException> { call() }
+        assertThat(received.status.code).isEqualTo(Status.Code.INTERNAL)
+        assertThat(received.trailers!!.get(GrpcErrorTrailers.ERROR_CODE)).isEqualTo("S001")
     }
 
     private fun statusOf(call: () -> Any): Status.Code =

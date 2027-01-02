@@ -76,10 +76,6 @@ management:
     circuitbreakers:
       enabled: true
 
-services:
-  order-service:
-    url: http://localhost:8084
-
 file:
   upload:
     max-file-size: 5242880

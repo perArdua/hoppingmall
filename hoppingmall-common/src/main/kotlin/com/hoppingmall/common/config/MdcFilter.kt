@@ -54,9 +54,6 @@ class MdcFilter @Autowired constructor(
         }
     }
 
-    private fun isValidTraceId(traceId: String?): Boolean =
-        traceId != null && traceId.length in 1..64 && traceId.matches(TRACE_ID_PATTERN)
-
     private fun generateTraceId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
     companion object {
@@ -69,5 +66,8 @@ class MdcFilter @Autowired constructor(
         const val GLOBAL_TRACE_ID_KEY = "globalTraceId"
         const val GLOBAL_TRACE_ID_HEADER = "X-Global-Trace-Id"
         private val TRACE_ID_PATTERN = Regex("[a-zA-Z0-9\\-]+")
+
+        internal fun isValidTraceId(traceId: String?): Boolean =
+            traceId != null && traceId.length in 1..64 && traceId.matches(TRACE_ID_PATTERN)
     }
 }

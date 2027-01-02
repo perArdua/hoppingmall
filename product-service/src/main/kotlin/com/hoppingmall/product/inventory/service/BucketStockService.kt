@@ -102,9 +102,19 @@ class BucketStockService(
 
     fun restore(productId: Long, quantity: Int) {
         if (quantity <= 0) return
-        val smallest = lockAll(productId).minWith(compareBy({ it.stockQuantity }, { it.bucketNo }))
-        inventoryBucketLocker.increase(productId, smallest.bucketNo, quantity)
+        val smallestFirst = readBuckets(productId).sortedWith(SMALLEST_FIRST)
+        val bucketNo = if (smallestFirst.isEmpty()) {
+            lockAll(productId).minWith(SMALLEST_FIRST).bucketNo
+        } else {
+            smallestFirst.firstOrNull { inventoryBucketLocker.lockNowait(productId, it.bucketNo) is BucketLock.Acquired }?.bucketNo
+                ?: smallestFirst.first().bucketNo
+        }
+        if (inventoryBucketLocker.increase(productId, bucketNo, quantity) == 0) throw InventoryNotFoundException()
     }
+
+    private fun readBuckets(productId: Long): List<LockedBucket> =
+        inventoryBucketRepository.findStocks(productId, bucketNos)
+            .map { LockedBucket((it[0] as Number).toInt(), (it[1] as Number).toInt()) }
 
     fun replaceTotal(productId: Long, expectedTotal: Int, total: Int): Boolean {
         val buckets = lockAll(productId)
@@ -121,6 +131,16 @@ class BucketStockService(
         if (productIds.isEmpty()) return emptyMap()
         return inventoryBucketRepository.sumStockByProductIds(productIds, bucketNos)
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toInt() }
+    }
+
+    fun committedStocks(productIds: Collection<Long>): Map<Long, Long> =
+        inventoryBucketRepository
+            .sumStockOfCompleteBuckets(productIds.distinct(), bucketNos, bucketCount.toLong())
+            .associate { (it[0] as Number).toLong() to (it[1] as Number).toLong() }
+
+    fun isSoldOut(items: List<Pair<Long, Int>>): Boolean {
+        val totals = committedStocks(items.map { it.first })
+        return items.any { (productId, quantity) -> totals[productId]?.let { it < quantity } ?: false }
     }
 
     fun createBucketsIfMissing(productId: Long): Boolean = inventoryBucketLocker.createFromInventory(productId, bucketCount)
@@ -163,5 +183,6 @@ class BucketStockService(
 
     companion object {
         const val MODE_BUCKET = "bucket"
+        private val SMALLEST_FIRST = compareBy<LockedBucket>({ it.stockQuantity }, { it.bucketNo })
     }
 }

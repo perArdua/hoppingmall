@@ -8,6 +8,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
@@ -47,6 +48,9 @@ class ShippingCommandServiceImplTest {
 
     @Mock
     private lateinit var orderItemRepository: OrderItemRepository
+
+    @Mock
+    private lateinit var refundRepository: RefundRepository
 
     @Mock
     private lateinit var transactionalEventPublisher: TransactionalEventPublisher

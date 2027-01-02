@@ -51,11 +51,34 @@ class BucketStockSumReadRangeMySqlIntegrationTest : MySqlIntegrationTestSupport(
         assertReadsOnlyRequestedBuckets(rowsExamined)
     }
 
+    @Test
+    fun 허가를_못_얻은_예약의_재고_확인은_버킷_표_전체를_읽지_않고_버킷을_잠그지_않는다() {
+        val items = listOf(PRODUCT_BASE + 3, PRODUCT_BASE + 250, PRODUCT_BASE + 499).map { it to BUCKETS * STOCK_PER_BUCKET + 1 }
+
+        val (result, rowsExamined) = readingRows { bucketStockService.isSoldOut(items) to lockedBucketRows() }
+
+        assertThat(result).isEqualTo(true to 0L)
+        assertReadsOnlyRequestedBuckets(rowsExamined)
+    }
+
+    @Test
+    fun 재고_복원은_버킷_표_전체를_읽지_않는다() {
+        val (_, rowsExamined) = readingRows { bucketStockService.restore(PRODUCT_BASE + 250, 1) }
+
+        assertReadsOnlyRequestedBuckets(rowsExamined)
+    }
+
     private fun assertReadsOnlyRequestedBuckets(rowsExamined: Long) {
         assertThat(rowsExamined)
             .withFailMessage { "버킷 합 조회가 읽은 행 ${rowsExamined}개(버킷 표 ${PRODUCTS * BUCKETS}행, 한도 ${READ_LIMIT}행)" }
             .isBetween(1L, READ_LIMIT)
     }
+
+    private fun lockedBucketRows(): Long =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM performance_schema.data_locks WHERE OBJECT_SCHEMA = DATABASE() AND THREAD_ID = PS_CURRENT_THREAD_ID()",
+            Long::class.java
+        )!!
 
     private fun <T : Any> readingRows(read: () -> T): Pair<T, Long> =
         transactionTemplate.execute {

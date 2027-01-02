@@ -1,5 +1,6 @@
 package com.hoppingmall.order.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
@@ -59,17 +60,17 @@ class GrpcPaymentQueryAdapter(
             null
         }
 
-    private fun findByOrderIdFallback(orderId: Long, e: Exception): PaymentInfo? {
+    fun findByOrderIdFallback(orderId: Long, e: Exception): PaymentInfo? {
         log.warn("CB fallback: 결제 조회 실패 orderId=$orderId", e)
         throw PaymentQueryUnavailableException("결제 조회 실패 orderId=$orderId", e)
     }
 
-    private fun findByOrderIdOrThrowIfUnavailableFallback(orderId: Long, e: Exception): PaymentInfo? {
+    fun findByOrderIdOrThrowIfUnavailableFallback(orderId: Long, e: Exception): PaymentInfo? {
         log.warn("CB fallback: 결제 조회 불가 orderId=$orderId", e)
         throw PaymentQueryUnavailableException("결제 조회 실패 orderId=$orderId", e)
     }
 
-    private fun findByIdFallback(paymentId: Long, e: Exception): PaymentInfo? {
+    fun findByIdFallback(paymentId: Long, e: Exception): PaymentInfo? {
         log.warn("CB fallback: 결제 조회 실패 paymentId=$paymentId", e)
         throw PaymentQueryUnavailableException("결제 조회 실패 paymentId=$paymentId", e)
     }

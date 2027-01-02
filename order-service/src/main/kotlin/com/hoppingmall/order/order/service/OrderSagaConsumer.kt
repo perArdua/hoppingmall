@@ -25,6 +25,8 @@ class OrderSagaConsumer(
     private val orderRepository: OrderRepository,
     private val orderItemRepository: OrderItemRepository,
     private val inventoryCommandPort: InventoryCommandPort,
+    private val stockRestorationRecorder: StockRestorationRecorder,
+    private val stockRestorationDelivery: StockRestorationDelivery,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val objectMapper: ObjectMapper,
     private val kafkaEventMapper: KafkaEventMapper,
@@ -33,7 +35,7 @@ class OrderSagaConsumer(
 ) {
     private val logger = LoggerFactory.getLogger(OrderSagaConsumer::class.java)
 
-    private enum class RemoteDecision { CONFIRM, TIMEOUT_OWNED, ORDER_CANCELLED, ORDER_CANCELLING }
+    private enum class RemoteDecision { CONFIRM, TIMEOUT_OWNED, ORDER_CANCELLED }
 
     @KafkaListener(topics = [KafkaTopics.PAYMENT], groupId = OrderConsumerGroups.ORDER_SAGA)
     fun handlePaymentCompleted(message: String) {
@@ -129,13 +131,7 @@ class OrderSagaConsumer(
             return
         }
 
-        val confirmed = try {
-            reservationIds.isEmpty() || inventoryCommandPort.confirmReservations(reservationIds)
-        } catch (e: Exception) {
-            logger.error("재고 확정 실패, 보상 처리: orderId=${event.orderId}", e)
-            false
-        }
-
+        val confirmed = reservationIds.isEmpty() || inventoryCommandPort.confirmReservations(reservationIds)
         if (!confirmed) {
             compensateFailedConfirmation(eventId, event)
             return
@@ -156,53 +152,38 @@ class OrderSagaConsumer(
         val log = sagaEventLogRepository.findByEventId(eventId)
         if (log != null && log.isTimeoutClaimed()) return RemoteDecision.TIMEOUT_OWNED
 
-        val decision = when (orderRepository.findByIdOrNull(orderId)?.status) {
-            OrderStatus.CANCELLED -> RemoteDecision.ORDER_CANCELLED
-            OrderStatus.CANCEL_REQUESTED, OrderStatus.CANCEL_FAILED -> RemoteDecision.ORDER_CANCELLING
-            else -> RemoteDecision.CONFIRM
-        }
-        if (markConfirmed && decision == RemoteDecision.CONFIRM) {
+        if (orderRepository.findByIdOrNull(orderId)?.status == OrderStatus.CANCELLED) return RemoteDecision.ORDER_CANCELLED
+
+        if (markConfirmed) {
             log!!.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
             sagaEventLogRepository.save(log)
         }
-        return decision
+        return RemoteDecision.CONFIRM
     }
 
     private fun skipConfirmation(eventId: String, event: PaymentCompletedEvent, reservationIds: List<String>, decision: RemoteDecision) {
-        when (decision) {
-            RemoteDecision.TIMEOUT_OWNED -> {
-                logger.warn("타임아웃 보상이 맡은 주문의 결제 완료, 재고 확정 생략: orderId=${event.orderId}")
-                return
-            }
-            RemoteDecision.ORDER_CANCELLED -> {
-                if (reservationIds.isNotEmpty()) {
-                    inventoryCommandPort.cancelReservations(reservationIds)
-                    inventoryCommandPort.cancelConfirmedReservations(reservationIds)
-                }
-            }
-            RemoteDecision.ORDER_CANCELLING -> {
-                if (reservationIds.isNotEmpty()) {
-                    inventoryCommandPort.cancelReservations(reservationIds)
-                }
-            }
-            RemoteDecision.CONFIRM -> return
+        if (decision == RemoteDecision.TIMEOUT_OWNED) {
+            logger.warn("타임아웃 보상이 맡은 주문의 결제 완료, 재고 확정 생략: orderId=${event.orderId}")
+            return
+        }
+        if (reservationIds.isNotEmpty()) {
+            inventoryCommandPort.cancelReservations(reservationIds)
+            inventoryCommandPort.cancelConfirmedReservations(reservationIds)
         }
 
         transactionTemplate.execute {
             val log = sagaEventLogRepository.findByEventId(eventId)!!
             log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
             sagaEventLogRepository.save(log)
-            if (decision == RemoteDecision.ORDER_CANCELLED) {
-                requestLatePaymentCancellation(event)
-            }
+            requestLatePaymentCancellation(event)
         }
-        logger.warn("취소됐거나 취소 중인 주문의 결제 완료, 재고 확정 생략: orderId=${event.orderId}, decision=$decision")
+        logger.warn("취소된 주문의 결제 완료, 재고 확정 생략: orderId=${event.orderId}")
     }
 
     fun compensateFailedConfirmation(eventId: String, event: PaymentCompletedEvent) {
         sagaCompensationMetrics.recordTriggered()
         val startTime = System.currentTimeMillis()
-        restoreReservationsBeforeCancel(event.orderId)
+        var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(event.orderId)
             val log = sagaEventLogRepository.findByEventId(eventId)
@@ -218,10 +199,18 @@ class OrderSagaConsumer(
                 logger.warn("결제 완료 상태가 아닌 주문, 확정 실패 역보상 생략: orderId=${event.orderId}, status=${order.status}")
                 return@execute false
             }
+            if (log != null && !log.isStockConfirmationOpen() && orderRepository.hasCompletedRefund(event.orderId)) {
+                log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+                sagaEventLogRepository.save(log)
+                sagaCompensationMetrics.recordSkippedForRefund()
+                logger.warn("재고 확정을 더 기다리지 않는 주문에 끝난 환불이 있어 확정 실패 역보상 생략: orderId=${event.orderId}")
+                return@execute false
+            }
             order.updateStatus(OrderStatus.CANCEL_REQUESTED)
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(event.orderId)
+            restorationRecorded = stockRestorationRecorder.recordForSagaCancel(event.orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -246,29 +235,10 @@ class OrderSagaConsumer(
         } ?: false
 
         if (compensated) {
+            if (restorationRecorded) stockRestorationDelivery.deliverNow(event.orderId)
             sagaCompensationMetrics.recordSuccess()
             sagaCompensationMetrics.recordRecoveryTime(System.currentTimeMillis() - startTime)
             logger.warn("재고 확정 실패로 주문 취소 + 결제 역보상 요청: orderId=${event.orderId}")
-        }
-    }
-
-    private fun restoreReservationsBeforeCancel(orderId: Long) {
-        val order = orderRepository.findByIdOrNull(orderId) ?: return
-        if (order.status != OrderStatus.PAID || !order.isCancellable()) return
-        val reservationIds = orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
-        if (reservationIds.isEmpty()) return
-        inventoryCommandPort.cancelReservations(reservationIds)
-        inventoryCommandPort.cancelConfirmedReservations(reservationIds)
-    }
-
-    private fun restoreCancelledPaidOrder(orderId: Long, reservationIds: List<String>) {
-        if (reservationIds.isNotEmpty()) {
-            inventoryCommandPort.cancelReservations(reservationIds)
-            inventoryCommandPort.cancelConfirmedReservations(reservationIds)
-            return
-        }
-        orderItemRepository.findByOrderId(orderId).forEach { item ->
-            inventoryCommandPort.increaseStock(item.productId, item.quantity)
         }
     }
 
@@ -298,34 +268,48 @@ class OrderSagaConsumer(
         sagaCompensationMetrics.recordTriggered()
         val startTime = System.currentTimeMillis()
 
-        val reservationIds = if (existingLog == null || !existingLog.isStepCompleted(SagaEventLog.LOCAL_COMPLETED)) {
-            executeCompensationLocalPhase(eventId, orderId, eventType)
+        val cancelled = if (existingLog == null || !existingLog.isStepCompleted(SagaEventLog.LOCAL_COMPLETED)) {
+            cancelOrderForCompensation(eventId, orderId, eventType)
         } else {
-            reconstructReservationIds(orderId)
+            recordRestorationOfCancelledOrder(orderId, existingLog)
         }
 
-        if (reservationIds == null) return
+        if (!cancelled) return
 
-        executeCompensationRemotePhase(eventId, orderId, reservationIds, startTime)
+        stockRestorationDelivery.deliverNow(orderId)
+
+        sagaCompensationMetrics.recordSuccess()
+        sagaCompensationMetrics.recordRecoveryTime(System.currentTimeMillis() - startTime)
+        logger.info("결제 보상 처리 완료 (재고 복원 기록 + 주문 CANCELLED): orderId=$orderId")
     }
 
-    private fun executeCompensationLocalPhase(eventId: String, orderId: Long, eventType: String?): List<String>? {
+    private fun recordRestorationOfCancelledOrder(orderId: Long, existingLog: SagaEventLog): Boolean {
+        transactionTemplate.execute {
+            orderRepository.lockById(orderId)
+            stockRestorationRecorder.record(orderId)
+            existingLog.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+            sagaEventLogRepository.save(existingLog)
+        }
+        return true
+    }
+
+    private fun cancelOrderForCompensation(eventId: String, orderId: Long, eventType: String?): Boolean {
         return transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val order = orderRepository.findByIdOrNull(orderId)
             if (order == null) {
                 logger.error("주문을 찾을 수 없음: orderId=$orderId")
-                return@execute null
+                return@execute false
             }
 
             val log = SagaEventLog(eventId = eventId, eventType = "PAYMENT_COMPENSATION", orderId = orderId)
             log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
+            log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
 
             if (order.status == OrderStatus.CANCEL_REQUESTED) {
-                log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
                 sagaEventLogRepository.save(log)
                 logger.info("취소 요청 중인 주문의 결제 보상은 취소 결과 처리에 맡김: orderId=$orderId")
-                return@execute null
+                return@execute false
             }
 
             if (eventType == PAYMENT_CANCELLED && order.status in CANCELLED_PAYMENT_ALIGNABLE_STATUSES) {
@@ -333,44 +317,24 @@ class OrderSagaConsumer(
                 order.updateStatus(OrderStatus.CANCELLED)
                 orderRepository.save(order)
                 orderRepository.cancelPreparingShipping(orderId)
-                log.markStepCompleted(SagaEventLog.RESTORE_CONFIRMED)
+                stockRestorationRecorder.record(orderId)
                 sagaEventLogRepository.save(log)
-                logger.warn("결제가 취소된 결제 완료 주문, 주문 취소 + 확정 재고 복원: orderId=$orderId")
-                return@execute orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
+                logger.warn("결제가 취소된 결제 완료 주문, 주문 취소 + 재고 복원 기록: orderId=$orderId")
+                return@execute true
             }
 
             if (!order.isCancellable()) {
-                log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
                 sagaEventLogRepository.save(log)
                 logger.warn("취소할 수 없는 주문의 결제 보상, 예약 취소 생략: orderId=$orderId, status=${order.status}")
-                return@execute null
+                return@execute false
             }
 
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
+            stockRestorationRecorder.record(orderId)
             sagaEventLogRepository.save(log)
-
-            orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }
-        }
-    }
-
-    private fun executeCompensationRemotePhase(eventId: String, orderId: Long, reservationIds: List<String>, startTime: Long) {
-        val restoreConfirmed = sagaEventLogRepository.findByEventId(eventId)?.isStepCompleted(SagaEventLog.RESTORE_CONFIRMED) == true
-        if (restoreConfirmed) {
-            restoreCancelledPaidOrder(orderId, reservationIds)
-        } else {
-            reservationIds.forEach { inventoryCommandPort.cancelReservation(it) }
-        }
-
-        transactionTemplate.execute {
-            val log = sagaEventLogRepository.findByEventId(eventId)!!
-            log.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
-            sagaEventLogRepository.save(log)
-        }
-
-        sagaCompensationMetrics.recordSuccess()
-        sagaCompensationMetrics.recordRecoveryTime(System.currentTimeMillis() - startTime)
-        logger.info("결제 보상 처리 완료 (예약 취소 + 주문 CANCELLED): orderId=$orderId")
+            true
+        } ?: false
     }
 
     companion object {

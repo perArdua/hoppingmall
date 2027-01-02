@@ -1,5 +1,6 @@
 package com.hoppingmall.payment.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.grpc.OrderIdRequest
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.payment.port.OrderItemInfo
@@ -36,7 +37,7 @@ class GrpcOrderQueryAdapter(
         }
     }
 
-    private fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
+    fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
         log.error("CB fallback: 주문 상품 조회 실패 orderId=$orderId", e)
         throw OrderItemQueryFailedException(orderId, e)
     }

@@ -1,6 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.inventory.port.HttpOrderTerminalCheckAdapter
 import com.hoppingmall.product.inventory.port.OrderTerminalCheckPort
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
@@ -24,11 +23,10 @@ class ConfirmedReservationCleanupJob(
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val cancelledOrderSkipCounter = skipCounter(meterRegistry, "cancelled_order")
-    private val reasonUnknownSkipCounter = skipCounter(meterRegistry, "reason_unknown")
 
     init {
-        require(properties.batchSize in 1..HttpOrderTerminalCheckAdapter.MAX_RESERVATION_IDS) {
-            "inventory.reservation.confirmed-cleanup.batch-size must be between 1 and ${HttpOrderTerminalCheckAdapter.MAX_RESERVATION_IDS}"
+        require(properties.batchSize in 1..OrderTerminalCheckPort.MAX_RESERVATION_IDS) {
+            "inventory.reservation.confirmed-cleanup.batch-size must be between 1 and ${OrderTerminalCheckPort.MAX_RESERVATION_IDS}"
         }
         require(properties.ageDays > 0) { "inventory.reservation.confirmed-cleanup.age-days must be positive" }
         require(properties.maxBatches > 0) { "inventory.reservation.confirmed-cleanup.max-batches must be positive" }
@@ -61,7 +59,7 @@ class ConfirmedReservationCleanupJob(
             val check = try {
                 terminalCheckPort.check(candidates.map { it.second })
             } catch (e: Exception) {
-                log.warn("확정 예약 정리 중 주문 끝남 확인 실패, 이번 주기 중단: asked={}, deleted={}, error={}", asked, deleted, e.toString())
+                log.warn("확정 예약 정리 중 주문 끝남 확인 실패, 이번 주기 중단: asked={}, deleted={}, error={}", asked, deleted, e.toString(), e)
                 return CleanupResult(asked, deleted, true, skipped)
             }
             val terminalIds = check.terminalReservationIds.toSet()
@@ -80,17 +78,8 @@ class ConfirmedReservationCleanupJob(
         return CleanupResult(asked, deleted, false, skipped)
     }
 
-    private fun held(terminal: List<String>, cancelled: List<String>?): Set<String> {
+    private fun held(terminal: List<String>, cancelled: List<String>): Set<String> {
         if (terminal.isEmpty()) return emptySet()
-        if (cancelled == null) {
-            reasonUnknownSkipCounter.increment(terminal.size.toDouble())
-            log.warn(
-                "확정 예약 정리: order가 끝난 이유(취소 여부)를 알려 주지 않아 지우지 않음: count={}, sample={}",
-                terminal.size,
-                terminal.take(LOG_SAMPLE_SIZE)
-            )
-            return terminal.toSet()
-        }
         val cancelledSet = cancelled.toSet()
         val held = terminal.filter { it in cancelledSet }
         if (held.isNotEmpty()) {
