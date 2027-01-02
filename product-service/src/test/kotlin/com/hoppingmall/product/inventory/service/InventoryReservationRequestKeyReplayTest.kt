@@ -96,7 +96,6 @@ class InventoryReservationRequestKeyReplayTest {
     fun setUp() {
         val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
         val reservationAttempt = InventoryReservationAttempt(
-            inventoryReservationRepository,
             keyedReservationInserter,
             bucketStockService,
             inventoryCacheEvictor,
@@ -116,9 +115,7 @@ class InventoryReservationRequestKeyReplayTest {
             inventoryReservationRepository,
             productRepository,
             bucketStockService,
-            reservationGate,
             inventoryCacheEvictor,
-            reservationAttempt,
             requestKeyReservation,
             InventoryCancelGate(meterRegistry, 4, 2000, 100),
             transactionManager

@@ -13,22 +13,17 @@ import org.springframework.security.web.SecurityFilterChain
 @EnableWebSecurity
 class SecurityConfig(
     gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter
-) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter, null) {
+) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter) {
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         return configureBase(http).build()
     }
 
-    override fun configureInternalEndpoints(
-        auth: AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
-    ) {
-        auth.requestMatchers("/internal/**").denyAll()
-    }
-
     override fun configureServiceEndpoints(
         auth: AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
     ) {
+        auth.requestMatchers("/internal/**").denyAll()
         auth.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
     }
 }

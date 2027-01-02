@@ -4,6 +4,7 @@ import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.InventoryBucket
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
+import com.hoppingmall.product.inventory.dto.request.InventoryAdjustRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryInitRequest
 import com.hoppingmall.product.inventory.dto.request.InventoryUpdateRequest
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
@@ -12,6 +13,9 @@ import com.hoppingmall.product.inventory.exception.code.InventoryErrorCode
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.batchReserveStock
+import com.hoppingmall.product.support.cancelReservation
+import com.hoppingmall.product.support.reserveStock
 import io.micrometer.core.instrument.MeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -460,6 +464,7 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(queryService.getStock(productId).stockQuantity).isEqualTo(80)
 
         commandService.reserveStock(productId, 3)
+        awaitAsyncInventoryCacheEvictions()
 
         assertThat(queryService.getStock(productId).stockQuantity).isEqualTo(77)
 
@@ -471,7 +476,7 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 재고_초기화_변경_직접_차감과_증가가_버킷_합에_반영된다() {
+    fun 재고_초기화_변경_조정과_증가가_버킷_합에_반영된다() {
         val productId = productRepository.saveAndFlush(
             Product.create(
                 sellerId = 1L,
@@ -494,7 +499,7 @@ class BucketInventoryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         assertThat(bucketStocks(productId)).containsOnly(5)
         assertThat(inventoryRowStock(productId)).isEqualTo(40)
 
-        commandService.decreaseStock(productId, 7)
+        commandService.adjustStock(productId, InventoryAdjustRequest(delta = -7))
 
         assertThat(bucketStocks(productId).sum()).isEqualTo(33)
         assertThat(bucketStocks(productId)).allMatch { it >= 0 }

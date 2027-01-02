@@ -90,11 +90,18 @@ class RefundControllerTest {
     fun 환불을_단건_조회한다() {
         val response = createRefundResponse()
 
-        whenever(refundQueryService.getRefund(1L, 1L)).thenReturn(response)
+        whenever(refundQueryService.getRefund(1L, 1L, false)).thenReturn(response)
 
         val result = controller.getRefund(1L, buyerPrincipal)
 
         assertThat(result.data!!.id).isEqualTo(1L)
+    }
+
+    @Test
+    fun 관리자가_환불을_단건_조회하면_관리자라고_알린다() {
+        whenever(refundQueryService.getRefund(1L, 99L, true)).thenReturn(createRefundResponse())
+
+        assertThat(controller.getRefund(1L, adminPrincipal).data!!.id).isEqualTo(1L)
     }
 
     @Test

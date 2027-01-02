@@ -43,7 +43,7 @@ class RefundController(
         @AuthenticationPrincipal principal: UserPrincipal
     ): ApiResponse<RefundResponse> {
         val userId = principal.getUserId()
-        return ApiResponse.success(refundQueryService.getRefund(refundId, userId))
+        return ApiResponse.success(refundQueryService.getRefund(refundId, userId, principal.isAdmin()))
     }
 
     @GetMapping("/my")

@@ -26,7 +26,7 @@ import org.springframework.security.web.SecurityFilterChain
 
 @Configuration
 @EnableWebSecurity
-class CommonOnlySecurityConfig : BaseSecurityConfig(GatewayHeaderAuthenticationFilter(), null) {
+class CommonOnlySecurityConfig : BaseSecurityConfig(GatewayHeaderAuthenticationFilter()) {
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain = configureBase(http).build()
@@ -34,7 +34,7 @@ class CommonOnlySecurityConfig : BaseSecurityConfig(GatewayHeaderAuthenticationF
 
 @Configuration
 @EnableWebSecurity
-class OwnAuthenticationManagerSecurityConfig : BaseSecurityConfig(GatewayHeaderAuthenticationFilter(), null) {
+class OwnAuthenticationManagerSecurityConfig : BaseSecurityConfig(GatewayHeaderAuthenticationFilter()) {
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain = configureBase(http).build()

@@ -71,7 +71,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/user-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: product-service-api-docs
           uri: ${ROUTES_PRODUCT_SERVICE:http://localhost:8083}
@@ -80,7 +79,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/product-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: order-service-api-docs
           uri: ${ROUTES_ORDER_SERVICE:http://localhost:8084}
@@ -89,7 +87,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/order-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: payment-service-api-docs
           uri: ${ROUTES_PAYMENT_SERVICE:http://localhost:8085}
@@ -98,7 +95,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/payment-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: settlement-service-api-docs
           uri: ${ROUTES_SETTLEMENT_SERVICE:http://localhost:8086}
@@ -107,7 +103,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/settlement-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: notification-service-api-docs
           uri: ${ROUTES_NOTIFICATION_SERVICE:http://localhost:8081}
@@ -116,7 +111,6 @@ spring:
           filters:
             - JwtValidation=ADMIN
             - RewritePath=/v3/api-docs/notification-service, /v3/api-docs
-            - RemoveInternalApiDocs
 
         - id: user-service-public
           uri: ${ROUTES_USER_SERVICE:http://localhost:8082}

@@ -5,4 +5,8 @@ import com.hoppingmall.payment.payment.dto.PaymentResult
 
 interface PaymentService {
     fun processPayment(payment: Payment): PaymentResult
+
+    fun findResult(payment: Payment): PaymentResult?
+
+    fun cancel(payment: Payment, transactionId: String)
 }

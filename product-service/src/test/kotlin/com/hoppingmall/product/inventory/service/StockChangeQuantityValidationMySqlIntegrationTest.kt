@@ -38,16 +38,6 @@ abstract class StockChangeQuantityValidationScenarios : MySqlIntegrationTestSupp
     }
 
     @Test
-    fun 음수_수량으로_감소를_요청하면_재고가_늘지_않고_400_오류로_거절된다() {
-        seedStock(PRODUCT_ID, 10)
-
-        val thrown = catchThrowable { inventoryCommandService.decreaseStock(PRODUCT_ID, -3) }
-
-        assertThat(stock()).isEqualTo(10)
-        assertBadRequest(thrown)
-    }
-
-    @Test
     fun 수량_0으로_증가를_요청하면_400_오류로_거절된다() {
         seedStock(PRODUCT_ID, 10)
 
@@ -58,23 +48,12 @@ abstract class StockChangeQuantityValidationScenarios : MySqlIntegrationTestSupp
     }
 
     @Test
-    fun 수량_0으로_감소를_요청하면_400_오류로_거절된다() {
-        seedStock(PRODUCT_ID, 10)
-
-        val thrown = catchThrowable { inventoryCommandService.decreaseStock(PRODUCT_ID, 0) }
-
-        assertThat(stock()).isEqualTo(10)
-        assertBadRequest(thrown)
-    }
-
-    @Test
-    fun 수량이_1_이상이면_지금처럼_증가하고_감소한다() {
+    fun 수량이_1_이상이면_지금처럼_증가한다() {
         seedStock(PRODUCT_ID, 10)
 
         inventoryCommandService.increaseStock(PRODUCT_ID, 4)
-        inventoryCommandService.decreaseStock(PRODUCT_ID, 6)
 
-        assertThat(stock()).isEqualTo(8)
+        assertThat(stock()).isEqualTo(14)
     }
 
     private fun assertBadRequest(thrown: Throwable?) {
