@@ -1,5 +1,6 @@
 package com.hoppingmall.order.order.service
 
+import com.hoppingmall.order.order.domain.repository.OpenStockConfirmation
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.refund.exception.RefundPaymentProcessingExceptionHandler
 import org.assertj.core.api.Assertions.assertThat
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -26,21 +28,26 @@ class StockConfirmationWindowTest {
 
     private val sagaEventLogRepository: SagaEventLogRepository = mock()
 
-    private val window = StockConfirmationWindow(sagaEventLogRepository, sagaTimeoutMs = 300_000, scanIntervalMs = 60_000)
+    private val window = StockConfirmationWindow(sagaEventLogRepository, firstDelayMs = 10_000, retryMaxMs = 60_000, scanIntervalMs = 5_000)
 
     @ParameterizedTest
-    @CsvSource(
-        "0, 1", "1, 1", "1000, 1", "1001, 2", "2000, 2", "30000, 30",
-        "179999, 180", "180000, 180", "181000, 179", "299999, 61", "300000, 60"
-    )
-    fun 시간_초과_전에는_지금까지_기다린_만큼을_주되_시간_초과_처리가_끝날_때를_넘기지_않는다(elapsedMs: Long, seconds: Long) {
+    @CsvSource("0, 1", "1, 1", "1000, 1", "1001, 2", "7500, 8", "8000, 7", "14000, 1", "14999, 1")
+    fun 처음_다시_보내기_전에는_지금까지_기다린_만큼을_주되_다시_보낼_때를_넘기지_않는다(elapsedMs: Long, seconds: Long) {
         assertThat(retryAfter(elapsedMs)).isEqualTo(seconds)
     }
 
     @ParameterizedTest
-    @CsvSource("300001, 60", "301000, 59", "358999, 2", "359000, 1", "359999, 1", "360000, 60", "360001, 60", "86400000, 60")
-    fun 시간_초과_뒤에는_다음_검사까지의_시간을_주고_그것도_지나면_검사_간격을_준다(elapsedMs: Long, seconds: Long) {
+    @CsvSource("15000, 15", "30000, 30", "60000, 60", "60001, 60", "86400000, 60")
+    fun 차례가_지났는데_아직_보내지_못했으면_기다린_만큼을_주되_다시_보내는_가장_긴_간격을_넘기지_않는다(elapsedMs: Long, seconds: Long) {
         assertThat(retryAfter(elapsedMs)).isEqualTo(seconds)
+    }
+
+    @ParameterizedTest
+    @CsvSource("600000, 20000, 25", "600000, 54999, 60", "600000, 60000, 60", "600000, -4999, 1", "12000, 20000, 12")
+    fun 다시_보낼_시각이_정해져_있으면_그때까지를_준다(elapsedMs: Long, untilNextMs: Long, seconds: Long) {
+        val now = openedAt.plus(Duration.ofMillis(elapsedMs))
+
+        assertThat(window.retryAfterSeconds(openedAt, now.plus(Duration.ofMillis(untilNextMs)), now)).isEqualTo(seconds)
     }
 
     @Test
@@ -49,40 +56,37 @@ class StockConfirmationWindowTest {
     }
 
     @Test
-    fun 검사_간격이_1초보다_짧아도_0을_주지_않는다() {
-        val fast = StockConfirmationWindow(sagaEventLogRepository, sagaTimeoutMs = 100, scanIntervalMs = 0)
-
-        assertThat(fast.retryAfterSeconds(openedAt, openedAt.plusSeconds(10))).isEqualTo(1)
-    }
-
-    @Test
     fun 기다리는_결제_완료가_없으면_대기_시간도_없다() {
         assertThat(window.retryAfterSecondsIfOpen(ORDER_ID)).isNull()
     }
 
     @Test
-    fun 설정이_없으면_시간_초과_스케줄러와_같은_5분과_1분을_쓴다() {
+    fun 설정이_없으면_다시_보내기와_같은_10초와_1분과_5초를_쓴다() {
         contextRunner().run { context ->
             val bean = context.getBean(StockConfirmationWindow::class.java)
 
-            assertThat(bean.retryAfterSeconds(openedAt, openedAt.plusSeconds(299))).isEqualTo(61)
-            assertThat(bean.retryAfterSeconds(openedAt, openedAt.plusSeconds(600))).isEqualTo(60)
+            assertThat(bean.retryAfterSeconds(openedAt, null, openedAt.plusSeconds(9))).isEqualTo(6)
+            assertThat(bean.retryAfterSeconds(openedAt, null, openedAt.plusSeconds(600))).isEqualTo(60)
         }
     }
 
     @Test
-    fun 시간_초과_스케줄러의_설정을_따른다() {
-        contextRunner().withPropertyValues("saga.timeout-ms=10000", "saga.timeout-scan-interval-ms=4000").run { context ->
+    fun 다시_보내기의_설정을_따른다() {
+        contextRunner().withPropertyValues(
+            "order.stock-confirmation.first-delay-ms=20000", "order.stock-confirmation.retry-max-ms=30000",
+            "order.stock-confirmation.scan-interval-ms=1000"
+        ).run { context ->
             val bean = context.getBean(StockConfirmationWindow::class.java)
 
-            assertThat(bean.retryAfterSeconds(openedAt, openedAt.plusSeconds(9))).isEqualTo(5)
-            assertThat(bean.retryAfterSeconds(openedAt, openedAt.plusSeconds(14))).isEqualTo(4)
+            assertThat(bean.retryAfterSeconds(openedAt, null, openedAt.plusSeconds(18))).isEqualTo(3)
+            assertThat(bean.retryAfterSeconds(openedAt, null, openedAt.plusSeconds(600))).isEqualTo(30)
         }
     }
 
     @Test
     fun 기다리는_결제_완료가_있으면_그_시각부터_센다() {
-        whenever(sagaEventLogRepository.findOpenPaymentCompletedAt(ORDER_ID)).thenReturn(LocalDateTime.now().minusSeconds(20))
+        val open = mock<OpenStockConfirmation> { on { createdAt } doReturn LocalDateTime.now().minusSeconds(20) }
+        whenever(sagaEventLogRepository.findOpenStockConfirmation(ORDER_ID)).thenReturn(open)
 
         assertThat(window.retryAfterSecondsIfOpen(ORDER_ID)).isBetween(20L, 40L)
     }
@@ -102,7 +106,7 @@ class StockConfirmationWindowTest {
     }
 
     private fun retryAfter(elapsedMs: Long): Long =
-        window.retryAfterSeconds(openedAt, openedAt.plus(Duration.ofMillis(elapsedMs)))
+        window.retryAfterSeconds(openedAt, null, openedAt.plus(Duration.ofMillis(elapsedMs)))
 
     private fun contextRunner() = ApplicationContextRunner()
         .withBean(SagaEventLogRepository::class.java, { sagaEventLogRepository })

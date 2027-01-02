@@ -33,6 +33,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.util.Optional
 
 @DisplayName("saga 타임아웃 보상의 주문 상태별 선점")
@@ -90,12 +91,15 @@ class SagaTimeoutSchedulerOrderStatusTest {
             StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             paymentReturnRecorder
         )
-        saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
+        saga = SagaEventLog(
+            eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L,
+            createdAt = LocalDateTime.now().minusDays(1)
+        )
             .apply {
                 id = SAGA_ID
                 markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
             }
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(SAGA_ID)).thenReturn(Optional.of(saga))
         Mockito.lenient().`when`(sagaEventLogRepository.save(any<SagaEventLog>())).thenAnswer { it.arguments[0] }
     }

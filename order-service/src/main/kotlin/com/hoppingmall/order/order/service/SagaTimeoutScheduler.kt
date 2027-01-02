@@ -29,17 +29,25 @@ class SagaTimeoutScheduler(
     private val sagaCompensationMetrics: SagaCompensationMetrics,
     private val stockRestorationRecorder: StockRestorationRecorder,
     private val stockRestorationDelivery: StockRestorationDelivery,
-    private val paymentReturnRecorder: PaymentReturnRecorder
+    private val paymentReturnRecorder: PaymentReturnRecorder,
+    @Value("\${saga.paid-timeout-ms:82800000}") private val paidTimeoutMs: Long = 82_800_000
 ) {
     private val logger = LoggerFactory.getLogger(SagaTimeoutScheduler::class.java)
+
+    init {
+        require(paidTimeoutMs < RESERVATION_HOLD_MS) {
+            "saga.paid-timeout-ms는 product가 예약을 잡아 두는 24시간보다 짧아야 함: $paidTimeoutMs"
+        }
+    }
 
     @Value("\${saga.timeout-ms:300000}")
     private var sagaTimeoutMs: Long = 300_000
 
     @Scheduled(fixedDelayString = "\${saga.timeout-scan-interval-ms:60000}")
     fun checkTimedOutSagas() {
+        val now = LocalDateTime.now()
         val timedOutSagas = sagaEventLogRepository.findTimedOutSagas(
-            LocalDateTime.now().minus(Duration.ofMillis(sagaTimeoutMs))
+            now.minus(Duration.ofMillis(sagaTimeoutMs)), now.minus(Duration.ofMillis(paidTimeoutMs))
         )
         if (timedOutSagas.isEmpty()) return
 
@@ -137,6 +145,7 @@ class SagaTimeoutScheduler(
         val order = orderRepository.findByIdOrNull(orderId)
         if (order != null && leavesToConfirmation(sagaId, order)) return false
         if (saga.isTimeoutClaimed()) return true
+        if (order?.status == OrderStatus.PAID && stockStillHeld(saga)) return false
 
         if (order == null || order.status != OrderStatus.PAID || !order.isCancellable()) {
             saga.markAsTimedOut()
@@ -150,6 +159,9 @@ class SagaTimeoutScheduler(
         return true
     }
 
+    private fun stockStillHeld(saga: SagaEventLog): Boolean =
+        saga.createdAt.isAfter(LocalDateTime.now().minus(Duration.ofMillis(paidTimeoutMs)))
+
     private fun leavesToConfirmation(sagaId: Long, order: Order): Boolean {
         if (order.status !in LiveOrderStockConfirmation.NOT_COMPENSATED_BY_TIMEOUT) return false
         logger.warn("취소되지 않은 주문의 타임아웃 saga, 재고 확정에 맡김: sagaId={}, orderId={}, status={}", sagaId, order.id, order.status)
@@ -160,5 +172,6 @@ class SagaTimeoutScheduler(
 
     companion object {
         private const val UNKNOWN_PAYMENT_ID = 0L
+        private const val RESERVATION_HOLD_MS = 86_400_000L
     }
 }

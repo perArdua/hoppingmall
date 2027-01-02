@@ -10,12 +10,16 @@ import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.Mockito
@@ -85,6 +89,7 @@ class SagaTimeoutSchedulerTest {
             eventType = "PAYMENT_COMPLETED",
             orderId = 1L,
             paymentId = 100L,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = 100L
@@ -94,7 +99,7 @@ class SagaTimeoutSchedulerTest {
         order.updateStatus(OrderStatus.PAYING)
         order.updateStatus(OrderStatus.PAID)
 
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(100L)).thenReturn(Optional.of(saga))
         whenever(orderRepository.findById(1L)).thenReturn(Optional.of(order))
         whenever(sagaEventLogRepository.save(any<SagaEventLog>())).thenAnswer { it.arguments[0] }
@@ -125,6 +130,7 @@ class SagaTimeoutSchedulerTest {
             eventId = "payment-completed-txn-4",
             eventType = "PAYMENT_COMPLETED",
             orderId = 4L,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = 400L
@@ -134,7 +140,7 @@ class SagaTimeoutSchedulerTest {
         order.updateStatus(OrderStatus.PAYING)
         order.updateStatus(OrderStatus.PAID)
 
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(400L)).thenReturn(Optional.of(saga))
         whenever(orderRepository.findById(4L)).thenReturn(Optional.of(order))
         whenever(sagaEventLogRepository.save(any<SagaEventLog>())).thenAnswer { it.arguments[0] }
@@ -163,7 +169,7 @@ class SagaTimeoutSchedulerTest {
 
     @Test
     fun 타임아웃된_saga가_없으면_아무것도_하지_않는다() {
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(emptyList())
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(emptyList())
 
         scheduler.checkTimedOutSagas()
 
@@ -179,6 +185,7 @@ class SagaTimeoutSchedulerTest {
             eventId = "payment-completed-txn-2",
             eventType = "PAYMENT_COMPLETED",
             orderId = 2L,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = 200L
@@ -186,7 +193,7 @@ class SagaTimeoutSchedulerTest {
             markAsTimedOut()
         }
 
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(200L)).thenReturn(Optional.of(saga))
 
         scheduler.checkTimedOutSagas()
@@ -194,6 +201,55 @@ class SagaTimeoutSchedulerTest {
         verify(transactionalEventPublisher, never()).publishEvent(
             any(), any(), any(), any(), any(), any()
         )
+    }
+
+    @Test
+    fun 결제된_주문은_23시간을_기다리고_나머지는_5분을_기다리도록_조회한다() {
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(emptyList())
+        val before = LocalDateTime.now()
+
+        scheduler.checkTimedOutSagas()
+
+        verify(sagaEventLogRepository).findTimedOutSagas(
+            check { assertThat(it).isBetween(before.minusMinutes(5), LocalDateTime.now().minusMinutes(5)) },
+            check { assertThat(it).isBetween(before.minusHours(23), LocalDateTime.now().minusHours(23)) }
+        )
+    }
+
+    @ParameterizedTest
+    @CsvSource("1379, false, false", "1381, false, true", "6, true, true")
+    fun 결제된_주문은_23시간이_지났거나_이미_맡아_둔_행만_취소한다(ageMinutes: Long, claimed: Boolean, cancelled: Boolean) {
+        val saga = SagaEventLog(
+            eventId = "payment-completed-txn-5", eventType = "PAYMENT_COMPLETED", orderId = 5L, paymentId = 500L,
+            paymentAmount = BigDecimal("10000"), createdAt = LocalDateTime.now().minusMinutes(ageMinutes)
+        ).apply {
+            id = 500L
+            markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
+            if (claimed) claimTimeout()
+        }
+        val order = Order.create(buyerId = 50L, totalAmount = BigDecimal("10000"))
+        order.updateStatus(OrderStatus.PAYING)
+        order.updateStatus(OrderStatus.PAID)
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findById(500L)).thenReturn(Optional.of(saga))
+        whenever(orderRepository.findById(5L)).thenReturn(Optional.of(order))
+
+        scheduler.checkTimedOutSagas()
+
+        assertThat(order.status).isEqualTo(if (cancelled) OrderStatus.CANCELLED else OrderStatus.PAID)
+        assertThat(saga.isTimedOut()).isEqualTo(cancelled)
+        assertThat(saga.isTimeoutClaimed()).isEqualTo(cancelled)
+    }
+
+    @Test
+    fun 결제된_주문을_기다리는_시간이_product가_예약을_잡아_두는_24시간보다_짧지_않으면_기동하지_않는다() {
+        fun schedulerWaiting(paidTimeoutMs: Long) = SagaTimeoutScheduler(
+            sagaEventLogRepository, orderRepository, paymentQueryPort, transactionalEventPublisher, transactionTemplate,
+            sagaCompensationMetrics, mock(), mock(), mock(), paidTimeoutMs
+        )
+
+        assertThatThrownBy { schedulerWaiting(86_400_000) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatCode { schedulerWaiting(86_399_999) }.doesNotThrowAnyException()
     }
 
     @Test
@@ -209,6 +265,7 @@ class SagaTimeoutSchedulerTest {
             eventId = "payment-completed-txn-3",
             eventType = "PAYMENT_COMPLETED",
             orderId = 3L,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = 300L
@@ -216,7 +273,7 @@ class SagaTimeoutSchedulerTest {
             markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
         }
 
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(300L)).thenReturn(Optional.of(saga))
 
         scheduler.checkTimedOutSagas()

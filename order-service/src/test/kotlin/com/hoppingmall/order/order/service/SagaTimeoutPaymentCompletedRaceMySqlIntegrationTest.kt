@@ -228,7 +228,7 @@ class SagaTimeoutPaymentCompletedRaceMySqlIntegrationTest : MySqlJpaTestSupport(
         )
         inventory.reserve(reservationId, productId, QUANTITY)
 
-        val createdAt = LocalDateTime.now().minusMinutes(10)
+        val createdAt = LocalDateTime.now().minusDays(1)
         val saga = SagaEventLog(
             eventId = "payment-completed-$transactionId",
             eventType = "PAYMENT_COMPLETED",
