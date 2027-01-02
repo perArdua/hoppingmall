@@ -37,7 +37,7 @@ class CloseRefusalLogTest {
     private val internalOrderCloseService: InternalOrderCloseService = mock()
     private val server = OrderCommandServer(internalOrderCloseService)
     private val callers = listOf(
-        HttpOrderCommandCaller(InternalOrderController(internalOrderCloseService, mock())), GrpcOrderCommandCaller(server)
+        HttpOrderCommandCaller(InternalOrderController(internalOrderCloseService)), GrpcOrderCommandCaller(server)
     )
     private val appLogger = LoggerFactory.getLogger("com.hoppingmall") as Logger
     private val levelBefore: Level? = appLogger.level

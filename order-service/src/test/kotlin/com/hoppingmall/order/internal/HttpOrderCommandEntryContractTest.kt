@@ -6,13 +6,12 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.mockito.kotlin.mock
 
 @DisplayName("HTTP로 받는 주문 닫기가 지키는 약속")
 class HttpOrderCommandEntryContractTest : OrderCommandEntryContract() {
 
     override val caller = HttpOrderCommandCaller(
-        InternalOrderController(InternalOrderCloseService(orderRepository, refundRepository), mock())
+        InternalOrderController(InternalOrderCloseService(orderRepository, refundRepository))
     )
 
     @Test

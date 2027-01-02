@@ -1,5 +1,7 @@
 package com.hoppingmall.order.internal
 
+import com.hoppingmall.order.grpc.GrpcOrderQueryService
+import com.hoppingmall.order.grpc.SellerPeriodRequest
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
@@ -10,6 +12,7 @@ import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.support.OrderMySqlServiceTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -21,13 +24,14 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @DisplayName("정산용 조회의 하루 경계 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class SettlementPeriodBoundaryMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     @Autowired
-    private lateinit var internalOrderController: InternalOrderController
+    private lateinit var grpc: GrpcOrderQueryService
 
     @Autowired
     private lateinit var orderRepository: OrderRepository
@@ -98,12 +102,16 @@ class SettlementPeriodBoundaryMySqlIntegrationTest : OrderMySqlServiceTestSuppor
     }
 
     private fun deliveredItemIds(day: LocalDate): List<Long> =
-        internalOrderController.getDeliveredOrderItems(SELLER_ID, day.atStartOfDay(), day.plusDays(1).atStartOfDay())
-            .body!!.map { it.id }
+        runBlocking { grpc.findDeliveredItemsBySellerAndPeriod(periodRequest(day)) }.itemsList.map { it.id }
 
     private fun refundIds(day: LocalDate): List<Long> =
-        internalOrderController.getCompletedRefunds(SELLER_ID, day.atStartOfDay(), day.plusDays(1).atStartOfDay())
-            .body!!.map { it.id }
+        runBlocking { grpc.findCompletedRefundsBySellerAndPeriod(periodRequest(day)) }.refundsList.map { it.refundId }
+
+    private fun periodRequest(day: LocalDate) = SellerPeriodRequest.newBuilder()
+        .setSellerUserId(SELLER_ID)
+        .setPeriodStart(day.atStartOfDay().format(DateTimeFormatter.ISO_DATE_TIME))
+        .setPeriodEnd(day.plusDays(1).atStartOfDay().format(DateTimeFormatter.ISO_DATE_TIME))
+        .build()
 
     private fun deliveredItem(deliveredAtKst: LocalDateTime): Long {
         val orderId = order(updatedAt = appTime(deliveredAtKst))
