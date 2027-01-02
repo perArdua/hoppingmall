@@ -51,12 +51,12 @@ class LegacyEquivalenceMySqlTest {
     }
 
     @Test
-    fun 새_점검과_옛_SQL은_같은_16개_항목을_같은_순서로_가진다() {
+    fun 새_점검과_옛_SQL은_같은_22개_항목을_같은_순서로_가진다() {
         assertThat(catalog.definitions.map { it.id }).containsExactlyElementsOf(LEGACY.keys)
     }
 
     @ParameterizedTest
-    @MethodSource("allIds")
+    @MethodSource("idsWithRecentRows")
     fun 최근에_바뀐_데이터에서_새_점검은_옛_SQL과_같은_행을_돌려준다(id: String) {
         fixture.truncateAll()
         fixture.insertRecentDataset()
@@ -72,7 +72,7 @@ class LegacyEquivalenceMySqlTest {
     }
 
     @ParameterizedTest
-    @MethodSource("crossSourceIds")
+    @MethodSource("sweepableIds")
     fun 오래된_어긋남은_최근_검사에_없고_열린_위반이면_다시_확인하며_전체_훑기가_잡는다(id: String) {
         fixture.truncateAll()
         fixture.insertStaleCrossSourceDataset()
@@ -92,13 +92,14 @@ class LegacyEquivalenceMySqlTest {
     }
 
     companion object {
+        private val SWEEP_ONLY = listOf("INV-17", "INV-19")
         private val LEGACY = LegacyInvariants.parse(MonitorSources.legacySql(), MonitorSources.PARAMS)
 
         @JvmStatic
-        fun allIds(): List<String> = LEGACY.keys.toList()
+        fun idsWithRecentRows(): List<String> = LEGACY.keys.toList() - SWEEP_ONLY
 
         @JvmStatic
-        fun crossSourceIds(): List<String> = listOf("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10")
+        fun sweepableIds(): List<String> = listOf("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10", "INV-15", "INV-16") + SWEEP_ONLY
 
         @JvmStatic
         @BeforeAll

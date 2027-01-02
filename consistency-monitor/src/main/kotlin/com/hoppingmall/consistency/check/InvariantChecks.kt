@@ -17,7 +17,11 @@ class InvariantChecks(
         OrderPaymentPairCheck("INV-1R", readOrdersFirst = false, sources, properties),
         CancelledOrderReservationCheck(sources, properties),
         OrphanReservationCheck(sources, properties),
-        PaymentEventOrderCheck(sources, properties)
+        PaymentEventOrderCheck(sources, properties),
+        RejectedRefundCheck(sources, properties),
+        RefundFollowUpCheck(sources, properties),
+        StalledRowCheck("INV-17", sources, properties),
+        StalledRowCheck("INV-19", sources, properties)
     ).associateBy { it.invariantId }
 
     init {
