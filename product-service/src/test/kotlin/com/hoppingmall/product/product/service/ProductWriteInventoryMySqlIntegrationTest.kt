@@ -15,6 +15,8 @@ import com.hoppingmall.product.product.dto.request.ProductCreateRequest
 import com.hoppingmall.product.product.dto.request.ProductUpdateRequest
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import com.hoppingmall.product.support.UploadedImageSupport
+import com.hoppingmall.product.support.cancelReservation
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

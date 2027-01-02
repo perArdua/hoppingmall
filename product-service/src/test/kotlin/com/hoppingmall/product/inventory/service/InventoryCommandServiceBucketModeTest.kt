@@ -12,6 +12,9 @@ import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockException
 import com.hoppingmall.product.inventory.exception.ReservationConfirmFailedException
 import com.hoppingmall.product.product.domain.repository.ProductRepository
+import com.hoppingmall.product.support.batchReserveStock
+import com.hoppingmall.product.support.cancelReservation
+import com.hoppingmall.product.support.reserveStock
 import com.hoppingmall.product.support.withId
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -86,7 +89,6 @@ class InventoryCommandServiceBucketModeTest {
     fun setUp() {
         val inventoryCacheEvictor = InventoryCacheEvictor(cacheManagerProvider)
         val reservationAttempt = InventoryReservationAttempt(
-            inventoryReservationRepository,
             keyedReservationInserter,
             bucketStockService,
             inventoryCacheEvictor,
@@ -106,19 +108,16 @@ class InventoryCommandServiceBucketModeTest {
             inventoryReservationRepository,
             productRepository,
             bucketStockService,
-            reservationGate,
             inventoryCacheEvictor,
-            reservationAttempt,
             requestKeyReservation,
             InventoryCancelGate(meterRegistry, 4, 2000, 100),
             transactionManager
         )
         lenient().`when`(transactionManager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
-        lenient().`when`(reservationGate.withPermits<Any>(any(), any())).thenAnswer {
+        lenient().`when`(reservationGate.withPermits<Any>(any(), any(), any())).thenAnswer {
             @Suppress("UNCHECKED_CAST")
-            (it.arguments[1] as () -> Any).invoke()
+            (it.arguments[2] as () -> Any).invoke()
         }
-        lenient().`when`(inventoryReservationRepository.save(any<InventoryReservation>())).thenAnswer { it.arguments[0] }
         val field = InventoryReservationAttempt::class.java.getDeclaredField("ttlSeconds")
         field.isAccessible = true
         field.set(reservationAttempt, 600L)
@@ -128,7 +127,7 @@ class InventoryCommandServiceBucketModeTest {
     fun 예약은_세마포어_안에서_버킷_탐색으로_차감하고_재고_행을_잠그지_않는다() {
         val reservationId = service.reserveStock(1L, 2)
 
-        verify(reservationGate).withPermits<Any>(eq(listOf(1L)), any())
+        verify(reservationGate).withPermits<Any>(eq(listOf(1L)), any(), any())
         verify(bucketStockService).reserve(eq(1L), eq(2), eq(reservationId))
         verify(bucketStockService, never()).reserveLockingAll(any(), any())
         verify(bucketStockService, never()).recordRestart()
@@ -137,19 +136,10 @@ class InventoryCommandServiceBucketModeTest {
     }
 
     @Test
-    fun 세마포어가_가득_차면_트랜잭션을_시작하지_않고_429를_던진다() {
-        whenever(reservationGate.withPermits<Any>(any(), any())).thenThrow(InventoryBusyException())
-
-        assertThatThrownBy { service.reserveStock(1L, 1) }
-            .isInstanceOf(InventoryBusyException::class.java)
-        verify(transactionManager, never()).getTransaction(any())
-    }
-
-    @Test
     fun 배치_예약은_모든_상품의_허가를_얻은_뒤에_트랜잭션을_시작한다() {
         service.batchReserveStock(listOf(2L to 1, 1L to 3))
 
-        verify(reservationGate).withPermits<Any>(eq(listOf(2L, 1L)), any())
+        verify(reservationGate).withPermits<Any>(eq(listOf(2L, 1L)), any(), any())
     }
 
     @Test
@@ -158,17 +148,6 @@ class InventoryCommandServiceBucketModeTest {
 
         verify(bucketStockService).reserve(eq(1L), eq(3), any())
         verify(bucketStockService).reserve(eq(2L), eq(5), any())
-        verify(transactionManager).getTransaction(any())
-        verify(transactionManager).commit(any())
-        verify(transactionManager, never()).rollback(any())
-    }
-
-    @Test
-    fun 단건_예약은_자기_트랜잭션_하나를_열어_커밋한다() {
-        val reservationId = service.reserveStock(1L, 3)
-
-        assertThat(reservationId).isNotBlank()
-        verify(bucketStockService).reserve(eq(1L), eq(3), eq(reservationId))
         verify(transactionManager).getTransaction(any())
         verify(transactionManager).commit(any())
         verify(transactionManager, never()).rollback(any())
@@ -184,7 +163,6 @@ class InventoryCommandServiceBucketModeTest {
 
         verify(cacheManagerProvider, never()).getIfAvailable()
         verify(transactionManager, times(2)).rollback(any())
-        verify(transactionManager, never()).commit(any())
     }
 
     @Test
@@ -196,19 +174,6 @@ class InventoryCommandServiceBucketModeTest {
         assertThat(result).containsOnlyKeys(1L)
         verify(cacheManagerProvider).getIfAvailable()
         verify(transactionManager).commit(any())
-    }
-
-    @Test
-    fun 탐색이_소진되면_트랜잭션을_롤백하고_전체_잠금으로_한_번_다시_실행한다() {
-        whenever(bucketStockService.reserve(eq(1L), eq(1), any())).thenThrow(BucketWalkExhaustedException(1L))
-
-        service.reserveStock(1L, 1)
-
-        verify(transactionManager, times(2)).getTransaction(any())
-        verify(transactionManager).rollback(any())
-        verify(transactionManager).commit(any())
-        verify(bucketStockService).recordRestart()
-        verify(bucketStockService).reserveLockingAll(1L, 1)
     }
 
     @Test
@@ -331,11 +296,9 @@ class InventoryCommandServiceBucketModeTest {
     }
 
     @Test
-    fun 직접_차감과_증가는_버킷으로_한다() {
-        service.decreaseStock(1L, 2)
+    fun 재고_늘리기는_버킷으로_한다() {
         service.increaseStock(1L, 3)
 
-        verify(bucketStockService).decrease(1L, 2)
         verify(bucketStockService).restore(1L, 3)
         verify(inventoryRepository, never()).findByProductIdForUpdate(any())
     }

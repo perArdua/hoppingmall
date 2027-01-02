@@ -1,7 +1,6 @@
 package com.hoppingmall.payment.config
 
 import com.hoppingmall.common.config.BaseSecurityConfig
-import com.hoppingmall.common.config.InternalTokenFilter
 import com.hoppingmall.common.config.GatewayHeaderAuthenticationFilter
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -14,9 +13,8 @@ import org.springframework.security.web.SecurityFilterChain
 @Configuration
 @EnableWebSecurity
 class SecurityConfig(
-    gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter,
-    internalTokenFilter: InternalTokenFilter
-) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter, internalTokenFilter) {
+    gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter
+) : BaseSecurityConfig(gatewayHeaderAuthenticationFilter) {
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {

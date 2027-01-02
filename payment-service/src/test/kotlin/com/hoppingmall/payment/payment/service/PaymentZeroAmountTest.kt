@@ -63,6 +63,8 @@ class PaymentZeroAmountTest {
     private val orderSummaryQueryPort = FakeOrderSummaryQueryPort()
     private val nextPaymentId = AtomicLong(PAYMENT_ID)
 
+    private val storedPayments = mutableMapOf<Long, Payment>()
+
     @BeforeEach
     fun setUp() {
         orderSummaryQueryPort.put(ORDER_ID, BUYER_ID, ORDER_TOTAL)
@@ -74,8 +76,10 @@ class PaymentZeroAmountTest {
                 idField.isAccessible = true
                 idField.set(payment, nextPaymentId.getAndIncrement())
             }
+            storedPayments[payment.id!!] = payment
             payment
         }
+        Mockito.lenient().`when`(paymentRepository.findByIdForUpdate(any())).thenAnswer { storedPayments[it.arguments[0]] }
         val pg = MockPaymentService()
         Mockito.lenient().`when`(paymentService.processPayment(any())).thenAnswer { invocation ->
             pg.processPayment(invocation.arguments[0] as Payment)

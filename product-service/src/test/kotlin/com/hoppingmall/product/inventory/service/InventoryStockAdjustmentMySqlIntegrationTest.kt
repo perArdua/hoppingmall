@@ -8,6 +8,7 @@ import com.hoppingmall.product.inventory.exception.InventoryInsufficientStockExc
 import com.hoppingmall.product.inventory.exception.InventoryInvalidStockAdjustmentException
 import com.hoppingmall.product.inventory.exception.InventoryStockChangedException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.reserveStock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName

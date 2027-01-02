@@ -12,6 +12,8 @@ import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.junit.jupiter.api.BeforeEach
@@ -31,7 +33,6 @@ import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.ResourceAccessException
 import java.math.BigDecimal
 
 @DisplayName("결제 취소 완료 처리의 재고 호출 재시도 MySQL 통합 테스트")
@@ -79,7 +80,7 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 확정된_예약_취소_호출이_실패해도_메시지는_끝나고_다시_와도_다시_부르지_않는다() {
         val orderId = saveCancelRequestedOrder()
-        doThrow(ResourceAccessException("product 연결 실패"))
+        doThrow(StatusRuntimeException(Status.UNAVAILABLE))
             .doNothing()
             .whenever(inventoryCommandPort).cancelConfirmedReservations(any())
 
@@ -96,7 +97,7 @@ class OrderCancellationResultRetryMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 재고_호출이_실패해도_주문은_CANCELLED가_되고_재전달_때_상태_전이는_다시_하지_않는다() {
         val orderId = saveCancelRequestedOrder()
-        doThrow(ResourceAccessException("product 연결 실패"))
+        doThrow(StatusRuntimeException(Status.UNAVAILABLE))
             .doNothing()
             .whenever(inventoryCommandPort).cancelConfirmedReservations(any())
 
