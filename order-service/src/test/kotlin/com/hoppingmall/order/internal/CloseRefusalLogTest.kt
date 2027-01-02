@@ -21,7 +21,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.slf4j.LoggerFactory
 
-@DisplayName("주문 닫기의 답마다 두 전송 방식이 남기는 로그")
+@DisplayName("주문 닫기의 답마다 남기는 로그")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class CloseRefusalLogTest {
 
@@ -36,9 +36,7 @@ class CloseRefusalLogTest {
 
     private val internalOrderCloseService: InternalOrderCloseService = mock()
     private val server = OrderCommandServer(internalOrderCloseService)
-    private val callers = listOf(
-        HttpOrderCommandCaller(InternalOrderController(internalOrderCloseService)), GrpcOrderCommandCaller(server)
-    )
+    private val caller = GrpcOrderCommandCaller(server)
     private val appLogger = LoggerFactory.getLogger("com.hoppingmall") as Logger
     private val levelBefore: Level? = appLogger.level
     private val appender = ListAppender<ILoggingEvent>()
@@ -59,13 +57,13 @@ class CloseRefusalLogTest {
 
     @ParameterizedTest
     @EnumSource(Answer::class)
-    fun 같은_답이면_두_방식이_같은_수준의_로그를_남긴다(answer: Answer) {
+    fun 답마다_정해진_수준의_로그를_남긴다(answer: Answer) {
         whenever(internalOrderCloseService.close(any())).thenAnswer { answer.close() }
 
-        assertThat(callers.map(::levelsWhileClosing)).containsOnly(answer.levels)
+        assertThat(levelsWhileClosing()).isEqualTo(answer.levels)
     }
 
-    private fun levelsWhileClosing(caller: OrderCommandCaller): List<Level> {
+    private fun levelsWhileClosing(): List<Level> {
         appender.list.clear()
         caller.close(7001L)
         return appender.list.map { it.level }

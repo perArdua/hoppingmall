@@ -3,9 +3,12 @@ package com.hoppingmall.payment.payment.service
 import com.hoppingmall.common.KafkaTopics
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.payment.config.PaymentMetrics
+import com.hoppingmall.payment.grpc.CancelPaymentByOrderRequest
+import com.hoppingmall.payment.grpc.CancelPaymentByOrderResponse
+import com.hoppingmall.payment.grpc.GrpcPaymentCommandService
 import com.hoppingmall.payment.grpc.GrpcPaymentQueryService
+import com.hoppingmall.payment.grpc.PaymentCommandRejections
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
-import com.hoppingmall.payment.internal.InternalPaymentController
 import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
 import com.hoppingmall.payment.payment.dto.PaymentResult
@@ -33,9 +36,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.http.HttpStatus
 import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -123,17 +124,12 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
-    fun 실패한_결제만_있는_주문의_결제_취소_요청은_404이고_실패한_결제는_그대로다() {
+    fun 실패한_결제만_있는_주문의_결제_취소는_결제_없음이고_실패한_결제는_그대로다() {
         service(succeeds = false).processPayment(request(), BUYER_ID)
-        val controller = InternalPaymentController(paymentRepository, service(succeeds = true))
 
-        val cancel = runCatching {
-            TransactionTemplate(transactionManager).execute { controller.cancelPaymentByOrderId(ORDER_ID) }
-        }
+        val answer = cancelOverGrpc()
 
-        assertThat(cancel.getOrNull()?.statusCode)
-            .describedAs("결제 취소 요청 결과=%s", cancel)
-            .isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(answer.outcomeCase).isEqualTo(CancelPaymentByOrderResponse.OutcomeCase.NO_PAYMENT)
         assertThat(paymentStatuses()).containsExactly("FAILED")
     }
 
@@ -158,6 +154,11 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
 
         assertThat(found.id).isEqualTo(failed.id)
         assertThat(found.status).isEqualTo("FAILED")
+    }
+
+    private fun cancelOverGrpc() = runBlocking {
+        GrpcPaymentCommandService(service(succeeds = true), PaymentCommandRejections(SimpleMeterRegistry()))
+            .cancelPaymentByOrder(CancelPaymentByOrderRequest.newBuilder().setOrderId(ORDER_ID).build())
     }
 
     private fun grpcPaymentByOrderId() = runBlocking {

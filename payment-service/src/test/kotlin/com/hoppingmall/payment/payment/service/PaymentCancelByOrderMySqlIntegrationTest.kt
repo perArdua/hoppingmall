@@ -5,7 +5,6 @@ import com.hoppingmall.payment.config.PaymentMetrics
 import com.hoppingmall.payment.grpc.PaymentCommandServer
 import com.hoppingmall.payment.internal.CallerAnswer
 import com.hoppingmall.payment.internal.GrpcPaymentCommandCaller
-import com.hoppingmall.payment.internal.HttpPaymentCommandCaller
 import com.hoppingmall.payment.internal.PaymentCommandCaller
 import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
@@ -27,8 +26,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.kotlin.mock
 import org.springframework.aop.framework.ProxyFactory
 import org.springframework.beans.factory.annotation.Autowired
@@ -47,8 +44,6 @@ import java.util.concurrent.TimeUnit
 @DisplayName("주문별 결제 취소가 결제 행의 잠금을 기다린 뒤 답하는 값 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
-
-    enum class Transport { HTTP, GRPC }
 
     @Autowired
     private lateinit var paymentRepository: PaymentRepository
@@ -83,6 +78,7 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private lateinit var service: PaymentCommandService
     private lateinit var server: PaymentCommandServer
+    private lateinit var caller: PaymentCommandCaller
 
     @BeforeEach
     fun setUp() {
@@ -104,17 +100,17 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
             )
         )
         server = PaymentCommandServer(service)
+        caller = GrpcPaymentCommandCaller(server)
     }
 
     @AfterEach
     fun stopServer() = server.close()
 
-    @ParameterizedTest
-    @EnumSource(Transport::class)
-    fun 잠금을_기다리는_동안_결제가_실패로_끝나면_결제_없음이_아니라_PAY006이다(transport: Transport) {
+    @Test
+    fun 잠금을_기다리는_동안_결제가_실패로_끝나면_결제_없음이_아니라_PAY006이다() {
         val payment = saved(PaymentStatus.PENDING)
 
-        val answer = cancelWhileLocked(transport) {
+        val answer = cancelWhileLocked {
             jdbcTemplate.update("UPDATE payments SET status = 'FAILED', active_order_id = NULL WHERE id = ?", payment.id)
         }
 
@@ -123,12 +119,11 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(published).isEmpty()
     }
 
-    @ParameterizedTest
-    @EnumSource(Transport::class)
-    fun 잠금을_기다리는_동안_결제가_성공으로_끝나면_취소하고_포인트를_되돌린다(transport: Transport) {
+    @Test
+    fun 잠금을_기다리는_동안_결제가_성공으로_끝나면_취소하고_포인트를_되돌린다() {
         val payment = saved(PaymentStatus.PENDING)
 
-        val answer = cancelWhileLocked(transport) {
+        val answer = cancelWhileLocked {
             jdbcTemplate.update("UPDATE payments SET status = 'SUCCESS', transaction_id = 'tx-c8' WHERE id = ?", payment.id)
         }
 
@@ -137,12 +132,11 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(balance()).isEqualByComparingTo("10000")
     }
 
-    @ParameterizedTest
-    @EnumSource(Transport::class)
-    fun 잠금을_기다리는_동안_결제가_사라지면_결제_없음이다(transport: Transport) {
+    @Test
+    fun 잠금을_기다리는_동안_결제가_사라지면_결제_없음이다() {
         val payment = saved(PaymentStatus.SUCCESS)
 
-        val answer = cancelWhileLocked(transport) {
+        val answer = cancelWhileLocked {
             jdbcTemplate.update("DELETE FROM payments WHERE id = ?", payment.id)
         }
 
@@ -151,13 +145,12 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(published).isEmpty()
     }
 
-    @ParameterizedTest
-    @EnumSource(Transport::class)
-    fun 도중에_실패하면_취소와_포인트_되돌리기가_모두_남지_않는다(transport: Transport) {
+    @Test
+    fun 도중에_실패하면_취소와_포인트_되돌리기가_모두_남지_않는다() {
         val payment = saved(PaymentStatus.SUCCESS)
         failsToPublish = true
 
-        assertThat(caller(transport).cancelByOrder(ORDER_ID)).isEqualTo(CallerAnswer.Refused("C002"))
+        assertThat(caller.cancelByOrder(ORDER_ID)).isEqualTo(CallerAnswer.Refused("C002"))
 
         assertThat(statusOf(payment)).isEqualTo("SUCCESS")
         assertThat(balance()).isEqualByComparingTo("7000")
@@ -181,13 +174,13 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(balance()).isEqualByComparingTo("10000")
     }
 
-    private fun cancelWhileLocked(transport: Transport, change: () -> Unit): CallerAnswer {
+    private fun cancelWhileLocked(change: () -> Unit): CallerAnswer {
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)
         val holder = holdLock(held, release, change)
         assertThat(held.await(20, TimeUnit.SECONDS)).isTrue()
 
-        val cancelling = executor.submit(Callable { caller(transport).cancelByOrder(ORDER_ID) })
+        val cancelling = executor.submit(Callable { caller.cancelByOrder(ORDER_ID) })
         awaitWaiting(1, listOf(cancelling))
         release.countDown()
         holder.get(30, TimeUnit.SECONDS)
@@ -218,11 +211,6 @@ class PaymentCancelByOrderMySqlIntegrationTest : MySqlJpaTestSupport() {
             "SELECT COUNT(DISTINCT REQUESTING_ENGINE_TRANSACTION_ID) FROM performance_schema.data_lock_waits",
             Int::class.java
         )!!
-
-    private fun caller(transport: Transport): PaymentCommandCaller = when (transport) {
-        Transport.HTTP -> HttpPaymentCommandCaller(paymentRepository, service)
-        Transport.GRPC -> GrpcPaymentCommandCaller(server)
-    }
 
     private fun transactional(target: PaymentCommandService): PaymentCommandService =
         ProxyFactory(target).apply {
