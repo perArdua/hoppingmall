@@ -39,7 +39,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
     }
 
     @Test
@@ -66,7 +66,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT status FROM dlq_messages", String::class.java)).containsExactly("PENDING")
     }
 
@@ -81,7 +81,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach {
             assertThat(columnType(database, it.table, it.column)).isEqualTo("varchar(32)")
             assertThat(columnNullable(database, it.table, it.column)).isEqualTo(if (it.nullable) "YES" else "NO")
@@ -110,7 +110,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(jdbc(database).queryForList("SELECT CAST(point_refund_amount AS CHAR) FROM refunds", String::class.java))
             .containsExactly("0.00")
@@ -142,7 +142,7 @@ class FlywayMigrationMySqlTest {
         jdbc(database).update(insertWithoutNewColumns, "PENDING", 0, false)
 
         assertThat(history(database))
-            .containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+            .containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(
             jdbc(database).queryForList(
@@ -196,6 +196,44 @@ class FlywayMigrationMySqlTest {
     }
 
     @Test
+    fun 배송의_판매자와_도착_시각_열이_없는_기존_DB에는_열을_더해_판매자가_하나인_주문과_정산일만_채우고_옛_INSERT도_받는다() {
+        val database = freshDatabase("before_v12")
+        val fromEntities = freshDatabase("entities_v12")
+        legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
+        entityCreateRunner(fromEntities).run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE shippings DROP COLUMN seller_id, DROP COLUMN delivered_at")
+        val delivered = insertOrder(database, "DELIVERED", deliveredAt = "2026-12-01 10:00:00", updatedAt = "2026-12-03 10:00:00")
+        insertOrderItems(database, delivered, 2L to false, 2L to false)
+        val refunded = insertOrder(database, "REFUNDED", deliveredAt = "2026-12-01 10:00:00", updatedAt = "2026-12-04 10:00:00")
+        insertOrderItems(database, refunded, 2L to false, 3L to false)
+        val paid = insertOrder(database, "PAID", deliveredAt = null, updatedAt = "2026-12-05 10:00:00")
+        insertOrderItems(database, paid, 2L to false, 3L to true)
+        listOf(delivered, refunded, paid).forEach { insertShipping(database, it, "DELIVERED", updatedAt = "2026-12-02 10:00:00", deleted = false) }
+        val preparing = insertOrder(database, "PAID", deliveredAt = null, updatedAt = "2026-12-06 10:00:00")
+        insertOrderItems(database, preparing, 4L to false)
+        insertShipping(database, preparing, "PREPARING", updatedAt = "2026-12-02 10:00:00", deleted = false)
+
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+        val writtenByOldInstance = insertOrder(database, "DELIVERED", deliveredAt = "2027-01-03 10:00:00", updatedAt = "2027-01-03 10:00:00")
+        insertShipping(database, writtenByOldInstance, "DELIVERED", updatedAt = "2027-01-03 10:00:00", deleted = false)
+
+        assertThat(columns(database)).isEqualTo(columns(fromEntities))
+        assertThat(
+            jdbc(database).queryForList(
+                "SELECT CONCAT_WS('|', order_id, IFNULL(seller_id, 'NULL'), IFNULL(CAST(delivered_at AS CHAR), 'NULL'), CAST(updated_at AS CHAR)) " +
+                    "FROM shippings ORDER BY order_id",
+                String::class.java
+            )
+        ).containsExactly(
+            "$delivered|2|2026-12-03 10:00:00.000000|2026-12-02 10:00:00.000000",
+            "$refunded|NULL|2026-12-02 10:00:00.000000|2026-12-02 10:00:00.000000",
+            "$paid|NULL|NULL|2026-12-02 10:00:00.000000",
+            "$preparing|4|NULL|2026-12-02 10:00:00.000000",
+            "$writtenByOldInstance|NULL|NULL|2027-01-03 10:00:00.000000"
+        )
+    }
+
+    @Test
     fun 표를_다시_만들어야_열을_더할_수_있는_아웃박스_표에서는_마이그레이션이_실패해_기동하지_않고_표와_이력을_그대로_둔다() {
         val database = freshDatabase("not_instant")
         legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
@@ -217,7 +255,7 @@ class FlywayMigrationMySqlTest {
 
         assertThat(historyAfterFailure).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true")
         assertThat(columnsAfterFailure).isEqualTo(columnsBefore)
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
     }
 
     @Test
@@ -267,7 +305,7 @@ class FlywayMigrationMySqlTest {
 
         runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true", "11:SQL:true", "12:SQL:true")
         assertThat(
             jdbc(database).queryForList(
                 "SELECT CONCAT_WS('|', id, IFNULL(CAST(delivered_at AS CHAR), 'NULL'), CAST(updated_at AS CHAR)) FROM orders ORDER BY id",
@@ -305,6 +343,18 @@ class FlywayMigrationMySqlTest {
             updatedAt,
             if (deleted) updatedAt else null
         )
+    }
+
+    private fun insertOrderItems(database: String, orderId: Long, vararg sellers: Pair<Long, Boolean>) {
+        sellers.forEach { (sellerId, deleted) ->
+            jdbc(database).update(
+                "INSERT INTO order_items (order_id, product_id, seller_id, product_name, product_price, quantity, total_price, created_at, deleted_at) " +
+                    "VALUES (?, 1, ?, 'item', 10000.00, 1, 10000.00, NOW(6), IF(?, NOW(6), NULL))",
+                orderId,
+                sellerId,
+                deleted
+            )
+        }
     }
 
     private fun insertDlqMessage(database: String, status: String) {

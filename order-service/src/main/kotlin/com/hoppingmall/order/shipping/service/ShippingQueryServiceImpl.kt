@@ -3,6 +3,7 @@ package com.hoppingmall.order.shipping.service
 import org.springframework.data.repository.findByIdOrNull
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
+import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.response.ShippingResponse
@@ -20,7 +21,7 @@ class ShippingQueryServiceImpl(
 ) : ShippingQueryService {
 
     override fun getShippingByOrderId(orderId: Long, userId: Long, isAdmin: Boolean): ShippingResponse {
-        val shipping = shippingRepository.findByOrderId(orderId)
+        val shipping = OrderShippings(shippingRepository.findAllByOrderIdOrderById(orderId)).shownTo(userId)
             ?: throw ShippingNotFoundException()
         return respond(shipping, userId, isAdmin)
     }

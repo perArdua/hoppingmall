@@ -85,7 +85,7 @@ class ShippingStartPaymentCheckTest {
         whenever(orderItemRepository.existsByOrderIdAndSellerId(ORDER_ID, SELLER_ID)).thenReturn(true)
         whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
     }
 
     @AfterEach

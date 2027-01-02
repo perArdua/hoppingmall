@@ -118,7 +118,7 @@ class GrpcOrderQueryServiceTest {
     @Test
     fun 배송이_끝난_주문을_그_구매자가_물으면_배송_완료다() {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping(ShippingStatus.DELIVERED)))
 
         assertThat(isDelivered(ORDER_ID, BUYER_ID)).isTrue()
     }
@@ -126,7 +126,7 @@ class GrpcOrderQueryServiceTest {
     @Test
     fun 배송이_끝난_주문이라도_다른_구매자가_물으면_배송_완료가_아니다() {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping(ShippingStatus.DELIVERED)))
 
         assertThat(isDelivered(ORDER_ID, 99L)).isFalse()
     }
@@ -134,7 +134,7 @@ class GrpcOrderQueryServiceTest {
     @Test
     fun 주문이_없으면_배송_완료가_아니다() {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty())
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.DELIVERED))
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping(ShippingStatus.DELIVERED)))
 
         assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
     }
@@ -142,7 +142,7 @@ class GrpcOrderQueryServiceTest {
     @Test
     fun 배송_정보가_없으면_배송_완료가_아니다() {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
 
         assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
     }
@@ -150,7 +150,16 @@ class GrpcOrderQueryServiceTest {
     @Test
     fun 배송_중인_주문은_배송_완료가_아니다() {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping(ShippingStatus.IN_TRANSIT))
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping(ShippingStatus.IN_TRANSIT)))
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
+    }
+
+    @Test
+    fun 배송이_여럿이면_모두_도착해야_배송_완료다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID))
+            .thenReturn(listOf(shipping(ShippingStatus.DELIVERED), shipping(ShippingStatus.IN_TRANSIT)))
 
         assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
     }

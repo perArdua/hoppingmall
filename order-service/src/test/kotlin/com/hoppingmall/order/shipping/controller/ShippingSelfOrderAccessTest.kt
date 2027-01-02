@@ -72,7 +72,7 @@ class ShippingSelfOrderAccessTest {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
         whenever(shippingRepository.save(any<Shipping>())).thenReturn(shipping)
     }
 
@@ -102,7 +102,7 @@ class ShippingSelfOrderAccessTest {
     @Test
     fun 다른_사용자는_주문_id로도_배송_id로도_남의_받는_사람_정보를_읽지_못한다() {
         itemsSoldBy(SELLER_ID)
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         assertThatThrownBy { shippingController.getShippingByOrderId(principal(STRANGER_ID, "BUYER"), ORDER_ID) }
             .isInstanceOf(ShippingAccessDeniedException::class.java)

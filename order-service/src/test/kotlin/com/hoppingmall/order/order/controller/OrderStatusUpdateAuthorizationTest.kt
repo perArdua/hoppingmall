@@ -217,7 +217,7 @@ class OrderStatusUpdateAuthorizationTest {
         )
         ReflectionTestUtils.setField(shipping, "id", SHIPPING_ID)
         if (status == OrderStatus.SHIPPED) shipping.updateStatus(ShippingStatus.IN_TRANSIT)
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
         return order
     }
 

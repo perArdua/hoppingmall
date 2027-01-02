@@ -20,6 +20,7 @@ import com.hoppingmall.order.port.PaymentQueryUnavailableException
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import com.hoppingmall.order.shipping.domain.OrderShippings
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
@@ -43,6 +44,7 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.LocalDateTime
 
 @Service
 class ShippingCommandServiceImpl(
@@ -86,7 +88,7 @@ class ShippingCommandServiceImpl(
 
         val recipient = recipientOf(order, request)
 
-        shippingRepository.findByOrderId(request.orderId)?.let { existing ->
+        shippingOf(request.orderId, sellerId, isAdmin)?.let { existing ->
             if (!existing.canRestart()) {
                 throw ShippingAlreadyExistsException()
             }
@@ -101,7 +103,8 @@ class ShippingCommandServiceImpl(
             trackingNumber = request.trackingNumber,
             recipientName = recipient.name,
             recipientPhone = recipient.phone,
-            recipientAddress = recipient.address
+            recipientAddress = recipient.address,
+            sellerId = orderItems.map { it.sellerId }.distinct().singleOrNull()
         )
 
         val savedShipping = try {
@@ -201,13 +204,16 @@ class ShippingCommandServiceImpl(
         if (target == null) {
             throw OrderInvalidStatusException()
         }
-        val shipping = shippingRepository.findByOrderId(orderId) ?: throw ShippingNotFoundException()
+        val shipping = shippingOf(orderId, userId, isAdmin) ?: throw ShippingNotFoundException()
         shipping.id?.let { shippingRepository.lockOrderIdById(it) }
 
         moveShipping(shipping, order, target, payment)
 
         return order
     }
+
+    private fun shippingOf(orderId: Long, userId: Long, isAdmin: Boolean): Shipping? =
+        OrderShippings(shippingRepository.findAllByOrderIdOrderById(orderId)).coveringSeller(userId.takeUnless { isAdmin })
 
     private fun responseFor(shipping: Shipping, order: Order, isAdmin: Boolean): ShippingResponse =
         if (isAdmin) ShippingResponse.from(shipping) else ShippingResponse.forSeller(shipping, order.status)
@@ -231,7 +237,12 @@ class ShippingCommandServiceImpl(
                 )
             }
             ShippingStatus.DELIVERED -> {
-                if (!order.isRefunded()) order.updateStatus(OrderStatus.DELIVERED)
+                if (order.isRefunded()) {
+                    shipping.recordDelivery(LocalDateTime.now())
+                } else {
+                    order.updateStatus(OrderStatus.DELIVERED)
+                    shipping.recordDelivery(order.deliveredAt!!)
+                }
                 publishShippingNotification(
                     shipping = shipping,
                     notificationType = NotificationType.SHIPPING_DELIVERED,

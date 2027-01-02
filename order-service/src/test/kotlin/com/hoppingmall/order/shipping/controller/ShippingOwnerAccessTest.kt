@@ -76,14 +76,14 @@ class ShippingOwnerAccessTest {
         whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order))
         whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
         whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(item))
         whenever(orderItemRepository.existsByOrderIdAndSellerId(ORDER_ID, SELLER_ID)).thenReturn(true)
     }
 
     @Test
     fun 다른_구매자가_주문_id로_배송을_조회하면_거절한다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         assertThatThrownBy { controller.getShippingByOrderId(principal(OTHER_BUYER_ID, "BUYER"), ORDER_ID) }
             .isInstanceOf(ShippingAccessDeniedException::class.java)
@@ -97,7 +97,7 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 주문_항목이_없는_판매자가_배송을_조회하면_거절한다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         assertThatThrownBy { controller.getShippingByOrderId(principal(OTHER_SELLER_ID, "SELLER"), ORDER_ID) }
             .isInstanceOf(ShippingAccessDeniedException::class.java)
@@ -107,7 +107,7 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 주문의_구매자는_배송을_조회한다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         val byOrder = controller.getShippingByOrderId(principal(BUYER_ID, "BUYER"), ORDER_ID)
         val byId = controller.getShipping(principal(BUYER_ID, "BUYER"), SHIPPING_ID)
@@ -118,7 +118,7 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 주문_항목의_판매자는_배송을_조회한다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         assertThat(controller.getShippingByOrderId(principal(SELLER_ID, "SELLER"), ORDER_ID).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(controller.getShipping(principal(SELLER_ID, "SELLER"), SHIPPING_ID).statusCode).isEqualTo(HttpStatus.OK)
@@ -126,7 +126,7 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 관리자는_주문_항목이_없어도_배송을_조회한다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
 
         assertThat(controller.getShippingByOrderId(principal(ADMIN_ID, "ADMIN"), ORDER_ID).statusCode).isEqualTo(HttpStatus.OK)
         assertThat(controller.getShipping(principal(ADMIN_ID, "ADMIN"), SHIPPING_ID).statusCode).isEqualTo(HttpStatus.OK)
@@ -216,7 +216,7 @@ class ShippingOwnerAccessTest {
 
     @Test
     fun 판매자가_배송_완료된_주문의_배송을_조회하면_받는_사람_정보가_없다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
         order.updateStatus(OrderStatus.SHIPPED)
         order.updateStatus(OrderStatus.DELIVERED)
 

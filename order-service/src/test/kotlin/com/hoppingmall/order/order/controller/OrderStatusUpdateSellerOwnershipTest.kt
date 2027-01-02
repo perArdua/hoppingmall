@@ -124,7 +124,7 @@ class OrderStatusUpdateSellerOwnershipTest {
             recipientPhone = "010-1234-5678", recipientAddress = "서울시 강남구"
         )
         ReflectionTestUtils.setField(shipping, "id", SHIPPING_ID)
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
         whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
         return order

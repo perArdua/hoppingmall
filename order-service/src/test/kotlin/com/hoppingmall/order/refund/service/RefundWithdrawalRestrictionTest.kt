@@ -88,7 +88,7 @@ class RefundWithdrawalRestrictionTest {
             )
         )
         Mockito.lenient().`when`(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(deliveredOrder()))
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
         Mockito.lenient().`when`(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(
             listOf(orderItem(RESTRICTED_ITEM_ID, restricted = true), orderItem(FREE_ITEM_ID, restricted = false))
         )

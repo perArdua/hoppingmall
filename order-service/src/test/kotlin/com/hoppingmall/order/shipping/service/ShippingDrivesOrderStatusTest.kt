@@ -86,7 +86,7 @@ class ShippingDrivesOrderStatusTest {
         whenever(shippingRepository.lockOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findOrderIdById(SHIPPING_ID)).thenReturn(ORDER_ID)
         whenever(shippingRepository.findById(SHIPPING_ID)).thenReturn(Optional.of(shipping))
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
         whenever(shippingRepository.save(any<Shipping>())).thenAnswer { it.arguments[0] as Shipping }
         whenever(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(item))
         whenever(orderItemRepository.existsByOrderIdAndSellerId(ORDER_ID, SELLER_ID)).thenReturn(true)
@@ -136,7 +136,7 @@ class ShippingDrivesOrderStatusTest {
 
     @Test
     fun 배송이_없는_주문은_주문_상태_API로_SHIPPED가_되지_않는다() {
-        whenever(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(emptyList())
 
         assertThatThrownBy { changeOrderStatus(OrderStatus.SHIPPED) }
             .isInstanceOf(ShippingNotFoundException::class.java)

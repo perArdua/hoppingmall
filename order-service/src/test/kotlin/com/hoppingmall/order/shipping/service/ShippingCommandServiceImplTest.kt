@@ -117,7 +117,7 @@ class ShippingCommandServiceImplTest {
         val shipping = createShipping()
 
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(null)
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(emptyList())
         whenever(orderItemRepository.findByOrderId(10L)).thenReturn(listOf(orderItem))
         whenever(shippingRepository.save(any<Shipping>())).thenReturn(shipping)
 
@@ -154,7 +154,7 @@ class ShippingCommandServiceImplTest {
 
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.findByOrderId(10L)).thenReturn(listOf(createOrderItem()))
-        whenever(shippingRepository.findByOrderId(10L)).thenReturn(existingShipping)
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(listOf(existingShipping))
 
         assertThatThrownBy { service.createShipping(5L, shippingRequest) }
             .isInstanceOf(ShippingAlreadyExistsException::class.java)

@@ -266,7 +266,7 @@ class RefundReasonDeadlineTest {
     }
 
     private fun givenShipping(shipping: Shipping?) {
-        Mockito.lenient().`when`(shippingRepository.findByOrderId(ORDER_ID)).thenReturn(shipping)
+        Mockito.lenient().`when`(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOfNotNull(shipping))
     }
 
     private fun paidOrder(): Order {

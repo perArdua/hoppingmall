@@ -73,17 +73,18 @@ interface RefundItemRepository : JpaRepository<RefundItem, Long> {
             JOIN refund_items ri ON ri.refund_id = r.id AND ri.deleted_at IS NULL
             JOIN orders o ON o.id = r.order_id AND o.deleted_at IS NULL
             LEFT JOIN shippings s ON s.order_id = o.id AND s.status = 'DELIVERED' AND s.deleted_at IS NULL
+              AND (s.seller_id = r.seller_id OR s.seller_id IS NULL)
             WHERE r.seller_id = :sellerId
               AND r.status = 'COMPLETED'
               AND r.deleted_at IS NULL
               AND (o.status = 'DELIVERED' OR (o.status = 'REFUNDED' AND s.id IS NOT NULL))
               AND GREATEST(
                     r.completed_at,
-                    CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END
+                    COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END)
                   ) >= :startDate
               AND GREATEST(
                     r.completed_at,
-                    CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END
+                    COALESCE(s.delivered_at, CASE WHEN o.status = 'DELIVERED' THEN o.updated_at ELSE s.updated_at END)
                   ) < :endDate
             GROUP BY r.id, r.return_shipping_fee
             ORDER BY r.id

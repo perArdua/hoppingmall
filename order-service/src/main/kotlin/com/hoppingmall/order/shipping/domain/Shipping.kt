@@ -6,6 +6,7 @@ import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingInvalidStatusException
 import jakarta.persistence.*
 import org.hibernate.annotations.ColumnDefault
+import java.time.LocalDateTime
 
 @Entity
 @Table(
@@ -25,6 +26,9 @@ class Shipping private constructor(
     @Column(nullable = false)
     val buyerId: Long,
 
+    @Column
+    val sellerId: Long?,
+
     @Convert(converter = ShippingStatusConverter::class)
     @Column(nullable = false, length = 32)
     var status: ShippingStatus = ShippingStatus.PREPARING,
@@ -39,6 +43,10 @@ class Shipping private constructor(
     @ColumnDefault("1")
     @Column(nullable = false)
     var attempt: Int = 1
+        private set
+
+    @Column
+    var deliveredAt: LocalDateTime? = null
         private set
 
     @Column(nullable = false)
@@ -79,11 +87,13 @@ class Shipping private constructor(
             trackingNumber: String,
             recipientName: String,
             recipientPhone: String,
-            recipientAddress: String
+            recipientAddress: String,
+            sellerId: Long? = null
         ): Shipping {
             return Shipping(
                 orderId = orderId,
                 buyerId = buyerId,
+                sellerId = sellerId,
                 carrierName = carrierName,
                 trackingNumber = trackingNumber,
                 recipientName = recipientName,
@@ -120,6 +130,13 @@ class Shipping private constructor(
             throw ShippingInvalidStatusException()
         }
         this.status = newStatus
+    }
+
+    fun recordDelivery(deliveredAt: LocalDateTime) {
+        if (status != ShippingStatus.DELIVERED || this.deliveredAt != null) {
+            throw ShippingInvalidStatusException()
+        }
+        this.deliveredAt = deliveredAt
     }
 }
 
