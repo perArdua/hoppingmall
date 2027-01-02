@@ -122,7 +122,7 @@ class GrpcQueryTransientRetryTest {
             .thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
             .thenReturn(DeliveredResponse.newBuilder().setDelivered(true).build())
 
-        assertThat(orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID)).isTrue()
+        assertThat(orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID)).isTrue()
         verify(stub, times(2)).isDelivered(any())
     }
 
@@ -130,7 +130,7 @@ class GrpcQueryTransientRetryTest {
     fun 배송_완료_확인이_끝내_실패하면_배송_전이_아니라_주문_조회_불가로_알린다() {
         whenever(stub.isDelivered(any())).thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
 
-        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID) }
+        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID) }
             .isInstanceOf(OrderQueryUnavailableException::class.java)
         verify(stub, times(3)).isDelivered(any())
     }
@@ -139,7 +139,7 @@ class GrpcQueryTransientRetryTest {
     fun 배송_완료_확인이_UNKNOWN이면_다시_확인하지_않고_배송_전이_아니라_주문_조회_불가로_알린다() {
         whenever(stub.isDelivered(any())).thenThrow(StatusRuntimeException(Status.UNKNOWN))
 
-        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID) }
+        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID) }
             .isInstanceOf(OrderQueryUnavailableException::class.java)
         verify(stub, times(1)).isDelivered(any())
     }
@@ -203,7 +203,7 @@ class GrpcQueryTransientRetryTest {
     fun 주문_조회_회로가_열려_있으면_부르지_않고_주문_조회_불가로_알린다() {
         circuitBreakerRegistry.circuitBreaker("order-query").transitionToOpenState()
 
-        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID) }
+        assertThatThrownBy { orderQueryAdapter.isDelivered(ORDER_ID, BUYER_ID, ORDER_ITEM_ID) }
             .isInstanceOf(OrderQueryUnavailableException::class.java)
         verify(stub, times(0)).isDelivered(any())
     }

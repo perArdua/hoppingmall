@@ -99,7 +99,7 @@ class ConcurrentDuplicateCreateMySqlIntegrationTest : MySqlIntegrationTestSuppor
         whenever(orderQueryPort.findOrderItemById(ORDER_ITEM_ID)).thenReturn(
             OrderItemInfo(ORDER_ITEM_ID, ORDER_ID, SELLER_ID, PRODUCT_ID, "동시 리뷰 상품", BigDecimal("10000"), 1, BigDecimal("10000"))
         )
-        whenever(orderQueryPort.isDelivered(any(), any())).thenReturn(true)
+        whenever(orderQueryPort.isDelivered(any(), any(), any())).thenReturn(true)
         val service = ReviewCommandServiceImpl(reviewRepository, orderQueryPort, productStatisticsRepository, productReviewSummaryService, uploadedImageLinker)
         val tx = TransactionTemplate(transactionManager)
 
