@@ -87,7 +87,9 @@ data class SettlementItemResponse(
 
 data class SettlementRefundResponse(
     val refundId: Long,
+    @field:Schema(description = "환불된 상품의 정가 합. 반품 배송비를 따로 남기기 전에 차감한 환불은 반품 배송비를 이미 뺀 금액이다.")
     val refundAmount: BigDecimal,
+    @field:Schema(description = "구매자가 낸 반품 배송비. 0 이상. 이 값을 따로 남기기 전에 차감한 환불은 0이고, 그때는 환불 금액에서 이미 뺀 금액이다.")
     val returnShippingFee: BigDecimal
 ) {
     companion object {

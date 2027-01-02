@@ -123,14 +123,15 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Test
     fun 같은_환불이_두_기간에_잡혀도_한_번만_차감된다() {
         sales[1] = listOf(sale(401L, "100000"))
-        refunds[1] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000")))
+        refunds[1] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000"), returnShippingFee = BigDecimal("3000")))
         sales[2] = listOf(sale(402L, "50000"))
-        refunds[2] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000")))
+        refunds[2] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000"), returnShippingFee = BigDecimal("3000")))
 
         create(1)
         val february = create(2)
 
         assertThat(february.totalRefundAmount).isEqualByComparingTo("0")
+        assertThat(february.returnShippingFeeAmount).isEqualByComparingTo("0")
         assertThat(february.settlementAmount).isEqualByComparingTo("47500")
         assertThat(totalRefundDeducted()).isEqualByComparingTo("20000")
     }
