@@ -198,6 +198,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
 
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
         verify(sagaCompensationMetrics, never()).recordSuccess()
+        verify(paymentReturnRecorder, never()).record(any())
         assertThat(order.status).isEqualTo(OrderStatus.CANCEL_REQUESTED)
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()
     }
@@ -213,8 +214,25 @@ class OrderSagaPaymentCompletedOrderStatusTest {
         consumer.handlePaymentCompleted("{}")
 
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+        verify(paymentReturnRecorder, never()).record(any())
         assertThat(order.status).isEqualTo(OrderStatus.PAID)
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isFalse()
+    }
+
+    @Test
+    fun 확정_실패_보상_때_재고_확정이_닫혔고_끝난_환불이_있으면_결제_취소를_다시_요청할_행을_남기지_않는다() {
+        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
+        whenever(orderRepository.hasCompletedRefund(ORDER_ID)).thenReturn(true)
+        whenever(inventoryCommandPort.confirmReservations(listOf(RESERVATION_ID))).thenAnswer {
+            sagaLog.markStepCompleted(SagaEventLog.REMOTE_COMPLETED)
+            false
+        }
+
+        consumer.handlePaymentCompleted("{}")
+
+        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+        verify(paymentReturnRecorder, never()).record(any())
+        assertThat(order.status).isEqualTo(OrderStatus.PAID)
     }
 
     private fun givenOrder(vararg path: OrderStatus): Order {

@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
@@ -66,6 +68,8 @@ class SagaTimeoutSchedulerOrderStatusTest {
 
     private lateinit var saga: SagaEventLog
 
+    private val paymentReturnRecorder = mock<PaymentReturnRecorder>()
+
     @BeforeEach
     fun setUp() {
         Mockito.lenient().`when`(transactionTemplate.execute(any<TransactionCallback<Any>>())).thenAnswer { invocation ->
@@ -83,7 +87,8 @@ class SagaTimeoutSchedulerOrderStatusTest {
             transactionTemplate,
             sagaCompensationMetrics,
             recorder,
-            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort), paymentReturnRecorder = mock()
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
+            paymentReturnRecorder
         )
         saga = SagaEventLog(eventId = "payment-completed-txn-745", eventType = "PAYMENT_COMPLETED", orderId = ORDER_ID, paymentId = 100L)
             .apply {
@@ -174,6 +179,22 @@ class SagaTimeoutSchedulerOrderStatusTest {
         assertThat(order.status).isEqualTo(OrderStatus.CANCEL_REQUESTED)
         assertThat(saga.isStockConfirmationOpen()).isTrue()
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
+    }
+
+    @ParameterizedTest
+    @EnumSource(OrderStatus::class, names = ["SHIPPED", "CANCEL_REQUESTED", "CANCELLED"])
+    fun 결제를_조회하는_사이에_주문_상태가_바뀌면_결제_취소를_다시_요청할_행을_남기지_않는다(changed: OrderStatus) {
+        val order = givenOrder(OrderStatus.PAYING, OrderStatus.PAID)
+        whenever(paymentQueryPort.findByOrderIdOrThrowIfUnavailable(ORDER_ID)).thenAnswer {
+            if (changed == OrderStatus.CANCELLED) order.updateStatus(OrderStatus.CANCEL_REQUESTED)
+            order.updateStatus(changed)
+            null
+        }
+
+        scheduler.checkTimedOutSagas()
+
+        assertThat(order.status).isEqualTo(changed)
+        verify(paymentReturnRecorder, never()).record(any())
     }
 
     @Test

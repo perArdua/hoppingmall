@@ -27,6 +27,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
@@ -109,6 +110,13 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         assertThat(CELLS_OF_TABLE - withRow - CELLS_TESTED_ELSEWHERE.keys).`as`("행도 없고 확인하는 테스트도 적지 않은 칸").isEmpty()
         assertThat(CELLS_TESTED_ELSEWHERE.keys.filter { it in withRow || it !in CELLS_OF_TABLE }).`as`("행이 있거나 표에 없는데 다른 테스트를 적은 칸").isEmpty()
         assertThat(withRow - CELLS_OF_TABLE).`as`("표에 없는 칸의 행").isEmpty()
+    }
+
+    @Test
+    fun 행이_여러_개인_칸은_적어_둔_행_수와_같아_한_행만_사라져도_알_수_있다() {
+        val counts = ROWS.groupingBy { CELL_NUMBER.find(it.cell)!!.value }.eachCount().filterValues { it > 1 }
+
+        assertThat(counts).isEqualTo(CELLS_WITH_SEVERAL_ROWS)
     }
 
     private fun play(situation: Situation, row: Row): Outcome {
@@ -538,7 +546,7 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 "R-38", at(5) + at(8).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES,
                 stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
             ) { closed("CANCELLED") },
-            row("R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING), +Event.SAGA_TIMEOUT),
+            row("R-39", at(12, 16, 20).stock(Stock.WAITING) + at(13, 17).stock(Stock.WAITING), +Event.SAGA_TIMEOUT, +Event.TIME_PASSES),
 
             row("R-40", at(5).shipping(null), +Event.PAYMENT_COMPLETED, +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, stock = true, sent = listOf(REVERSAL_ASKED)) { closed("CANCELLED") },
@@ -546,8 +554,8 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
                 "R-41", at(5) + at(8).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES,
                 stock = true, sent = listOf(REVERSAL_ASKED), moneyReturned = 1
             ) { closed("CANCELLED") },
-            row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_REFUSED),
-            row("R-43", at(9, 10, 14, 18, 19) + at(21..24), +Event.STOCK_REFUSED),
+            row("R-42", at(12, 13, 15, 16, 17, 20).stock(Stock.WAITING), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
+            row("R-43", at(9, 10, 14, 18, 19) + at(21..24), +Event.STOCK_REFUSED, +Event.TIME_PASSES),
 
             row("R-44", at(6, 8, 9).shipping(null, "PREPARING"), +Event.REQUEST, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
             row("R-44", at(6).shipping(null, "PREPARING"), +Event.REQUEST_WHOLE_ORDER, sent = listOf(REFUND_DONE)) { added("COMPLETED") },
@@ -872,6 +880,27 @@ class OrderRefundShippingTableMySqlIntegrationTest : StockRestoreMySqlTestSuppor
         private val CELL_NUMBER = Regex("^[RP]-\\d+")
 
         private val CELLS_OF_TABLE: Set<String> = ((1..102).map { "R-%02d".format(it) } + (1..61).map { "P-%02d".format(it) }).toSet()
+
+        private val CELLS_WITH_SEVERAL_ROWS: Map<String, Int> = listOf(
+            2 to listOf(
+                "R-08", "R-10", "R-13", "R-30", "R-32", "R-33", "R-38", "R-41", "R-44", "R-47", "R-49", "R-52",
+                "R-61", "R-62", "R-73", "R-78", "R-80", "R-83", "R-88", "R-89", "R-90", "R-98", "P-05", "P-06",
+                "P-08", "P-14", "P-15", "P-16", "P-21", "P-22", "P-26", "P-27", "P-29", "P-30", "P-31", "P-32",
+                "P-33", "P-34", "P-36", "P-37", "P-38", "P-42", "P-47", "P-48", "P-52"
+            ),
+            3 to listOf(
+                "R-07", "R-37", "R-54", "P-18", "P-35", "P-39", "P-43", "P-44", "P-45", "P-46", "P-50"
+            ),
+            4 to listOf(
+                "R-101", "P-17", "P-24", "P-25", "P-41"
+            ),
+            5 to listOf(
+                "P-23", "P-28", "P-60"
+            ),
+            8 to listOf(
+                "P-49"
+            )
+        ).flatMap { (count, cells) -> cells.map { it to count } }.toMap()
 
         private val CELLS_TESTED_ELSEWHERE: Map<String, String> = listOf(
             listOf("R-01", "R-02", "R-03") to "payment-service PaymentOrderCheckTest, PaymentDuplicateOrderMySqlIntegrationTest",
