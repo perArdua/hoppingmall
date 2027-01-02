@@ -37,7 +37,4 @@ interface ProductRepository: JpaRepository<Product, Long>, ProductSearchReposito
         @Param("reviewCount") reviewCount: Long,
         @Param("averageRating") averageRating: BigDecimal
     ): Int
-
-    @Query(value = "SELECT id FROM products WHERE id > :afterId ORDER BY id LIMIT :limit", nativeQuery = true)
-    fun findIdsAfter(@Param("afterId") afterId: Long, @Param("limit") limit: Int): List<Number>
 }

@@ -4,6 +4,8 @@ import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.batchReserveStock
+import com.hoppingmall.product.support.reserveStock
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -145,6 +147,7 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
         seedStock(PRODUCT_A, 80)
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
         val reservationId = inventoryCommandService.reserveStock(PRODUCT_A, 3)
+        awaitAsyncInventoryCacheEvictions()
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(77)
         makeExpired(reservationId)
 
@@ -160,6 +163,7 @@ class BucketReservationExpiryCacheMySqlIntegrationTest : ReservationExpiryCacheS
         seedStock(PRODUCT_A, 80)
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(80)
         val reservationId = inventoryCommandService.reserveStock(PRODUCT_A, 3)
+        awaitAsyncInventoryCacheEvictions()
         assertThat(stockSeenByQuery(PRODUCT_A)).isEqualTo(77)
         makeCreatedBefore(reservationId, FLOOR_SECONDS + 1)
 
