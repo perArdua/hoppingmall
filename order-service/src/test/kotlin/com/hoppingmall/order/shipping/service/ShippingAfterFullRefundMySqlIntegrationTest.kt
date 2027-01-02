@@ -321,7 +321,7 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
         assertThat(failure).isInstanceOfSatisfying(BusinessException::class.java) {
             assertThat(it.errorCode.code).isEqualTo("SHP007")
             assertThat(it.errorCode.status).isEqualTo(HttpStatus.CONFLICT)
-            assertThat(it.errorCode.message).isEqualTo("전체 환불된 주문이라 배송할 수 없습니다.")
+            assertThat(it.errorCode.message).isEqualTo("환불이 끝나 보낼 상품이 남아 있지 않아 배송할 수 없습니다.")
         }
     }
 
@@ -361,7 +361,8 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
             userId,
             ShippingCreateRequest(
                 orderId = order.id, carrierName = "한진택배", trackingNumber = "NEW-${order.id}",
-                recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울"
+                recipientName = "받는 사람", recipientPhone = "010-0000-0000", recipientAddress = "서울",
+                sellerId = SELLER_ID.takeIf { isAdmin }
             ),
             isAdmin
         )

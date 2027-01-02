@@ -63,6 +63,10 @@ interface OrderRepository : JpaRepository<Order, Long> {
     )
     fun hasCompletedRefund(@Param("orderId") orderId: Long): Boolean
 
+    @Query("SELECT CASE WHEN COUNT(DISTINCT i.sellerId) > 1 THEN true ELSE false END FROM OrderItem i WHERE i.orderId = :orderId " +
+        "AND EXISTS (SELECT 1 FROM Shipping s WHERE s.orderId = :orderId AND s.sellerId IS NOT NULL)")
+    fun isShippedPerSeller(@Param("orderId") orderId: Long): Boolean
+
     @Modifying(flushAutomatically = true)
     @Query(
         value = "UPDATE shippings SET status = 'CANCELLED', updated_at = NOW(6) WHERE order_id = :orderId AND status = 'PREPARING'",

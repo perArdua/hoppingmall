@@ -2,20 +2,24 @@ package com.hoppingmall.order.shipping.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.BusinessException
+import com.hoppingmall.order.internal.InternalOrderCloseService
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.dto.request.ShippingAddressRequest
 import com.hoppingmall.order.order.enum.OrderStatus
+import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderQueryServiceImpl
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.dto.request.RefundCreateRequest
 import com.hoppingmall.order.refund.dto.request.RefundItemRequest
+import com.hoppingmall.order.refund.dto.response.RefundResponse
 import com.hoppingmall.order.refund.enum.RefundReason
 import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.order.refund.service.RefundCommandServiceImpl
+import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
@@ -36,9 +40,12 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory
+import org.springframework.data.domain.PageRequest
 import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @DisplayName("판매자가 여럿인 주문의 판매자별 배송 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -49,6 +56,12 @@ class ShippingPerSellerMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     @Autowired
     private lateinit var refundCommandService: RefundCommandServiceImpl
+
+    @Autowired
+    private lateinit var orderCommandService: OrderCommandServiceImpl
+
+    @Autowired
+    private lateinit var internalOrderCloseService: InternalOrderCloseService
 
     @Autowired
     private lateinit var orderRepository: OrderRepository
@@ -67,9 +80,11 @@ class ShippingPerSellerMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
 
     private lateinit var shippingCommandService: ShippingCommandServiceImpl
 
-    private val shippingQueryService by lazy { ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository) }
+    private val shippingQueryService by lazy {
+        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository, refundRepository)
+    }
 
-    private val orderQueryService by lazy { OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()) }
+    private val orderQueryService by lazy { OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow(), shippingRepository) }
 
     private var orderId = 0L
 
@@ -208,6 +223,85 @@ class ShippingPerSellerMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
         assertThat(delivered.map { it["eventId"] }).doesNotHaveDuplicates()
     }
 
+    @Test
+    fun 두_배송이_같은_순간에_도착해도_한쪽만_마지막이고_주문은_배송_완료가_된다() = severalShippings {
+        val started = listOf(SELLER_A, SELLER_B).map { seller -> seller to register(seller).also { move(seller, it, ShippingStatus.IN_TRANSIT) } }
+        val ready = CountDownLatch(2)
+
+        started.map { (seller, shippingId) ->
+            executor.submit {
+                ready.countDown()
+                ready.await(10, TimeUnit.SECONDS)
+                move(seller, shippingId, ShippingStatus.DELIVERED)
+            }
+        }.forEach { it.get(20, TimeUnit.SECONDS) }
+
+        assertThat(orderStatus()).isEqualTo("DELIVERED")
+        assertThat(orderDeliveredAt()).isEqualTo(listOf(SELLER_A, SELLER_B).mapNotNull(::shippingDeliveredAt).max())
+        assertThat(notifications("SHIPPING_DELIVERED").map { it["title"] })
+            .containsExactlyInAnyOrder("주문한 상품 일부가 도착했습니다", "배송이 완료되었습니다")
+    }
+
+    @Test
+    fun 판매자가_비어_있는_배송이_있는_주문에는_판매자의_배송이_나란히_생기지_않는다() = severalShippings {
+        saveWholeOrderShipping("PREPARING")
+        listOf(SELLER_A, SELLER_B).forEach { assertThat(codeOf { register(it) }).isEqualTo("SHP002") }
+
+        jdbcTemplate.update("UPDATE shippings SET status = 'FAILED' WHERE order_id = ?", orderId)
+        register(SELLER_B)
+
+        assertThat(shippings()).containsExactly("주문 전체:PREPARING")
+    }
+
+    @Test
+    fun 판매자가_비어_있는_배송은_한_판매자가_환불돼도_남고_주문이_닫힐_때_취소된다() = severalShippings {
+        saveWholeOrderShipping("PREPARING")
+
+        refundAllOf(SELLER_B)
+        assertThat(shippings()).containsExactly("주문 전체:PREPARING")
+        refundAllOf(SELLER_A)
+        internalOrderCloseService.close(orderId)
+
+        assertThat(shippings()).containsExactly("주문 전체:CANCELLED")
+        assertThat(orderStatus()).isEqualTo("REFUNDED")
+    }
+
+    @Test
+    fun 답을_기다리는_환불은_판매자의_배송을_막지_않고_끝난_환불만_막는다() = severalShippings {
+        val refundId = requestRefundOf(SELLER_B, RefundReason.DEFECTIVE).id
+        val shippingOfB = register(SELLER_B)
+
+        refundCommandService.approveRefund(refundId, SELLER_B)
+
+        assertThat(shippings()).containsExactly("$SELLER_B:CANCELLED")
+        assertThat(codeOf { move(SELLER_B, shippingOfB, ShippingStatus.IN_TRANSIT) }).isEqualTo("SHP003")
+        assertThat(codeOf { register(SELLER_B) }).isEqualTo("SHP007")
+    }
+
+    @Test
+    fun 한_판매자라도_보냈으면_주문_전체는_취소할_수_없고_남은_상품은_환불하라고_알린다() = severalShippings {
+        move(SELLER_A, register(SELLER_A), ShippingStatus.IN_TRANSIT)
+        assertThat(codeOf { orderCommandService.cancelOrder(BUYER_ID, orderId) }).isEqualTo("ORD018")
+
+        jdbcTemplate.update("UPDATE shippings SET seller_id = NULL WHERE order_id = ?", orderId)
+        assertThat(codeOf { orderCommandService.cancelOrder(BUYER_ID, orderId) }).isEqualTo("ORD003")
+
+        jdbcTemplate.update("UPDATE shippings SET seller_id = ? WHERE order_id = ?", SELLER_A, orderId)
+        jdbcTemplate.update("UPDATE order_items SET seller_id = ? WHERE order_id = ?", SELLER_A, orderId)
+        assertThat(codeOf { orderCommandService.cancelOrder(BUYER_ID, orderId) }).isEqualTo("ORD003")
+    }
+
+    @Test
+    fun 구매자의_주문_상세와_목록은_판매자마다_배송을_보인다() = severalShippings {
+        move(SELLER_A, register(SELLER_A), ShippingStatus.IN_TRANSIT)
+
+        val detail = orderQueryService.getOrder(orderId, BUYER_ID).shippings!!
+        val listed = orderQueryService.getMyOrders(BUYER_ID, PageRequest.of(0, 50)).content.single { it.id == orderId }.shippings
+
+        assertThat(detail.map { it.sellerId to it.status }).containsExactlyInAnyOrder(SELLER_A to ShippingStatus.IN_TRANSIT, SELLER_B to null)
+        assertThat(listed).containsExactlyInAnyOrderElementsOf(detail)
+    }
+
     private fun severalShippings(block: () -> Unit) = SeveralShippingsPerOrder.allow(jdbcTemplate, block)
 
     private fun deliver(sellerId: Long) {
@@ -224,11 +318,25 @@ class ShippingPerSellerMySqlIntegrationTest : OrderMySqlServiceTestSupport() {
         shippingCommandService.updateShippingStatus(sellerId, shippingId, ShippingStatusUpdateRequest(status))
     }
 
-    private fun refundAllOf(sellerId: Long) {
-        val item = orderItemRepository.findByOrderId(orderId).single { it.sellerId == sellerId }
-        val refund = refundCommandService.requestRefund(
-            BUYER_ID, RefundCreateRequest(orderId = orderId, reason = RefundReason.CHANGE_OF_MIND, items = listOf(RefundItemRequest(item.id!!, item.quantity)))
+    private fun saveWholeOrderShipping(status: String) {
+        shippingRepository.saveAndFlush(
+            Shipping.create(
+                orderId = orderId, buyerId = BUYER_ID, carrierName = "택배", trackingNumber = "T-0",
+                recipientName = "받는 사람", recipientPhone = "010-1234-5678", recipientAddress = "서울시 강남구"
+            )
         )
+        jdbcTemplate.update("UPDATE shippings SET status = ? WHERE order_id = ?", status, orderId)
+    }
+
+    private fun requestRefundOf(sellerId: Long, reason: RefundReason): RefundResponse {
+        val item = orderItemRepository.findByOrderId(orderId).single { it.sellerId == sellerId }
+        return refundCommandService.requestRefund(
+            BUYER_ID, RefundCreateRequest(orderId = orderId, reason = reason, items = listOf(RefundItemRequest(item.id!!, item.quantity)))
+        )
+    }
+
+    private fun refundAllOf(sellerId: Long) {
+        val refund = requestRefundOf(sellerId, RefundReason.CHANGE_OF_MIND)
         if (refund.status == RefundStatus.REQUESTED) refundCommandService.approveRefund(refund.id, sellerId)
     }
 

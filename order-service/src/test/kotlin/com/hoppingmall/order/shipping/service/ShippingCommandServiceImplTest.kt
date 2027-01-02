@@ -169,6 +169,7 @@ class ShippingCommandServiceImplTest {
         whenever(shippingRepository.findOrderIdById(1L)).thenReturn(10L)
         whenever(paymentQueryPort.findStatusAfterRunningChange(10L)).thenReturn("SUCCESS")
         whenever(shippingRepository.findById(1L)).thenReturn(Optional.of(shipping))
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(listOf(shipping))
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.existsByOrderIdAndSellerId(10L, 5L)).thenReturn(true)
         whenever(objectMapper.writeValueAsString(any())).thenReturn("{}")
@@ -195,6 +196,7 @@ class ShippingCommandServiceImplTest {
         val order = createOrder(OrderStatus.SHIPPED)
 
         whenever(shippingRepository.findById(1L)).thenReturn(Optional.of(shipping))
+        whenever(shippingRepository.findAllByOrderIdOrderById(10L)).thenReturn(listOf(shipping))
         whenever(orderRepository.findById(10L)).thenReturn(Optional.of(order))
         whenever(orderItemRepository.existsByOrderIdAndSellerId(10L, 5L)).thenReturn(true)
         whenever(objectMapper.writeValueAsString(any())).thenReturn("{}")

@@ -7,6 +7,7 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
+import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -40,6 +41,9 @@ class OrderQueryServiceImplTest {
 
     @Mock
     private lateinit var stockConfirmationWindow: StockConfirmationWindow
+
+    @Mock
+    private lateinit var shippingRepository: ShippingRepository
 
     @InjectMocks
     private lateinit var service: OrderQueryServiceImpl

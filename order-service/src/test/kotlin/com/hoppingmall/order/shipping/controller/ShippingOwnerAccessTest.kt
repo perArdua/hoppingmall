@@ -1,6 +1,7 @@
 package com.hoppingmall.order.shipping.controller
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.ApiResponse
 import com.hoppingmall.common.UserPrincipal
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
@@ -12,6 +13,7 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.dto.request.ShippingCreateRequest
 import com.hoppingmall.order.shipping.dto.request.ShippingStatusUpdateRequest
+import com.hoppingmall.order.shipping.dto.response.ShippingResponse
 import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
@@ -33,6 +35,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.test.util.ReflectionTestUtils
 import java.math.BigDecimal
 import java.util.Optional
@@ -51,7 +54,7 @@ class ShippingOwnerAccessTest {
             shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
             paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
         ),
-        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository)
+        ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository, mock())
     )
 
     private lateinit var order: Order
@@ -234,8 +237,10 @@ class ShippingOwnerAccessTest {
         assertThat(order.status).isEqualTo(OrderStatus.SHIPPED)
     }
 
-    private fun changeShippingStatus(userId: Long, role: String, target: ShippingStatus) =
-        controller.updateShippingStatus(principal(userId, role), SHIPPING_ID, ShippingStatusUpdateRequest(status = target))
+    private fun changeShippingStatus(userId: Long, role: String, target: ShippingStatus): ResponseEntity<ApiResponse<ShippingResponse>> {
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping))
+        return controller.updateShippingStatus(principal(userId, role), SHIPPING_ID, ShippingStatusUpdateRequest(status = target))
+    }
 
     private fun createRequest() = ShippingCreateRequest(
         orderId = ORDER_ID, carrierName = "CJ대한통운", trackingNumber = "1234567890",

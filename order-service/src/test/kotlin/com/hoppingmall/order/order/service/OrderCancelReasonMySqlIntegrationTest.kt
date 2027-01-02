@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.SagaEventLog
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentCancelAnswerServer
+import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
 import com.hoppingmall.order.support.confirmedStockWindow
@@ -39,6 +40,9 @@ import java.util.concurrent.TimeUnit
 @DisplayName("취소 이유를 주문에 남기고 시스템이 취소한 결제 완료 주문만 알리는 MySQL 통합 테스트")
 @DisplayNameGeneration(ReplaceUnderscores::class)
 class OrderCancelReasonMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
+
+    @Autowired
+    private lateinit var shippingRepository: ShippingRepository
 
     @Autowired
     private lateinit var outboxEventRepository: OutboxEventRepository
@@ -159,14 +163,14 @@ class OrderCancelReasonMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
     private fun seenByBuyer(orderId: Long): SeenByBuyer {
         val detail = detail(orderId)
-        val listed = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getMyOrders(BUYER_ID, PageRequest.of(0, 20))
+        val listed = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow(), shippingRepository).getMyOrders(BUYER_ID, PageRequest.of(0, 20))
             .content.single { it.id == orderId }
         assertThat(responseMapper.valueToTree<JsonNode>(listed).path("cancel_reason")).isEqualTo(detail.path("cancel_reason"))
         return SeenByBuyer(detail.path("status").asText(), detail.path("cancel_reason").textValue(), notifications())
     }
 
     private fun detail(orderId: Long): JsonNode =
-        responseMapper.valueToTree(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getOrder(orderId, BUYER_ID))
+        responseMapper.valueToTree(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow(), shippingRepository).getOrder(orderId, BUYER_ID))
 
     private fun cancelReason(orderId: Long): String? =
         jdbcTemplate.queryForObject("SELECT cancel_reason FROM orders WHERE id = ?", String::class.java, orderId)
