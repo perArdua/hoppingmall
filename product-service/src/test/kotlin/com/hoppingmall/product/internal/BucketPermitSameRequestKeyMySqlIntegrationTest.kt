@@ -1,8 +1,9 @@
 package com.hoppingmall.product.internal
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import com.hoppingmall.common.BusinessException
 import com.hoppingmall.product.inventory.domain.Inventory
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
+import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.support.MySqlContainerSupport
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import io.micrometer.core.instrument.MeterRegistry
@@ -13,11 +14,7 @@ import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.http.MediaType
 import org.springframework.test.context.TestPropertySource
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.post
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
@@ -25,14 +22,10 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-@AutoConfigureMockMvc
 abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
+    private lateinit var inventoryCommandService: InventoryCommandService
 
     @Autowired
     protected lateinit var inventoryRepository: InventoryRepository
@@ -43,26 +36,23 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
     @Value("\${spring.datasource.url}")
     private lateinit var jdbcUrl: String
 
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
-
     protected fun assertSameKeyStorm(concurrency: Int) {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 1))
-        val statuses = mutableMapOf<Int, Int>()
+        val answers = mutableMapOf<String, Int>()
         val failures = mutableListOf<String>()
 
         repeat(STORM_ROUNDS) { round ->
             resetBuckets(1)
             val key = UUID.randomUUID().toString()
             val results = simultaneously(List(concurrency) { { reserve(key) } })
-            results.forEach { statuses.merge(it.first, 1, Int::plus) }
+            results.forEach { answers.merge(kindOf(it), 1, Int::plus) }
             val reservations = reservationIds(key)
-            if (results.any { it.first != 200 } || results.distinct().size != 1 || reservations.size != 1 || stock() != 0) {
-                failures += "round=$round statuses=${results.map { it.first }} reservations=${reservations.size} stock=${stock()}"
+            if (results.any { it !is CallerAnswer.Reserved } || results.distinct().size != 1 || reservations.size != 1 || stock() != 0) {
+                failures += "round=$round answers=${results.map(::kindOf)} reservations=${reservations.size} stock=${stock()}"
             }
         }
 
-        assertThat(failures).describedAs("concurrency=%d statuses=%s", concurrency, statuses).isEmpty()
+        assertThat(failures).describedAs("concurrency=%d answers=%s", concurrency, answers).isEmpty()
     }
 
     protected fun resetBuckets(total: Int) {
@@ -119,15 +109,14 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
     protected fun busyReplays(): Double =
         meterRegistry.find("inventory.reserve.replayed").tag("reason", "busy").counter()?.count() ?: 0.0
 
-    protected fun reserve(requestKey: String): Pair<Int, String> {
-        val response = mockMvc.post("/internal/api/v1/inventory/batch-reserve") {
-            contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(listOf(mapOf("product_id" to PRODUCT_ID, "quantity" to 1)))
-            header(TOKEN_HEADER, internalToken)
-            header(REQUEST_KEY_HEADER, requestKey)
-        }.andReturn().response
-        return response.status to response.contentAsString
+    protected fun reserve(requestKey: String): CallerAnswer = try {
+        CallerAnswer.Reserved(inventoryCommandService.batchReserveStock(listOf(PRODUCT_ID to 1), requestKey))
+    } catch (e: BusinessException) {
+        CallerAnswer.Refused(e.errorCode.code)
     }
+
+    protected fun kindOf(answer: CallerAnswer): String =
+        if (answer is CallerAnswer.Refused) answer.code else answer.javaClass.simpleName
 
     protected fun <T> simultaneously(requests: List<() -> T>): List<T> {
         val start = CyclicBarrier(requests.size)
@@ -162,8 +151,8 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
         const val BUCKETS = 8
         const val STORM_ROUNDS = 50
         const val DIFFERENT_KEY_ROUNDS = 10
-        const val TOKEN_HEADER = "X-Internal-Token"
-        const val REQUEST_KEY_HEADER = "X-Reservation-Request-Key"
+        const val RESERVED = "Reserved"
+        val BUSY = CallerAnswer.Refused("INV005")
         const val BUCKET_TABLE = "inventory_buckets"
         const val LOCK_WAIT_LIMIT_MS = 15_000L
         const val SAME_KEY_WAIT_MS = 500L
@@ -176,29 +165,29 @@ abstract class BucketPermitSameRequestKeyMySqlIntegrationTest : MySqlIntegration
 class BucketPermitSameRequestKeyStormMySqlIntegrationTest : BucketPermitSameRequestKeyMySqlIntegrationTest() {
 
     @Test
-    fun 마지막_재고에_같은_요청_키_12건이_동시에_와도_429_없이_모두_한_예약을_받는다() {
+    fun 마지막_재고에_같은_요청_키_12건이_동시에_와도_혼잡_거절_없이_모두_한_예약을_받는다() {
         assertSameKeyStorm(concurrency = 12)
     }
 
     @Test
-    fun 마지막_재고에_같은_요청_키_20건이_동시에_와도_429_없이_모두_한_예약을_받는다() {
+    fun 마지막_재고에_같은_요청_키_20건이_동시에_와도_혼잡_거절_없이_모두_한_예약을_받는다() {
         assertSameKeyStorm(concurrency = 20)
     }
 
     @Test
-    fun 다른_요청_키_20건이_동시에_오면_허가를_넘는_요청은_지금처럼_429다() {
+    fun 다른_요청_키_20건이_동시에_오면_허가를_넘는_요청은_지금처럼_혼잡으로_거절된다() {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 1_000))
         resetBuckets(1_000)
-        val statuses = mutableMapOf<Int, Int>()
+        val answers = mutableMapOf<String, Int>()
 
         repeat(DIFFERENT_KEY_ROUNDS) {
-            simultaneously(List(20) { { reserve(UUID.randomUUID().toString()) } }).forEach { statuses.merge(it.first, 1, Int::plus) }
+            simultaneously(List(20) { { reserve(UUID.randomUUID().toString()) } }).forEach { answers.merge(kindOf(it), 1, Int::plus) }
         }
 
-        assertThat(statuses.keys.toList()).describedAs("statuses=%s", statuses).isSubsetOf(listOf(200, 429))
-        assertThat(statuses[429] ?: 0).describedAs("statuses=%s", statuses).isPositive()
-        assertThat(reservationCount()).isEqualTo(statuses[200] ?: 0)
-        assertThat(stock()).isEqualTo(1_000 - (statuses[200] ?: 0))
+        assertThat(answers.keys.toList()).describedAs("answers=%s", answers).isSubsetOf(listOf(RESERVED, BUSY.code))
+        assertThat(answers[BUSY.code] ?: 0).describedAs("answers=%s", answers).isPositive()
+        assertThat(reservationCount()).isEqualTo(answers[RESERVED] ?: 0)
+        assertThat(stock()).isEqualTo(1_000 - (answers[RESERVED] ?: 0))
     }
 }
 
@@ -222,43 +211,42 @@ class BucketPermitSameRequestKeyWaitMySqlIntegrationTest : BucketPermitSameReque
         val replaysBefore = busyReplays()
 
         val (winner, late, others) = whileBucketsLocked { _ ->
-            val winner = executor.submit<Pair<Int, String>> { reserve(key) }
+            val winner = executor.submit<CallerAnswer> { reserve(key) }
             awaitBucketLockWaits(1)
-            val others = List(WAIT_TEST_PERMITS - 1) { executor.submit<Pair<Int, String>> { reserve(UUID.randomUUID().toString()) } }
+            val others = List(WAIT_TEST_PERMITS - 1) { executor.submit<CallerAnswer> { reserve(UUID.randomUUID().toString()) } }
             awaitBucketLockWaits(WAIT_TEST_PERMITS.toLong())
-            val late = executor.submit<Pair<Int, String>> { reserve(key) }
+            val late = executor.submit<CallerAnswer> { reserve(key) }
             Thread.sleep(SAME_KEY_WAIT_MS / 5)
             assertThat(late.isDone).isFalse()
             Triple(winner, late, others)
         }
 
-        others.forEach { assertThat(it.get(30, TimeUnit.SECONDS).first).isEqualTo(200) }
+        others.forEach { assertThat(it.get(30, TimeUnit.SECONDS)).isInstanceOf(CallerAnswer.Reserved::class.java) }
         val winnerResult = winner.get(30, TimeUnit.SECONDS)
         val lateResult = late.get(30, TimeUnit.SECONDS)
-        assertThat(winnerResult.first).isEqualTo(200)
+        assertThat(winnerResult).isInstanceOf(CallerAnswer.Reserved::class.java)
         assertThat(lateResult).isEqualTo(winnerResult)
         assertThat(reservationIds(key)).hasSize(1)
         assertThat(busyReplays() - replaysBefore).isEqualTo(1.0)
     }
 
     @Test
-    fun 다른_요청_키는_허가가_차면_기다리지_않고_바로_429다() {
+    fun 다른_요청_키는_허가가_차면_기다리지_않고_바로_혼잡으로_거절된다() {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 100))
         resetBuckets(100)
 
-        val (elapsedAndStatus, holders) = whileBucketsLocked { _ ->
-            val holders = List(WAIT_TEST_PERMITS) { executor.submit<Pair<Int, String>> { reserve(UUID.randomUUID().toString()) } }
+        val (elapsedAndAnswer, holders) = whileBucketsLocked { _ ->
+            val holders = List(WAIT_TEST_PERMITS) { executor.submit<CallerAnswer> { reserve(UUID.randomUUID().toString()) } }
             awaitBucketLockWaits(WAIT_TEST_PERMITS.toLong())
             val startedAt = System.currentTimeMillis()
             val result = reserve(UUID.randomUUID().toString())
             ((System.currentTimeMillis() - startedAt) to result) to holders
         }
 
-        holders.forEach { assertThat(it.get(30, TimeUnit.SECONDS).first).isEqualTo(200) }
+        holders.forEach { assertThat(it.get(30, TimeUnit.SECONDS)).isInstanceOf(CallerAnswer.Reserved::class.java) }
 
-        assertThat(elapsedAndStatus.second.first).isEqualTo(429)
-        assertThat(elapsedAndStatus.second.second).contains("INV005")
-        assertThat(elapsedAndStatus.first).isLessThan(SAME_KEY_WAIT_MS / 2)
+        assertThat(elapsedAndAnswer.second).isEqualTo(BUSY)
+        assertThat(elapsedAndAnswer.first).isLessThan(SAME_KEY_WAIT_MS / 2)
     }
 
     @Test
@@ -267,26 +255,25 @@ class BucketPermitSameRequestKeyWaitMySqlIntegrationTest : BucketPermitSameReque
         resetBuckets(0)
 
         val (refused, holders) = whileBucketsLocked { _ ->
-            val holders = List(WAIT_TEST_PERMITS) { executor.submit<Pair<Int, String>> { reserve(UUID.randomUUID().toString()) } }
+            val holders = List(WAIT_TEST_PERMITS) { executor.submit<CallerAnswer> { reserve(UUID.randomUUID().toString()) } }
             awaitBucketLockWaits(WAIT_TEST_PERMITS.toLong())
             reserve(UUID.randomUUID().toString()) to holders
         }
 
-        assertThat(refused.first).isEqualTo(400)
-        assertThat(refused.second).contains("INV002")
+        assertThat(refused).isEqualTo(CallerAnswer.Refused("INV002"))
         assertThat(holders.map { it.get(30, TimeUnit.SECONDS) }).containsOnly(refused)
     }
 
     @Test
-    fun 같은_키의_앞선_예약이_기다림_한도_안에_끝나지_않으면_429다() {
+    fun 같은_키의_앞선_예약이_기다림_한도_안에_끝나지_않으면_혼잡으로_거절된다() {
         inventoryRepository.saveAndFlush(Inventory.create(productId = PRODUCT_ID, stockQuantity = 100))
         resetBuckets(100)
         val key = UUID.randomUUID().toString()
 
         val (lateResult, holders) = whileBucketsLocked { _ ->
-            val winner = executor.submit<Pair<Int, String>> { reserve(key) }
+            val winner = executor.submit<CallerAnswer> { reserve(key) }
             awaitBucketLockWaits(1)
-            val others = List(WAIT_TEST_PERMITS - 1) { executor.submit<Pair<Int, String>> { reserve(UUID.randomUUID().toString()) } }
+            val others = List(WAIT_TEST_PERMITS - 1) { executor.submit<CallerAnswer> { reserve(UUID.randomUUID().toString()) } }
             awaitBucketLockWaits(WAIT_TEST_PERMITS.toLong())
             val startedAt = System.currentTimeMillis()
             val result = reserve(key)
@@ -294,10 +281,9 @@ class BucketPermitSameRequestKeyWaitMySqlIntegrationTest : BucketPermitSameReque
             result to (others + winner)
         }
 
-        holders.forEach { assertThat(it.get(30, TimeUnit.SECONDS).first).isEqualTo(200) }
+        holders.forEach { assertThat(it.get(30, TimeUnit.SECONDS)).isInstanceOf(CallerAnswer.Reserved::class.java) }
         assertThat(reservationIds(key)).hasSize(1)
-        assertThat(lateResult.first).isEqualTo(429)
-        assertThat(lateResult.second).contains("INV005")
+        assertThat(lateResult).isEqualTo(BUSY)
     }
 }
 

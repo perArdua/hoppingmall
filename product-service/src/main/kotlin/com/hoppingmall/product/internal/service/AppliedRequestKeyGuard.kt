@@ -34,8 +34,4 @@ class AppliedRequestKeyGuard(
 
     private fun isApplied(operation: AppliedRequestOperation, requestKey: String): Boolean =
         appliedRequestKeyRepository.existsByOperationAndRequestKey(operation.name, requestKey)
-
-    companion object {
-        const val REQUEST_KEY_HEADER = "X-Request-Key"
-    }
 }
