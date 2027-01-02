@@ -1,5 +1,6 @@
 package com.hoppingmall.consistency.invariant
 
+import com.hoppingmall.consistency.support.MonitorSources
 import com.hoppingmall.consistency.support.MySqlContainerSupport
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -21,14 +22,7 @@ class PointUseInvariantMySqlTest {
 
     private val definitions = InvariantSqlParser.parse(
         javaClass.classLoader.getResource("invariant-queries.sql")!!.readText(Charsets.UTF_8),
-        mapOf(
-            "PENDING_MAX_MINUTES" to "10",
-            "PAYING_MAX_MINUTES" to "15",
-            "ORPHAN_GRACE_MINUTES" to "1",
-            "OUTBOX_MAX_SECONDS" to "60",
-            "DLQ_MAX_SECONDS" to "60",
-            "POINT_PAYMENT_SINCE" to POINT_PAYMENT_SINCE
-        )
+        MonitorSources.PARAMS + ("POINT_PAYMENT_SINCE" to POINT_PAYMENT_SINCE)
     ).associateBy { it.id }
 
     @BeforeEach

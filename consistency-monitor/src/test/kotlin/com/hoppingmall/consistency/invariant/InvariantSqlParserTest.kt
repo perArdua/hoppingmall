@@ -22,7 +22,8 @@ class InvariantSqlParserTest {
 
         assertThat(definitions.map { it.id }).containsExactly(
             "INV-1", "INV-1R", "INV-2a", "INV-2b", "INV-3a", "INV-3b",
-            "INV-4", "INV-5", "INV-13", "INV-14", "INV-6", "INV-7", "INV-9", "INV-10", "INV-11", "INV-12", "INV-15"
+            "INV-4", "INV-5", "INV-13", "INV-14", "INV-6", "INV-7", "INV-9", "INV-10", "INV-11", "INV-12",
+            "INV-15", "INV-16", "INV-17", "INV-18", "INV-19", "INV-20", "INV-21"
         )
         assertThat(definitions.flatMap { it.statements }).allSatisfy {
             assertThat(it.sql).startsWith("SELECT").doesNotContain("{{").doesNotEndWith(";")

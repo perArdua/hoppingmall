@@ -9,6 +9,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentInfo
+import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.refund.dto.request.RefundApprovalRequest
 import com.hoppingmall.order.refund.dto.request.RefundCreateRequest
@@ -41,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory
 import org.springframework.http.HttpStatus
 import java.math.BigDecimal
+import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -77,6 +79,9 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
 
     @Autowired
     private lateinit var refundRepository: RefundRepository
+
+    @Autowired
+    private lateinit var refundItemRepository: RefundItemRepository
 
     @Autowired
     private lateinit var shippingRepository: ShippingRepository
@@ -176,6 +181,26 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
 
         assertThat(orderStatus(order)).isEqualTo("DELIVERED")
         assertThat(shippingStatus(order)).isEqualTo("DELIVERED")
+    }
+
+    @Test
+    fun 배송_중에_환불로_닫힌_주문이_도착하면_도착한_기간에_판매와_환불을_함께_정산해_판매자에게_반품_배송비가_남는다() {
+        val order = savePaidOrder(Entry.START_BY_ID)
+        ship(Entry.START_BY_ID, order)
+        val refund = completeRefund(order, 0 to 2, 1 to 1)
+        internalOrderCloseService.close(order.id)
+        val closedAt = LocalDateTime.now().minusDays(40)
+        jdbcTemplate.update("UPDATE refunds SET completed_at = ? WHERE id = ?", closedAt, refund.id)
+        jdbcTemplate.update("UPDATE orders SET updated_at = ? WHERE id = ?", closedAt, order.id)
+        jdbcTemplate.update("UPDATE shippings SET updated_at = ? WHERE order_id = ?", closedAt, order.id)
+        val deliveredFrom = LocalDateTime.now().minusDays(1)
+        val deliveredTo = LocalDateTime.now().plusDays(1)
+        assertThat(settled(closedAt.minusDays(1), deliveredTo)).isEqualTo(BigDecimal.ZERO to BigDecimal.ZERO)
+
+        move(order, ShippingStatus.DELIVERED)
+
+        assertThat(settled(deliveredFrom, deliveredTo)).isEqualTo(BigDecimal("30000.00") to BigDecimal("27000.00"))
+        assertThat(settled(closedAt.minusDays(1), deliveredFrom)).isEqualTo(BigDecimal.ZERO to BigDecimal.ZERO)
     }
 
     @ParameterizedTest
@@ -305,6 +330,12 @@ class ShippingAfterFullRefundMySqlIntegrationTest : OrderMySqlServiceTestSupport
         val started = entry.shippingBefore == ShippingStatus.PREPARING
         assertThat(orderStatus(order)).isEqualTo(if (started) "SHIPPED" else "PAID")
         assertThat(shippingStatus(order)).isEqualTo(if (started) "IN_TRANSIT" else "PREPARING")
+    }
+
+    private fun settled(from: LocalDateTime, to: LocalDateTime): Pair<BigDecimal, BigDecimal> {
+        val sales = orderItemRepository.findDeliveredItemsBySellerAndPeriod(SELLER_ID, from, to).map { it.totalPrice }
+        val refunds = refundItemRepository.findSettlementRefundsBySellerAndPeriod(SELLER_ID, from, to).map { it.saleAmount }
+        return sales.fold(BigDecimal.ZERO, BigDecimal::add) to refunds.fold(BigDecimal.ZERO, BigDecimal::add)
     }
 
     private fun ship(entry: Entry, order: SavedOrder) {

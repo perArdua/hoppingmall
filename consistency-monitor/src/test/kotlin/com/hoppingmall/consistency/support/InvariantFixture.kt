@@ -65,14 +65,64 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
         status: String,
         eventData: String,
         processedSecondsAgo: Long? = null,
-        createdMinutesAgo: Long = 0
+        createdMinutesAgo: Long = 0,
+        updatedSecondsAgo: Long = 0
     ) {
         jdbc(source).update(
             "INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, event_data, topic, status, processed, retry_count, " +
                 "created_at, updated_at, processed_at) " +
-                "VALUES (?, 'Payment', ?, ?, ?, ?, ?, ?, 0, NOW(6) - INTERVAL ? MINUTE, NOW(6), IF(? IS NULL, NULL, NOW(6) - INTERVAL ? SECOND))",
-            id, aggregateId, eventType, eventData, topic, status, processedSecondsAgo != null, createdMinutesAgo,
+                "VALUES (?, 'Payment', ?, ?, ?, ?, ?, ?, 0, NOW(6) - INTERVAL ? MINUTE, NOW(6) - INTERVAL ? SECOND, IF(? IS NULL, NULL, NOW(6) - INTERVAL ? SECOND))",
+            id, aggregateId, eventType, eventData, topic, status, processedSecondsAgo != null, createdMinutesAgo, updatedSecondsAgo,
             processedSecondsAgo, processedSecondsAgo
+        )
+    }
+
+    fun refund(
+        id: Long,
+        orderId: Long,
+        status: String,
+        createdMinutesAgo: Long = 0,
+        completedMinutesAgo: Long? = null,
+        deleted: Boolean = false
+    ) {
+        jdbc("order").update(
+            "INSERT INTO refunds (id, order_id, payment_id, buyer_id, seller_id, status, reason, is_full_refund, refund_amount, " +
+                "return_shipping_fee, point_refund_amount, created_at, updated_at, completed_at, deleted_at) " +
+                "VALUES (?, ?, ?, 1, 1, ?, 'CHANGE_OF_MIND', 1, 10000, 0, 0, NOW(6) - INTERVAL ? MINUTE, NOW(6), " +
+                "IF(? IS NULL, NULL, NOW(6) - INTERVAL ? MINUTE), IF(?, NOW(6), NULL))",
+            id, orderId, orderId + 100, status, maxOf(createdMinutesAgo, completedMinutesAgo ?: 0), completedMinutesAgo, completedMinutesAgo, deleted
+        )
+    }
+
+    fun refundCompletedEvent(
+        id: Long,
+        refundId: Long,
+        createdMinutesAgo: Long = 0,
+        processedSecondsAgo: Long? = null
+    ) {
+        outboxEvent(
+            "order", id, "RefundCompleted", "$refundId", "refund-completion", if (processedSecondsAgo == null) "PENDING" else "PUBLISHED",
+            "{}", processedSecondsAgo, createdMinutesAgo
+        )
+    }
+
+    fun refundLog(refundId: Long, orderId: Long, steps: List<String> = REFUND_STEPS) {
+        val logId = refundId + 1000
+        jdbc("payment").update(
+            "INSERT INTO refund_event_logs (id, refund_id, order_id, event_id, event_type, created_at) VALUES (?, ?, ?, ?, 'REFUND_COMPLETED', NOW(6))",
+            logId, refundId, orderId, "refund-event-$refundId"
+        )
+        steps.forEach {
+            jdbc("payment").update("INSERT INTO refund_event_log_steps (refund_event_log_id, step) VALUES (?, ?)", logId, it)
+        }
+    }
+
+    fun shipping(id: Long, orderId: Long, status: String, updatedMinutesAgo: Long) {
+        jdbc("order").update(
+            "INSERT INTO shippings (id, order_id, buyer_id, status, carrier_name, recipient_address, recipient_name, recipient_phone, " +
+                "tracking_number, created_at, updated_at) VALUES (?, ?, 1, ?, 'carrier', 'address', 'name', 'phone', ?, " +
+                "NOW(6) - INTERVAL ? MINUTE, NOW(6) - INTERVAL ? MINUTE)",
+            id, orderId, status, "track-$id", updatedMinutesAgo, updatedMinutesAgo
         )
     }
 
@@ -251,6 +301,30 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
             dlq(source, base + 4, "RETRYING", createdMinutesAgo = 0)
         }
 
+        refund(301, 181, "REJECTED")
+        refundCompletedEvent(31, 301, processedSecondsAgo = 120)
+        refundLog(301, 181)
+        refund(302, 182, "REJECTED")
+        refund(303, 183, "COMPLETED", completedMinutesAgo = 12)
+        refundCompletedEvent(33, 303, createdMinutesAgo = 12, processedSecondsAgo = 120)
+        refundLog(303, 183)
+        refund(304, 184, "COMPLETED", completedMinutesAgo = 12)
+        refundCompletedEvent(34, 304, createdMinutesAgo = 12, processedSecondsAgo = 120)
+        refundLog(304, 184, listOf("PAYMENT_UPDATED", "POINTS_REFUNDED"))
+        refund(305, 185, "COMPLETED", completedMinutesAgo = 12)
+        refundCompletedEvent(35, 305, createdMinutesAgo = 12, processedSecondsAgo = 120)
+        refund(306, 186, "COMPLETED", completedMinutesAgo = 5)
+        refundCompletedEvent(36, 306, createdMinutesAgo = 5, processedSecondsAgo = 120)
+
+        order(187, "CANCEL_REQUESTED", updatedMinutesAgo = 45)
+        order(188, "CANCEL_REQUESTED", updatedMinutesAgo = 10)
+        order(189, "CANCEL_FAILED", updatedMinutesAgo = DAY + 60)
+        order(190, "CANCEL_FAILED", updatedMinutesAgo = DAY - 60)
+
+        outboxEvent("order", 37, "OrderCreated", "187", "order", "FAILED", "{}", processedSecondsAgo = 120, updatedSecondsAgo = 120)
+        outboxEvent("payment", 38, "PaymentCompleted", "998", "payment", "FAILED", "{}", processedSecondsAgo = 120, updatedSecondsAgo = 120)
+        outboxEvent("payment", 39, "PaymentCompleted", "997", "payment", "FAILED", "{}", processedSecondsAgo = 0)
+
         membershipPendingRevert(1, paymentId = 801, createdMinutesAgo = 61)
         membershipPendingRevert(2, paymentId = 802, createdMinutesAgo = 59)
     }
@@ -272,16 +346,30 @@ class InvariantFixture(private val jdbc: (String) -> JdbcTemplate) {
             """{"eventId":"pc-505","paymentId":605,"orderId":505}""", processedSecondsAgo = STALE * 60 + 10)
         sagaLog(505, "payment-completed-tx-505", STALE * 60)
         sagaLog(505, "pc-505", STALE * 60 + 5)
+
+        refund(701, 506, "REJECTED")
+        refundLog(701, 506)
+        refund(702, 507, "COMPLETED", completedMinutesAgo = STALE)
+        refundLog(702, 507, listOf("PAYMENT_UPDATED"))
+        refund(703, 508, "REQUESTED", createdMinutesAgo = 8 * DAY)
+        refund(704, 508, "REQUESTED", createdMinutesAgo = 6 * DAY)
+        order(509, "REFUNDED", updatedMinutesAgo = STALE)
+        shipping(801, 509, "IN_TRANSIT", updatedMinutesAgo = 15 * DAY)
+        order(510, "REFUNDED", updatedMinutesAgo = STALE)
+        shipping(802, 510, "IN_TRANSIT", updatedMinutesAgo = 13 * DAY)
     }
 
     companion object {
         const val STALE = 1440L
+        const val DAY = 1440L
+        val REFUND_STEPS = listOf("PAYMENT_UPDATED", "POINTS_REFUNDED", "INVENTORY_RESTORED", "STATS_UPDATED", "ORDER_CANCELLED")
 
         val SOURCES_WITH_DLQ = listOf("order", "payment", "product", "user", "notification")
 
         val TABLES = mapOf(
-            "order" to listOf("orders", "order_items", "saga_event_logs", "outbox_events", "dlq_messages", "idempotency_records"),
-            "payment" to listOf("payments", "point_histories", "user_coupons", "payment_event_logs", "outbox_events", "dlq_messages"),
+            "order" to listOf("orders", "order_items", "saga_event_logs", "outbox_events", "dlq_messages", "idempotency_records", "refunds", "shippings"),
+            "payment" to listOf("payments", "point_histories", "user_coupons", "payment_event_logs", "outbox_events", "dlq_messages",
+                "refund_event_log_steps", "refund_event_logs"),
             "product" to listOf("inventory_reservations", "statistics_event_logs", "dlq_messages"),
             "user" to listOf("membership_event_logs", "membership_pending_reverts", "dlq_messages"),
             "notification" to listOf("dlq_messages")

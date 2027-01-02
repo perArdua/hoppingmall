@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
+import java.io.File
 
 @DisplayName("점검 SQL 규칙: 한 문장은 자기 원본 DB의 표만 읽는다")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -86,7 +87,7 @@ class InvariantQueryRulesTest {
         val crossSource = MonitorSources.definitions().filter { it.statements.map(InvariantStatement::source).distinct().size > 1 }
             .filter { definition -> definition.statements.any { it.name.startsWith(CrossSourceCheck.RECENT_PREFIX) } }
 
-        assertThat(crossSource.map { it.id }).containsExactly("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10")
+        assertThat(crossSource.map { it.id }).containsExactly("INV-1", "INV-1R", "INV-3a", "INV-3b", "INV-10", "INV-15", "INV-16")
         assertThat(crossSource).allSatisfy { definition ->
             assertThat(definition.statements.map { it.name })
                 .contains(CrossSourceCheck.SWEEP_BOUNDS, CrossSourceCheck.SWEEP)
@@ -94,6 +95,18 @@ class InvariantQueryRulesTest {
                 .isEqualTo(definition.statement(CrossSourceCheck.SWEEP_BOUNDS).source)
             assertThat(definition.statement(CrossSourceCheck.SWEEP).sql).contains(":fromId", ":toId")
         }
+    }
+
+    @Test
+    fun INV_16이_세는_단계는_결제_서비스가_끝났다고_보는_필수_단계와_같다() {
+        val source = File("../payment-service/src/main/kotlin/com/hoppingmall/payment/refund/domain/RefundEventLog.kt").readText()
+        val required = Regex("""REQUIRED_STEPS = listOf\(([^)]*)\)""").find(source)!!.groupValues[1]
+            .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val sql = MonitorSources.definitions().first { it.id == "INV-16" }.statement("steps-by-refund").sql
+        val counted = Regex("""s\.step IN \(([^)]*)\)""").find(sql)!!.groupValues[1].split(',').map { it.trim().trim('\'') }
+
+        assertThat(counted).containsExactlyElementsOf(required)
+        assertThat(sql).contains("COUNT(DISTINCT s.step) = ${required.size} AS finished")
     }
 
     companion object {
