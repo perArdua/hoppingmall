@@ -64,6 +64,7 @@ import javax.sql.DataSource
     OrderCreationCheck::class,
     ReservationFence::class,
     ShippingCommandServiceImpl::class,
+    StockConfirmationWindow::class,
     OrderShipmentSagaTimeoutClaimMySqlIntegrationTest.TestConfig::class
 )
 class OrderShipmentSagaTimeoutClaimMySqlIntegrationTest : MySqlJpaTestSupport() {

@@ -24,6 +24,7 @@ import com.hoppingmall.order.order.service.OrderSagaConsumer
 import com.hoppingmall.order.order.service.OrderTimeoutScheduler
 import com.hoppingmall.order.order.service.PaymentReturnRecorder
 import com.hoppingmall.order.order.service.PaymentReturnScheduler
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.order.service.StockRestorationDelivery
 import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.order.service.StockRestorationScheduler
@@ -76,6 +77,7 @@ import java.time.LocalDateTime
     GrpcInventoryCommandAdapter::class,
     GrpcPaymentCommandAdapter::class,
     ShippingCommandServiceImpl::class,
+    StockConfirmationWindow::class,
     InternalOrderCloseService::class,
     StockRestoreMySqlTestSupport.TestConfig::class
 )

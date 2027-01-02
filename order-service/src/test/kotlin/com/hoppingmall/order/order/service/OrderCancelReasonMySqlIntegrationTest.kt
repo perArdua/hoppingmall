@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.PaymentCancelAnswerServer
 import com.hoppingmall.order.support.ProductStockServer.Answer
 import com.hoppingmall.order.support.StockRestoreMySqlTestSupport
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.outbox.repository.OutboxEventRepository
 import com.hoppingmall.outbox.service.OutboxEventWriter
 import org.assertj.core.api.Assertions.assertThat
@@ -158,14 +159,14 @@ class OrderCancelReasonMySqlIntegrationTest : StockRestoreMySqlTestSupport() {
 
     private fun seenByBuyer(orderId: Long): SeenByBuyer {
         val detail = detail(orderId)
-        val listed = OrderQueryServiceImpl(orderRepository, orderItemRepository).getMyOrders(BUYER_ID, PageRequest.of(0, 20))
+        val listed = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getMyOrders(BUYER_ID, PageRequest.of(0, 20))
             .content.single { it.id == orderId }
         assertThat(responseMapper.valueToTree<JsonNode>(listed).path("cancel_reason")).isEqualTo(detail.path("cancel_reason"))
         return SeenByBuyer(detail.path("status").asText(), detail.path("cancel_reason").textValue(), notifications())
     }
 
     private fun detail(orderId: Long): JsonNode =
-        responseMapper.valueToTree(OrderQueryServiceImpl(orderRepository, orderItemRepository).getOrder(orderId, BUYER_ID))
+        responseMapper.valueToTree(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getOrder(orderId, BUYER_ID))
 
     private fun cancelReason(orderId: Long): String? =
         jdbcTemplate.queryForObject("SELECT cancel_reason FROM orders WHERE id = ?", String::class.java, orderId)

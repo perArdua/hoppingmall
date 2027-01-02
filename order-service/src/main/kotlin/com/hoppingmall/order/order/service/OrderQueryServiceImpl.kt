@@ -19,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional
 @Transactional(readOnly = true)
 class OrderQueryServiceImpl(
     private val orderRepository: OrderRepository,
-    private val orderItemRepository: OrderItemRepository
+    private val orderItemRepository: OrderItemRepository,
+    private val stockConfirmationWindow: StockConfirmationWindow
 ) : OrderQueryService {
 
     @Value("\${order.timeout.paying-minutes:15}")
@@ -56,7 +57,12 @@ class OrderQueryServiceImpl(
         val orderIds = orderSlice.content.mapNotNull { it.id }
         val sellerItems = if (orderIds.isEmpty()) emptyMap()
         else orderItemRepository.findByOrderIdInAndSellerId(orderIds, sellerId).groupBy { it.orderId }
-        return orderSlice.map { order -> SellerOrderResponse.summary(order, sellerItems[order.id] ?: emptyList()) }
+        val awaiting = stockConfirmationWindow.orderIdsAwaitingConfirmation(
+            orderSlice.content.filter { it.status == OrderStatus.PAID }.flatMap { sellerItems[it.id] ?: emptyList() }
+        )
+        return orderSlice.map { order ->
+            SellerOrderResponse.summary(order, sellerItems[order.id] ?: emptyList(), order.id in awaiting)
+        }
     }
 
     override fun getSellerOrder(orderId: Long, sellerId: Long): SellerOrderResponse {
@@ -68,7 +74,9 @@ class OrderQueryServiceImpl(
         if (sellerItems.isEmpty()) {
             throw OrderAccessDeniedException()
         }
-        return SellerOrderResponse.detail(order, sellerItems)
+        val awaiting = order.status == OrderStatus.PAID &&
+            orderId in stockConfirmationWindow.orderIdsAwaitingConfirmation(sellerItems)
+        return SellerOrderResponse.detail(order, sellerItems, awaiting)
     }
 
     companion object {

@@ -17,4 +17,5 @@ enum class ShippingErrorCode(
     SHIPPING_ORDER_REFUNDED("SHP007", "전체 환불된 주문이라 배송할 수 없습니다.", HttpStatus.CONFLICT),
     SHIPPING_PAYMENT_NOT_VALID("SHP008", "결제가 취소되었거나 완료되지 않은 주문이라 배송을 시작할 수 없습니다. 상품을 보내지 말고 주문이 취소되는지 확인해 주세요.", HttpStatus.CONFLICT),
     SHIPPING_PAYMENT_UNAVAILABLE("SHP009", "결제 상태를 지금 확인할 수 없어 배송을 시작하지 않았습니다. 잠시 후 다시 시도해 주세요.", HttpStatus.SERVICE_UNAVAILABLE),
+    SHIPPING_STOCK_NOT_CONFIRMED("SHP010", "재고가 아직 확정되지 않아 배송을 시작할 수 없습니다. 상품을 아직 보내지 마세요. 재고가 확정되면 배송을 시작할 수 있고, 확정되지 않으면 주문이 자동으로 취소됩니다.", HttpStatus.CONFLICT),
 }

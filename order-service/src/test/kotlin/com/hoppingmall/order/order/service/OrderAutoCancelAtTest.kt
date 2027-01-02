@@ -22,6 +22,7 @@ import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductInfo
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
@@ -68,7 +69,7 @@ class OrderAutoCancelAtTest {
         val updatedAt = LocalDateTime.now().minusMinutes(5)
         stubOrder(order(OrderStatus.PAYING, updatedAt))
 
-        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository).getOrder(ORDER_ID, BUYER_ID))
+        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getOrder(ORDER_ID, BUYER_ID))
 
         val autoCancelAt = OffsetDateTime.parse(json.path("auto_cancel_at").asText())
         assertThat(autoCancelAt.toInstant()).isEqualTo(updatedAt.plusMinutes(15).atZone(ZoneId.systemDefault()).toInstant())
@@ -80,7 +81,7 @@ class OrderAutoCancelAtTest {
     fun 설정한_결제_대기_시간을_따른다() {
         val updatedAt = LocalDateTime.now().minusMinutes(5)
         stubOrder(order(OrderStatus.PAYING, updatedAt))
-        val service = OrderQueryServiceImpl(orderRepository, orderItemRepository)
+        val service = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow())
         ReflectionTestUtils.setField(service, "payingTimeoutMinutes", 30L)
 
         val json = toJson(service.getOrder(ORDER_ID, BUYER_ID))
@@ -93,7 +94,7 @@ class OrderAutoCancelAtTest {
     fun 시각이_지났으면_남은_초는_0이다() {
         stubOrder(order(OrderStatus.PAYING, LocalDateTime.now().minusMinutes(20)))
 
-        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository).getOrder(ORDER_ID, BUYER_ID))
+        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getOrder(ORDER_ID, BUYER_ID))
 
         assertThat(json.path("auto_cancel_in_seconds").asLong()).isZero()
         assertThat(json.path("auto_cancel_in_seconds").isNumber).isTrue()
@@ -103,7 +104,7 @@ class OrderAutoCancelAtTest {
     fun 결제_대기가_아닌_주문은_자동_취소_시각이_없다() {
         stubOrder(order(OrderStatus.PAID, LocalDateTime.now().minusMinutes(5)))
 
-        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository).getOrder(ORDER_ID, BUYER_ID))
+        val json = toJson(OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getOrder(ORDER_ID, BUYER_ID))
 
         assertThat(json.has("auto_cancel_at")).isTrue()
         assertThat(json.path("auto_cancel_at").isNull).isTrue()
@@ -118,7 +119,7 @@ class OrderAutoCancelAtTest {
             .thenReturn(SliceImpl(listOf(order(OrderStatus.PAYING, updatedAt)), pageable, false))
         whenever(orderItemRepository.findByOrderIdIn(listOf(ORDER_ID))).thenReturn(listOf(orderItem()))
 
-        val content = OrderQueryServiceImpl(orderRepository, orderItemRepository).getMyOrders(BUYER_ID, pageable).content
+        val content = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow()).getMyOrders(BUYER_ID, pageable).content
 
         val json = toJson(content.single())
         assertThat(OffsetDateTime.parse(json.path("auto_cancel_at").asText()).toInstant())

@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderShippingAddressRequiredException
+import com.hoppingmall.order.order.service.StockConfirmationWindow
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.order.port.PaymentQueryUnavailableException
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
@@ -33,6 +34,7 @@ import com.hoppingmall.order.shipping.exception.ShippingPaymentNotValidException
 import com.hoppingmall.order.shipping.exception.ShippingPaymentUnavailableException
 import com.hoppingmall.order.shipping.exception.ShippingRecipientNotAllowedException
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
+import com.hoppingmall.order.shipping.exception.ShippingStockNotConfirmedException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
@@ -51,6 +53,7 @@ class ShippingCommandServiceImpl(
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val objectMapper: ObjectMapper,
     private val paymentQueryPort: PaymentQueryPort,
+    private val stockConfirmationWindow: StockConfirmationWindow,
     transactionManager: PlatformTransactionManager
 ) : ShippingCommandService {
 
@@ -214,11 +217,11 @@ class ShippingCommandServiceImpl(
 
         when (status) {
             ShippingStatus.IN_TRANSIT -> {
+                requireNotFullyRefunded(shipping.orderId)
+                requireStartable(shipping.orderId, payment)
                 if (orderRepository.isHeldBySagaTimeout(shipping.orderId)) {
                     throw OrderInvalidStatusException()
                 }
-                requireNotFullyRefunded(shipping.orderId)
-                requireValidPayment(payment)
                 order.updateStatus(OrderStatus.SHIPPED)
                 publishShippingNotification(
                     shipping = shipping,
@@ -247,13 +250,22 @@ class ShippingCommandServiceImpl(
         }
     }
 
-    private fun requireValidPayment(payment: PaymentAnswer) {
+    private fun requireStartable(orderId: Long, payment: PaymentAnswer) {
         when (payment) {
-            PaymentAnswer.VALID -> Unit
+            PaymentAnswer.VALID -> requireStockConfirmed(orderId)
             PaymentAnswer.NOT_VALID -> throw ShippingPaymentNotValidException()
-            PaymentAnswer.UNAVAILABLE -> throw ShippingPaymentUnavailableException()
+            PaymentAnswer.UNAVAILABLE -> {
+                requireStockConfirmed(orderId)
+                throw ShippingPaymentUnavailableException()
+            }
             PaymentAnswer.NOT_ASKED -> throw OrderInvalidStatusException()
         }
+    }
+
+    private fun requireStockConfirmed(orderId: Long) {
+        if (orderItemRepository.findByOrderId(orderId).none { it.reservationId != null }) return
+        val retryAfterSeconds = stockConfirmationWindow.retryAfterSecondsIfOpen(orderId) ?: return
+        throw ShippingStockNotConfirmedException(retryAfterSeconds)
     }
 
     private fun publishShippingNotification(

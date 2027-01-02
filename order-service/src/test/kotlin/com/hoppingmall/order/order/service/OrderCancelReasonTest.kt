@@ -19,6 +19,7 @@ import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentInfo
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -276,7 +277,7 @@ class OrderCancelReasonTest {
         return responseMapper.valueToTree(queryService().getMyOrders(BUYER_ID, page).content.single())
     }
 
-    private fun queryService() = OrderQueryServiceImpl(orderRepository, orderItemRepository)
+    private fun queryService() = OrderQueryServiceImpl(orderRepository, orderItemRepository, confirmedStockWindow())
 
     private fun given(status: OrderStatus): Order {
         val order = Order.create(buyerId = BUYER_ID, totalAmount = BigDecimal("50000"))

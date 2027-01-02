@@ -15,6 +15,7 @@ import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
+import com.hoppingmall.order.support.confirmedStockWindow
 import com.hoppingmall.order.support.paidPaymentQueryPort
 import com.hoppingmall.order.support.stubTransactionManager
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
@@ -45,7 +46,7 @@ class OrderStatusUpdateSellerOwnershipTest {
         mock<OrderQueryService>(),
         ShippingCommandServiceImpl(
             shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper(),
-            paidPaymentQueryPort(), stubTransactionManager()
+            paidPaymentQueryPort(), confirmedStockWindow(), stubTransactionManager()
         )
     )
 
