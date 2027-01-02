@@ -742,8 +742,8 @@ groups:
           summary: "{{ $labels.job }} 만료 시각이 지난 예약이 5분 넘게 처리되지 않음, 그동안 그 재고를 팔지 못함"
           description: >-
             product가 order에 예약이 주문에 연결됐는지 물어 답을 받지 못하거나, 답을 받고도 재고를 되돌리지 못하는 상태입니다.
-            product-service 로그의 "연결 확인 실패"와 "링크 확인 만료 처리 실패"를 봅니다.
-            앞의 것이면 order-service와 그 DB를 확인합니다. order가 답하면 밀린 예약은 저절로 처리됩니다.
+            product-service 로그의 "연결 확인 실패", "연결 확인 답에 빠진 예약", "링크 확인 만료 처리 실패"를 봅니다.
+            앞의 둘이면 order-service와 그 DB를 확인합니다. order가 답하면 밀린 예약은 저절로 처리됩니다.
             만든 지 24시간이 지난 예약은 답이 없어도 풀립니다.
   - orgId: 1
     name: consistency-alerts

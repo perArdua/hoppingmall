@@ -259,7 +259,10 @@ class ReservationLinkCheckJobMySqlIntegrationTest : MySqlIntegrationTestSupport(
         port.failsWith = failing
         val job = job(batchSize = 4)
 
-        repeat(12) { job.runCycle(LocalDateTime.now()) }
+        repeat(12) {
+            makeExpired(reserve(OTHER_PRODUCT_ID, 1))
+            job.runCycle(LocalDateTime.now())
+        }
 
         assertThat(status(failing)).isEqualTo("RESERVED")
         assertThat(linked.map { status(it) }).containsOnly("CLAIMED")

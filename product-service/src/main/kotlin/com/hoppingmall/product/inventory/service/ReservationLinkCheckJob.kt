@@ -71,32 +71,40 @@ class ReservationLinkCheckJob(
         var batches = 0
         var failed = false
         var onLastPass = linkBatches.resumeAfter == null
+        var waiting = emptyList<ExpiredReservation>()
+        var endReached = false
+        val unansweredIds = mutableSetOf<String>()
         val failedProductIds = mutableSetOf<Long>()
         while (System.currentTimeMillis() - started < budgetMs) {
-            val limit = linkBatches.size
-            val candidates = collectCandidates(now, failedProductIds, linkBatches.resumeAfter, limit)
-            if (candidates.isNotEmpty()) {
-                batches++
-                val result = try {
-                    linkPort.check(candidates.map { it.reservationId })
-                } catch (e: Exception) {
-                    failedCycles.increment()
-                    failed = true
-                    linkBatches.failed(candidates)
-                    logger.warn("연결 확인 실패, 물어본 예약은 그대로 두고 다음 주기에 그 뒤부터 물음: n={}, error={}", candidates.size, e.toString())
-                    break
+            if (waiting.isEmpty()) {
+                if (endReached) {
+                    linkBatches.restart()
+                    if (onLastPass) break
+                    onLastPass = true
                 }
-                linkBatches.answered(candidates)
-                checked.increment(candidates.size.toDouble())
-                linkedTotal += claim(result.linked, now)
-                abortedTotal += abort(candidates, result.aborted, failedProductIds)
+                waiting = collectCandidates(now, failedProductIds, linkBatches.resumeAfter)
+                endReached = waiting.size < batchSize
+                if (waiting.isEmpty()) continue
             }
-            if (candidates.size < limit) {
-                linkBatches.restart()
-                if (onLastPass) break
-                onLastPass = true
+            val asked = linkBatches.nextOf(waiting)
+            batches++
+            val result = try {
+                linkPort.check(asked.map { it.reservationId })
+            } catch (e: Exception) {
+                failedCycles.increment()
+                failed = true
+                linkBatches.failed(asked)
+                logger.warn("연결 확인 실패, 물어본 예약은 그대로 두고 다음 주기에 그 뒤부터 물음: n={}, error={}", asked.size, e.toString())
+                break
             }
+            linkBatches.answered(asked)
+            checked.increment(asked.size.toDouble())
+            linkedTotal += claim(result.linked, now)
+            abortedTotal += abort(asked, result.aborted, failedProductIds)
+            unansweredIds += asked.map { it.reservationId } - result.linked.toSet() - result.aborted.toSet()
+            waiting = waiting.drop(asked.size).filterNot { it.productId in failedProductIds }
         }
+        if (unansweredIds.isNotEmpty()) logger.warn("연결 확인 답에 빠진 예약은 그대로 둠: n={}", unansweredIds.size)
         val floor = expireFloor(now)
         return CycleResult(batches, linkedTotal, abortedTotal, floor, failed)
     }
@@ -109,8 +117,7 @@ class ReservationLinkCheckJob(
     private fun collectCandidates(
         now: LocalDateTime,
         excludedProductIds: Set<Long>,
-        resumeAfter: ExpiredReservation?,
-        limit: Int
+        resumeAfter: ExpiredReservation?
     ): List<ExpiredReservation> {
         val out = mutableListOf<ExpiredReservation>()
         val products = inventoryReservationRepository.countExpiredGroupByProduct(now)
@@ -119,7 +126,7 @@ class ReservationLinkCheckJob(
             .filter { resumeAfter == null || it >= resumeAfter.productId }
             .sorted()
         for (productId in products) {
-            val remaining = limit - out.size
+            val remaining = batchSize - out.size
             if (remaining <= 0) break
             val after = resumeAfter?.takeIf { it.productId == productId }
             out += inventoryReservationRepository.findExpiredAfter(

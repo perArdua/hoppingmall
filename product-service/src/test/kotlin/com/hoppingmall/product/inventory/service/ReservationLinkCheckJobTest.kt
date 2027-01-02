@@ -1,5 +1,8 @@
 package com.hoppingmall.product.inventory.service
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.product.inventory.domain.repository.ExpiredReservation
 import com.hoppingmall.product.inventory.domain.repository.InventoryReservationRepository
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -14,6 +17,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Limit
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
@@ -30,6 +34,8 @@ class ReservationLinkCheckJobTest {
     private val asked = mutableListOf<List<String>>()
     private var linked = emptySet<String>()
     private var failsWith = emptySet<String>()
+    private var omits = emptySet<String>()
+    private var answersUpTo = Int.MAX_VALUE
     private var orderIsDown = false
     private val meterRegistry = SimpleMeterRegistry()
     private val jobsKeptForGauges = mutableListOf<ReservationLinkCheckJob>()
@@ -87,48 +93,99 @@ class ReservationLinkCheckJobTest {
     }
 
     @Test
-    fun 예약_하나가_물을_때마다_실패하게_해도_500개씩_묻는_나머지_1199개는_스무_주기_안에_모두_처리된다() {
-        repeat(1_200) { add(product = PRODUCT + it / 700) }
-        failsWith = setOf(rows[250].rid)
-        val job = job()
+    fun 맨_앞_예약이_계속_실패하게_하고_주기마다_새_예약이_만료돼도_같은_묶음의_정상_예약은_열_주기_안에_모두_처리된다() {
+        listOf(39 to 1, 499 to 2, 1_199 to 10).forEach { (mates, freshPerCycle) ->
+            rows.clear()
+            val failing = add(product = PRODUCT)
+            failsWith = setOf(failing.rid)
+            val healthy = (1..mates).map { add(product = PRODUCT + it % 20) }
+            val job = job()
 
-        repeat(20) { job.runCycle(now) }
+            repeat(10) { cycle ->
+                repeat(freshPerCycle) { add(product = PRODUCT + (cycle + it) % 20) }
+                job.runCycle(now)
+            }
 
-        assertThat(rows.filter { it.status == "RESERVED" }.map { it.rid }).containsExactlyElementsOf(failsWith)
-        assertThat(restored).isEqualTo(mapOf(PRODUCT to 699, PRODUCT + 1 to 500))
-    }
-
-    @Test
-    fun 맨_앞_예약이_계속_실패하게_해도_뒤에_들어오는_예약은_두_주기_안에_처리된다() {
-        failsWith = setOf(add(product = PRODUCT, expiredFor = Duration.ofHours(1)).rid)
-        val job = job()
-        repeat(3) { job.runCycle(now) }
-
-        repeat(10) {
-            val fresh = (1..20).map { add(product = PRODUCT + it % 2) }
-            repeat(2) { job.runCycle(now) }
-            assertThat(fresh.map { it.status }).containsOnly("EXPIRED")
+            assertThat(healthy.count { it.status == "RESERVED" }).describedAs("정상 %s개, 새 예약 %s개", mates, freshPerCycle).isZero()
+            assertThat(failing.status).isEqualTo("RESERVED")
         }
     }
 
     @Test
-    fun order가_내려가_있는_동안_묻는_수를_절반씩_줄이고_다시_답하면_한_주기에_밀린_예약을_모두_처리한다() {
+    fun 실패하게_하는_예약이_여럿이어도_정상_예약은_많아야_여덟_번_함께_실패하고_모두_처리된다() {
+        repeat(1_200) { add(product = PRODUCT + it / 400) }
+        val failing = listOf(0, 1, 2, 250, 700, 1_199).map { rows[it] }
+        failsWith = failing.map { it.rid }.toSet()
+        val healthy = rows - failing.toSet()
+        val job = job()
+
+        repeat(9 * (failing.size + 1)) { cycle ->
+            add(product = PRODUCT + cycle % 3)
+            job.runCycle(now)
+        }
+
+        assertThat(healthy.map { it.status }).containsOnly("EXPIRED")
+        assertThat(failing.map { it.status }).containsOnly("RESERVED")
+        val failures = asked.filter { batch -> batch.any { it in failsWith } }.flatten().groupingBy { it }.eachCount()
+        assertThat(healthy.maxOf { failures[it.rid] ?: 0 }).isLessThanOrEqualTo(8)
+        assertThat(failing.map { failures.getValue(it.rid) }).allMatch { it > 8 }
+    }
+
+    @Test
+    fun order가_한_번에_200개까지만_답하고_주기마다_새_예약이_만료돼도_밀린_예약은_스무_주기_안에_모두_처리된다() {
+        answersUpTo = 200
+        val waiting = (1..3_000).map { add(product = PRODUCT + it % 20) }
+        val job = job()
+
+        repeat(20) { cycle ->
+            repeat(10) { add(product = PRODUCT + (cycle + it) % 20) }
+            job.runCycle(now)
+        }
+
+        assertThat(waiting.map { it.status }).containsOnly("EXPIRED")
+    }
+
+    @Test
+    fun order가_내려가_있다가_다시_답하면_밀린_예약을_작은_묶음으로_한_번씩만_물어_한_주기에_모두_처리한다() {
         repeat(1_200) { add() }
         orderIsDown = true
         val job = job()
 
         repeat(11) { job.runCycle(now) }
 
-        assertThat(asked.map { it.size }).containsExactly(500, 250, 125, 62, 31, 15, 7, 3, 1, 1, 1)
+        assertThat(asked.map { it.size }).containsExactly(500, 500, 200, 250, 250, 250, 250, 100, 100, 125, 125)
 
         asked.clear()
         orderIsDown = false
         val recovered = job.runCycle(now)
 
         assertThat(recovered.aborted).isEqualTo(1_200)
-        assertThat(asked.map { it.size }.take(7)).containsExactly(1, 2, 4, 8, 16, 32, 64)
-        assertThat(asked).allMatch { it.size <= 500 }
+        assertThat(asked.flatten()).doesNotHaveDuplicates().hasSize(1_200)
+        assertThat(asked.size).isLessThanOrEqualTo(3 * 11)
         assertThat(rows.map { it.status }).containsOnly("EXPIRED")
+    }
+
+    @Test
+    fun 답에_빠진_예약은_풀지_않고_그_수를_주기마다_한_줄로_남긴다() {
+        val omitted = (1..3).map { add() }
+        val answered = add()
+        omits = omitted.map { it.rid }.toSet()
+        val logs = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(ReservationLinkCheckJob::class.java) as Logger
+        logger.addAppender(logs)
+
+        val result = try {
+            job(batchSize = 2).runCycle(now)
+        } finally {
+            logger.detachAppender(logs)
+        }
+
+        assertThat(result.failed).isFalse()
+        assertThat(result.aborted).isEqualTo(1)
+        assertThat(omitted.map { it.status }).containsOnly("RESERVED")
+        assertThat(answered.status).isEqualTo("EXPIRED")
+        assertThat(restored).isEqualTo(mapOf(PRODUCT to 1))
+        assertThat(logs.list.map { it.formattedMessage }).containsExactly("연결 확인 답에 빠진 예약은 그대로 둠: n=3")
     }
 
     @Test
@@ -174,8 +231,9 @@ class ReservationLinkCheckJobTest {
     private val port = object : ReservationLinkPort {
         override fun check(reservationIds: List<String>): ReservationLinkPort.LinkResult {
             asked.add(reservationIds)
-            check(!orderIsDown && reservationIds.none { it in failsWith }) { "연결 조회 실패" }
-            return ReservationLinkPort.LinkResult(reservationIds.filter { it in linked }, reservationIds.filterNot { it in linked })
+            check(!orderIsDown && reservationIds.size <= answersUpTo && reservationIds.none { it in failsWith }) { "연결 조회 실패" }
+            val (linkedIds, others) = reservationIds.partition { it in linked }
+            return ReservationLinkPort.LinkResult(linkedIds, others.filterNot { it in omits })
         }
     }
 
