@@ -9,6 +9,8 @@ import com.hoppingmall.payment.refund.service.RefundCompletionConsumer
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 @Configuration
 class PaymentDLQReprocessorConfig {
@@ -53,6 +55,7 @@ class PaymentDLQReprocessorConfig {
         )
 }
 
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ListenerDLQReprocessor(
     override val topic: String,
     override val consumerGroup: String,

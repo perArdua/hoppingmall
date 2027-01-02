@@ -2,9 +2,10 @@ package com.hoppingmall.payment.support
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.dlq.reprocess.DLQMessageReprocessor
 import com.hoppingmall.dlq.reprocess.DLQReprocessors
-import com.hoppingmall.payment.config.ListenerDLQReprocessor
 import com.hoppingmall.payment.config.PaymentConsumerGroups
+import com.hoppingmall.payment.config.PaymentDLQReprocessorConfig
 import com.hoppingmall.payment.coupon.service.CouponCommandService
 import com.hoppingmall.payment.grpc.GrpcInventoryCommandAdapter
 import com.hoppingmall.payment.grpc.GrpcProductStatisticsAdapter
@@ -131,13 +132,11 @@ abstract class RefundStockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         fun objectMapper(): ObjectMapper = ObjectMapper()
 
         @Bean
-        fun dlqReprocessors(consumer: RefundCompletionConsumer): DLQReprocessors = DLQReprocessors(
-            listOf(
-                ListenerDLQReprocessor(
-                    KafkaTopics.REFUND_COMPLETION, PaymentConsumerGroups.REFUND_COMPLETION, consumer::handleRefundCompletionEvent
-                )
-            )
-        )
+        fun refundCompletionDLQReprocessor(consumer: RefundCompletionConsumer): DLQMessageReprocessor =
+            PaymentDLQReprocessorConfig().refundCompletionDLQReprocessor(consumer)
+
+        @Bean
+        fun dlqReprocessors(reprocessors: List<DLQMessageReprocessor>): DLQReprocessors = DLQReprocessors(reprocessors)
     }
 
     companion object {
