@@ -72,7 +72,7 @@ class GatewayHeaderAuthenticationFilterTest {
 
     @Test
     fun docker_프로필에서_비밀값이_없으면_기동하지_않는다() {
-        contextRunner.withPropertyValues("spring.profiles.active=docker,grpc").run { context ->
+        contextRunner.withPropertyValues("spring.profiles.active=docker,secondary").run { context ->
             assertThat(context).hasFailed()
             assertThat(context.startupFailure).rootCause().hasMessageContaining("GATEWAY_IDENTITY_SECRET")
         }
