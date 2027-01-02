@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
@@ -24,9 +23,6 @@ class RequestErrorResponseTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
-
-    @Value("\${internal.service.token}")
-    private lateinit var internalToken: String
 
     @ParameterizedTest
     @ValueSource(
@@ -45,11 +41,15 @@ class RequestErrorResponseTest : MySqlIntegrationTestSupport() {
             "GET products/1/image-url"
         ]
     )
-    fun 지운_내부_주소는_내부_토큰이_맞아도_404를_응답한다(removed: String) {
+    fun 지운_내부_주소는_인증이_없으면_옛_내부_토큰을_보내도_401이고_로그인했으면_404를_응답한다(removed: String) {
         val (method, path) = removed.split(" ")
 
         mockMvc.request(HttpMethod.valueOf(method), "/internal/api/v1/$path") {
-            header("X-Internal-Token", internalToken)
+            header("X-Internal-Token", "test-internal-token")
+        }.andExpect { status { isUnauthorized() } }
+        mockMvc.request(HttpMethod.valueOf(method), "/internal/api/v1/$path") {
+            header("X-User-Id", "1")
+            header("x-user-role", "BUYER")
             contentType = MediaType.APPLICATION_JSON
             content = "[]"
         }.andExpect {

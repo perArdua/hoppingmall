@@ -70,14 +70,17 @@ class RateLimitGlobalFilterTest {
     }
 
     @Test
-    fun internal_경로는_레이트_리밋을_건너뛴다() {
-        val request = MockServerHttpRequest.get("/internal/service").build()
+    fun internal로_시작하는_경로도_글로벌_한도를_초과하면_429를_반환한다() {
+        mockRedisIncrement(201L)
+
+        val request = MockServerHttpRequest.get("/internal/api/v1/orders/1").build()
         val exchange = MockServerWebExchange.from(request)
         val captured = mutableListOf<ServerWebExchange>()
 
         buildFilter().filter(exchange, chainCapturing(captured)).block()
 
-        assertThat(captured).hasSize(1)
+        assertThat(exchange.response.statusCode).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+        assertThat(captured).isEmpty()
     }
 
     @Test

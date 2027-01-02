@@ -3,7 +3,6 @@ package com.hoppingmall.common.grpc
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.hoppingmall.common.config.InternalRestTemplateConfig
 import com.hoppingmall.common.config.TraceCommentStatementInspector
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.BLOCKING
 import com.hoppingmall.common.grpc.RequestContextTestServer.Companion.COROUTINE
@@ -45,13 +44,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
-import org.springframework.http.HttpMethod
-import org.springframework.test.web.client.MockRestServiceServer
-import org.springframework.test.web.client.match.MockRestRequestMatchers.header
-import org.springframework.test.web.client.match.MockRestRequestMatchers.method
-import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
-import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
-import org.springframework.web.client.RestTemplate
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CyclicBarrier
@@ -241,27 +233,6 @@ class GrpcRequestContextPropagationTest {
         server.callWithMdc(CALLER)
 
         assertThat(seen).containsExactly(CALLER + ("service" to SERVICE_NAME))
-    }
-
-    @Test
-    fun 처리_코드가_다시_부르는_HTTP에_같은_값이_실린다() {
-        val restTemplate = RestTemplate()
-        InternalRestTemplateConfig("token").internalTokenRestTemplateCustomizer().customize(restTemplate)
-        val http = MockRestServiceServer.bindTo(restTemplate).build()
-        http.expect(requestTo("http://other/api")).andExpect(method(HttpMethod.GET))
-            .andExpect(header("X-Trace-Id", CALLER_TRACE_ID))
-            .andExpect(header("X-Global-Trace-Id", "global-trace-1"))
-            .andExpect(header("X-User-Id", "42"))
-            .andRespond(withSuccess())
-        server.coroutineHandler = {
-            delay(20)
-            withContext(Dispatchers.IO) { restTemplate.getForEntity("http://other/api", String::class.java) }
-            it
-        }
-
-        server.callWithMdc(CALLER)
-
-        http.verify()
     }
 
     @Test

@@ -13,8 +13,7 @@ import org.springframework.security.core.userdetails.UserDetailsService
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 
 abstract class BaseSecurityConfig(
-    private val gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter,
-    private val internalTokenFilter: InternalTokenFilter?
+    private val gatewayHeaderAuthenticationFilter: GatewayHeaderAuthenticationFilter
 ) {
 
     protected fun configureBase(http: HttpSecurity): HttpSecurity {
@@ -25,14 +24,10 @@ abstract class BaseSecurityConfig(
                 auth
                     .requestMatchers("/actuator/**").permitAll()
                     .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                configureInternalEndpoints(auth)
                 configureServiceEndpoints(auth)
                 auth.anyRequest().authenticated()
             }
 
-        internalTokenFilter?.let {
-            http.addFilterBefore(it, UsernamePasswordAuthenticationFilter::class.java)
-        }
         http.addFilterBefore(gatewayHeaderAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
 
         return http
@@ -51,12 +46,6 @@ abstract class BaseSecurityConfig(
 
             override fun supports(authentication: Class<*>): Boolean = true
         }
-
-    protected open fun configureInternalEndpoints(
-        auth: AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
-    ) {
-        auth.requestMatchers("/internal/**").permitAll()
-    }
 
     protected open fun configureServiceEndpoints(
         auth: AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry

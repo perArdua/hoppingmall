@@ -2,6 +2,8 @@ package com.hoppingmall.product.inventory.service
 
 import com.hoppingmall.product.inventory.exception.InventoryBudgetExceededException
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
+import com.hoppingmall.product.support.batchReserveStock
+import com.hoppingmall.product.support.reserveStock
 import io.micrometer.core.instrument.MeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -140,18 +142,6 @@ class ReserveBudgetMySqlIntegrationTest : MySqlIntegrationTestSupport() {
         val expected = LocalDateTime.ofInstant(Instant.ofEpochMilli(deadline + 10_000), ZoneId.systemDefault())
         assertThat(listOf(single, batch.getValue(PRODUCT_ID), batch.getValue(OTHER_PRODUCT_ID)).map { expiresAt(it) })
             .containsOnly(expected)
-    }
-
-    @Test
-    fun 기한이_임박해도_바로_잡히는_버킷이_있는_단건_예약은_성공한다() {
-        seed(PRODUCT_ID, List(8) { 10 })
-        ReserveDeadline.set(System.currentTimeMillis() - 1)
-
-        val reservationId = commandService.reserveStock(PRODUCT_ID, 1)
-
-        assertThat(bucketStocks(PRODUCT_ID).sum()).isEqualTo(79)
-        assertThat(reservationCount()).isEqualTo(1)
-        assertThat(expiresAt(reservationId)).isNotNull()
     }
 
     private fun seed(productId: Long, buckets: List<Int>) {

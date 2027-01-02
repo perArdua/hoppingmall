@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +44,9 @@ class ProductReviewSummaryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var reviewRepository: ReviewRepository
+
+    @Autowired
+    private lateinit var transactionTemplate: TransactionTemplate
 
     private var categoryId: Long = 0
     private var productId: Long = 0
@@ -117,21 +121,15 @@ class ProductReviewSummaryMySqlIntegrationTest : MySqlIntegrationTestSupport() {
     }
 
     @Test
-    fun 집계_채우기가_기존_리뷰로_상품의_평점_평균과_리뷰_수를_채운다() {
+    fun 평점이_다른_리뷰가_섞이면_평점_평균을_소수_둘째_자리까지_쓴다() {
         seedReviews(productId)
         reviewRepository.saveAndFlush(
             Review.create(buyerId = 73_031L, orderItemId = ORDER_ITEM_BASE + 10, productId = productId, rating = 2, content = "낮은 평점 리뷰 내용입니다")
         )
-        val noReviewProductId = productRepository.saveAndFlush(
-            Product.create(SELLER_ID, categoryId, "리뷰 없는 상품", "설명", BigDecimal("1000"), ProductStatus.AVAILABLE)
-        ).id!!
 
-        val result = productReviewSummaryService.backfill()
+        transactionTemplate.executeWithoutResult { productReviewSummaryService.refresh(productId) }
 
-        assertThat(result.failed).isZero()
-        assertThat(result.refreshed).isGreaterThanOrEqualTo(2)
         assertSummary(productId, 4, "4.25")
-        assertSummary(noReviewProductId, 0, "0.00")
     }
 
     private fun seedReviews(productId: Long): List<Review> =

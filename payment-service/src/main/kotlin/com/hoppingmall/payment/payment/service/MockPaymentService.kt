@@ -5,12 +5,15 @@ import com.hoppingmall.payment.payment.dto.PaymentResult
 import com.hoppingmall.payment.payment.exception.PaymentException
 import com.hoppingmall.payment.payment.exception.PaymentInvalidAmountException
 import com.hoppingmall.payment.payment.exception.code.PaymentErrorCode
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.util.UUID
 
 @Service
 class MockPaymentService : PaymentService {
+
+    private val logger = LoggerFactory.getLogger(MockPaymentService::class.java)
 
     override fun processPayment(payment: Payment): PaymentResult {
         validatePayment(payment)
@@ -19,6 +22,12 @@ class MockPaymentService : PaymentService {
             payment = payment,
             transactionId = generateMockTransactionId()
         )
+    }
+
+    override fun findResult(payment: Payment): PaymentResult? = null
+
+    override fun cancel(payment: Payment, transactionId: String) {
+        logger.info("모의 결제 취소: paymentId={}, transactionId={}", payment.id, transactionId)
     }
 
     private fun validatePayment(payment: Payment) {
