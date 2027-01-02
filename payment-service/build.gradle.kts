@@ -128,7 +128,6 @@ val jacocoExcludedDirs = listOf(
 	"**/*Application*",
 	"**/grpc/**",
 	"**/controller/**",
-	"**/internal/**",
 	"**/outbox/**",
 	"**/strategy/**",
 	"**/KafkaPaymentEventPublisher*",
@@ -145,7 +144,6 @@ val jacocoExcludedDirs = listOf(
 	"**/CouponCommandServiceImpl\$registerStockRestoreOnRollback\$*",
 	"**/CouponCompensationConsumer*",
 	"**/CouponCompensationKafkaConfig*",
-	"**/HttpInventoryCommandAdapter*",
 	"**/RefundEventLog*"
 )
 

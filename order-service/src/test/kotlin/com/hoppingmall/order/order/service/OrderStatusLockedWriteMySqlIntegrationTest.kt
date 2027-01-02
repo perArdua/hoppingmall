@@ -92,7 +92,7 @@ class OrderStatusLockedWriteMySqlIntegrationTest : StockRestoreMySqlTestSupport(
         saveCompletedFullRefund(orderId)
         productServer.increaseAsPaymentService(PRODUCT_A, QUANTITY, "refund-1-item-1")
 
-        val refund = whileWaitingForOrder(orderId, { internalOrderController.cancelOrder(orderId) }) {
+        val refund = whileWaitingForOrder(orderId, { internalOrderCloseService.close(orderId) }) {
             shippingCommandService.updateStatusByOrder(SELLER_ID, orderId, OrderStatus.DELIVERED, false)
         }
         refund.get(20, TimeUnit.SECONDS)

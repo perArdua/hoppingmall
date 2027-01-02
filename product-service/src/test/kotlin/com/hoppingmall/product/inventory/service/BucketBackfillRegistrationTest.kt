@@ -1,6 +1,5 @@
 package com.hoppingmall.product.inventory.service
 
-import com.hoppingmall.product.internal.InternalInventoryBucketController
 import com.hoppingmall.product.inventory.domain.repository.InventoryBucketRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -22,16 +21,14 @@ class BucketBackfillRegistrationTest {
         .withBean(PlatformTransactionManager::class.java, { mock<PlatformTransactionManager>() })
         .withUserConfiguration(
             BucketBackfillService::class.java,
-            BucketBackfillOnStartup::class.java,
-            InternalInventoryBucketController::class.java
+            BucketBackfillOnStartup::class.java
         )
 
     @Test
-    fun 버킷_채우기와_기동_때_채우기와_내부_입구를_등록한다() {
+    fun 버킷_채우기와_기동_때_채우기를_등록한다() {
         contextRunner.run { context ->
             assertThat(context).hasSingleBean(BucketBackfillService::class.java)
             assertThat(context).hasSingleBean(BucketBackfillOnStartup::class.java)
-            assertThat(context).hasSingleBean(InternalInventoryBucketController::class.java)
         }
     }
 

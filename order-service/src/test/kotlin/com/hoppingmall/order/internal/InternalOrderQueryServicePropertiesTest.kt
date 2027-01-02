@@ -35,7 +35,7 @@ class InternalOrderQueryServicePropertiesTest {
 
     @Test
     fun 보관_일수는_order_terminal_retention_days를_따르고_없으면_30일이다() {
-        givenHeld(cancelledOrder(1L, daysAgo = 2), cancelledOrder(2L, daysAgo = 10), cancelledOrder(3L, daysAgo = 40))
+        givenHeld(cancelledOrder(1L, daysAgo = 2), cancelledOrder(2L, daysAgo = 29), cancelledOrder(3L, daysAgo = 31))
 
         assertThat(terminalWith()).containsExactly("rsv-3")
         assertThat(terminalWith("order.terminal.retention-days=3")).containsExactly("rsv-2", "rsv-3")
