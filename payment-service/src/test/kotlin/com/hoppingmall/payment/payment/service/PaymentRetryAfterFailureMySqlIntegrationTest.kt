@@ -162,7 +162,7 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun grpcPaymentByOrderId() = runBlocking {
-        GrpcPaymentQueryService(paymentRepository)
+        GrpcPaymentQueryService(paymentRepository, mock())
             .findPaymentByOrderId(PaymentOrderIdRequest.newBuilder().setOrderId(ORDER_ID).build())
     }
 
