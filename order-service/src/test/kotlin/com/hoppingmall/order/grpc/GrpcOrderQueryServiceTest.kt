@@ -164,16 +164,25 @@ class GrpcOrderQueryServiceTest {
         assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
     }
 
+    @Test
+    fun 보내지_않은_판매자의_상품이_남아_있으면_온_배송이_모두_도착했어도_배송_완료가_아니다() {
+        whenever(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order()))
+        whenever(shippingRepository.findAllByOrderIdOrderById(ORDER_ID)).thenReturn(listOf(shipping(ShippingStatus.DELIVERED, SELLER_ID)))
+        Mockito.lenient().`when`(orderItemRepository.findByOrderId(ORDER_ID)).thenReturn(listOf(orderItem(), orderItem(OTHER_SELLER_ID)))
+
+        assertThat(isDelivered(ORDER_ID, BUYER_ID)).isFalse()
+    }
+
     private fun isDelivered(orderId: Long, buyerId: Long): Boolean =
         runBlocking {
             service.isDelivered(DeliveredCheckRequest.newBuilder().setOrderId(orderId).setBuyerId(buyerId).build())
         }.delivered
 
-    private fun shipping(status: ShippingStatus): Shipping =
+    private fun shipping(status: ShippingStatus, sellerId: Long? = null): Shipping =
         Shipping.create(
             orderId = ORDER_ID, buyerId = BUYER_ID, carrierName = "CJ",
             trackingNumber = "1234", recipientName = "홍길동",
-            recipientPhone = "010-0000-0000", recipientAddress = "서울"
+            recipientPhone = "010-0000-0000", recipientAddress = "서울", sellerId = sellerId
         ).also {
             it.updateStatus(ShippingStatus.IN_TRANSIT)
             if (status == ShippingStatus.DELIVERED) it.updateStatus(ShippingStatus.DELIVERED)
@@ -181,8 +190,8 @@ class GrpcOrderQueryServiceTest {
 
     private fun request() = OrderItemIdRequest.newBuilder().setOrderItemId(ORDER_ITEM_ID).build()
 
-    private fun orderItem() = OrderItem.create(
-        orderId = ORDER_ID, sellerId = 1L, productId = 100L,
+    private fun orderItem(sellerId: Long = SELLER_ID) = OrderItem.create(
+        orderId = ORDER_ID, sellerId = sellerId, productId = 100L,
         productName = "테스트 상품", productPrice = BigDecimal("10000"), quantity = 1
     ).also { ReflectionTestUtils.setField(it, "id", ORDER_ITEM_ID) }
 
@@ -193,5 +202,7 @@ class GrpcOrderQueryServiceTest {
         private const val ORDER_ITEM_ID = 1L
         private const val ORDER_ID = 10L
         private const val BUYER_ID = 7L
+        private const val SELLER_ID = 1L
+        private const val OTHER_SELLER_ID = 2L
     }
 }
