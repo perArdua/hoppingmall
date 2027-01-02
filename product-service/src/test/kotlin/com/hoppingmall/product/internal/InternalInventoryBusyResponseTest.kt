@@ -3,7 +3,7 @@ package com.hoppingmall.product.internal
 import com.hoppingmall.product.inventory.exception.InventoryBusyException
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryQueryService
-import com.hoppingmall.product.support.TestCacheConfig
+import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
@@ -13,21 +13,15 @@ import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 
 @DisplayName("내부 재고 예약 혼잡 응답 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(TestCacheConfig::class)
-class InternalInventoryBusyResponseTest {
+class InternalInventoryBusyResponseTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc

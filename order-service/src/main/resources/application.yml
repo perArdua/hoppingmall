@@ -3,10 +3,6 @@ spring:
     name: order-service
 
   datasource:
-    url: jdbc:h2:mem:orderdb;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
@@ -20,7 +16,6 @@ spring:
     baseline-version: 1
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: update
     open-in-view: false
@@ -83,8 +78,6 @@ management:
       enabled: true
 
 services:
-  payment-service:
-    url: http://localhost:8085
   product-service:
     url: http://localhost:8083
 
@@ -121,6 +114,7 @@ resilience4j:
         ignoreExceptions:
           - org.springframework.web.client.HttpClientErrorException$NotFound
           - org.springframework.web.client.HttpClientErrorException$BadRequest
+        ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       product-query:
         baseConfig: default
@@ -130,11 +124,10 @@ resilience4j:
         waitDurationInOpenState: 10s
       inventory-command:
         baseConfig: default
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
-          - org.springframework.web.client.HttpClientErrorException$TooManyRequests
-        ignoreExceptionPredicate: com.hoppingmall.order.port.ReservationKeyConflictPredicate
+        ignoreExceptionPredicate: com.hoppingmall.order.port.InventoryRefusalPredicate
+      payment-command:
+        baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.order.port.PaymentCancelRefusalPredicate
   retry:
     retryAspectOrder: 1
     configs:
@@ -152,14 +145,14 @@ resilience4j:
         waitDuration: 500ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
-        retryExceptionPredicate: com.hoppingmall.order.grpc.TransientGrpcFailurePredicate
+        retryExceptionPredicate: com.hoppingmall.common.grpc.TransientGrpcFailurePredicate
     instances:
       product-query-grpc:
         baseConfig: grpc
       payment-query-grpc:
         baseConfig: grpc
       inventory-confirm:
-        baseConfig: default
+        baseConfig: grpc
 
 springdoc:
   default-flat-param-object: true

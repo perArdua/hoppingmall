@@ -24,10 +24,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.jdbc.BadSqlGrammarException
 import org.springframework.jdbc.core.JdbcTemplate
-import java.sql.Connection
-import java.sql.DatabaseMetaData
 import java.sql.SQLException
-import javax.sql.DataSource
 
 @DisplayName("FULLTEXT 인덱스를 만들지 못했을 때의 기동")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -35,16 +32,7 @@ import javax.sql.DataSource
 class ProductFullTextIndexInitializerStartupTest {
 
     @Mock
-    private lateinit var dataSource: DataSource
-
-    @Mock
     private lateinit var jdbcTemplate: JdbcTemplate
-
-    @Mock
-    private lateinit var connection: Connection
-
-    @Mock
-    private lateinit var metaData: DatabaseMetaData
 
     @InjectMocks
     private lateinit var initializer: ProductFullTextIndexInitializer
@@ -54,9 +42,6 @@ class ProductFullTextIndexInitializerStartupTest {
 
     @BeforeEach
     fun setUp() {
-        whenever(dataSource.connection).thenReturn(connection)
-        whenever(connection.metaData).thenReturn(metaData)
-        whenever(metaData.databaseProductName).thenReturn("MySQL")
         appender.start()
         logger.addAppender(appender)
     }

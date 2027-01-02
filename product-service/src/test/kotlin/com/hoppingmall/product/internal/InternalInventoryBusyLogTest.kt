@@ -7,7 +7,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.inventory.service.InventoryQueryService
 import com.hoppingmall.product.inventory.service.InventoryReservationGate
-import com.hoppingmall.product.support.TestCacheConfig
+import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import io.micrometer.core.instrument.MeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -21,20 +21,14 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.context.annotation.Import
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 
 @DisplayName("재고 예약 혼잡 응답 로그·지표 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
-@SpringBootTest(properties = ["spring.main.allow-bean-definition-overriding=true"])
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
-@Import(TestCacheConfig::class)
-class InternalInventoryBusyLogTest {
+class InternalInventoryBusyLogTest : MySqlIntegrationTestSupport() {
 
     @Autowired
     private lateinit var mockMvc: MockMvc

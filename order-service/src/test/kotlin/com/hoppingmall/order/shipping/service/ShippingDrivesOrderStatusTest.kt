@@ -13,6 +13,7 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.service.OrderCommandService
 import com.hoppingmall.order.order.service.OrderQueryService
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.controller.ShippingController
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -51,7 +52,7 @@ class ShippingDrivesOrderStatusTest {
     private val transactionalEventPublisher: TransactionalEventPublisher = mock()
 
     private val shippingService = ShippingCommandServiceImpl(
-        shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
+        shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
     )
     private val shippingController = ShippingController(shippingService, ShippingQueryServiceImpl(shippingRepository, orderItemRepository, orderRepository))
     private val orderController = OrderController(mock<OrderCommandService>(), mock<OrderQueryService>(), shippingService)

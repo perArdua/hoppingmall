@@ -13,13 +13,21 @@ import com.hoppingmall.order.order.service.OrderCommandServiceImpl
 import com.hoppingmall.order.order.service.OrderCreationCheck
 import com.hoppingmall.order.order.service.OrderQueryService
 import com.hoppingmall.order.order.service.ReservationFence
+import com.hoppingmall.order.order.service.StockRestorationDelivery
+import com.hoppingmall.order.order.service.StockRestorationRecorder
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
 import com.hoppingmall.order.port.PaymentCommandPort
 import com.hoppingmall.order.port.ProductQueryPort
-import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.shipping.domain.Shipping
+import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
+import com.hoppingmall.order.shipping.enum.ShippingStatus
+import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
+import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import io.micrometer.tracing.Tracer
+import java.math.BigDecimal
+import java.util.Optional
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -28,10 +36,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
-import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
-import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
-import com.hoppingmall.order.shipping.domain.Shipping
-import com.hoppingmall.order.shipping.enum.ShippingStatus
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -40,8 +44,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.patch
 import org.springframework.transaction.support.TransactionTemplate
-import java.math.BigDecimal
-import java.util.Optional
 
 @DisplayName("주문 상태 변경 API 권한과 허용 상태")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -72,6 +74,12 @@ class OrderStatusUpdateAuthorizationTest {
 
     @MockitoBean
     private lateinit var inventoryCommandPort: InventoryCommandPort
+
+    @MockitoBean
+    private lateinit var stockRestorationRecorder: StockRestorationRecorder
+
+    @MockitoBean
+    private lateinit var stockRestorationDelivery: StockRestorationDelivery
 
     @MockitoBean
     private lateinit var paymentCommandPort: PaymentCommandPort

@@ -27,9 +27,9 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
       "targets": [
-        { "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\"}[5m])))", "legendFormat": "p50" },
-        { "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\"}[5m])))", "legendFormat": "p95" },
-        { "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\"}[5m])))", "legendFormat": "p99" }
+        { "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\",uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[5m])))", "legendFormat": "p50" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\",uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[5m])))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"$service\",uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[5m])))", "legendFormat": "p99" }
       ],
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
@@ -38,7 +38,7 @@
       "type": "heatmap",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
-      "targets": [{ "expr": "sum(increase(http_server_requests_seconds_bucket{job=~\"$service\"}[$__rate_interval])) by (le)", "legendFormat": "{{le}}", "format": "heatmap" }],
+      "targets": [{ "expr": "sum(increase(http_server_requests_seconds_bucket{job=~\"$service\",uri!~\"/actuator.*|/error|/api/v1/notifications/subscribe\"}[$__rate_interval])) by (le)", "legendFormat": "{{le}}", "format": "heatmap" }],
       "fieldConfig": { "defaults": {}, "overrides": [] }
     },
     {
@@ -126,7 +126,7 @@
     },
     {
       "title": "Retry Calls (per min)",
-      "description": "Shows data only for services with resilience4j: payment, order, product, settlement. Other services show 'No Data' (expected).",
+      "description": "Shows data only for services with resilience4j retries: payment, order, product. Other services show 'No Data' (expected).",
       "type": "timeseries",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
@@ -136,6 +136,30 @@
         { "expr": "rate(resilience4j_retry_calls_total{job=~\"$service\",kind=\"failed_with_retry\"}[5m]) * 60", "legendFormat": "{{job}} {{name}} failed" }
       ],
       "fieldConfig": { "defaults": { "unit": "reqpm" }, "overrides": [] }
+    },
+    {
+      "title": "gRPC Request Rate (req/s)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 48 },
+      "targets": [{ "expr": "sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\"}[5m]))", "legendFormat": "{{grpc_method}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "title": "gRPC Error Rate (%)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 48 },
+      "targets": [{ "expr": "sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\",grpc_status=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|UNIMPLEMENTED|DATA_LOSS|UNAUTHENTICATED\"}[5m])) / sum by (grpc_method) (rate(grpc_server_call_duration_seconds_count{job=~\"$service\",grpc_method!~\"grpc.health.*\"}[5m])) * 100", "legendFormat": "{{grpc_method}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] } }, "overrides": [] }
+    },
+    {
+      "title": "gRPC Latency P95",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 48 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (grpc_method, le) (rate(grpc_server_call_duration_seconds_bucket{job=~\"$service\",grpc_method!~\"grpc.health.*\"}[5m])))", "legendFormat": "{{grpc_method}}" }],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     }
   ],
   "schemaVersion": 39,

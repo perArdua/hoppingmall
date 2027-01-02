@@ -52,7 +52,6 @@ dependencies {
 	testImplementation("org.testcontainers:mysql:1.21.4")
 	testImplementation("org.flywaydb:flyway-core")
 	testImplementation("org.flywaydb:flyway-mysql")
-	testRuntimeOnly("com.h2database:h2")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

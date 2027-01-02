@@ -10,10 +10,10 @@ import com.hoppingmall.payment.point.service.PointCommandService
 import com.hoppingmall.payment.refund.domain.RefundEventLog
 import com.hoppingmall.payment.refund.domain.repository.RefundEventLogRepository
 import com.hoppingmall.payment.refund.dto.event.RefundCompletedEvent
+import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 
 @Service
 class RefundLocalOperationService(
@@ -26,6 +26,8 @@ class RefundLocalOperationService(
     private val paymentNotificationService: PaymentNotificationService
 ) {
 
+    private val logger = LoggerFactory.getLogger(RefundLocalOperationService::class.java)
+
     @Transactional
     fun markStepAndSave(eventId: String, step: String) {
         val eventLog = refundEventLogRepository.findByEventIdWithSteps(eventId) ?: return
@@ -36,13 +38,14 @@ class RefundLocalOperationService(
     @Transactional
     fun execute(event: RefundCompletedEvent, eventLog: RefundEventLog) {
         refundEventLogRepository.lockIdByEventId(event.eventId)
+        val paymentCancelled = paymentRepository.findByIdForUpdate(event.paymentId)?.isCancelled() == true
         refundEventLogRepository.findByEventIdWithSteps(event.eventId)?.completedSteps?.toList()?.forEach(eventLog::markStepCompleted)
-        if (event.pointRefundAmount > BigDecimal.ZERO) {
-            paymentRepository.findByIdForUpdate(event.paymentId)
+        if (paymentCancelled) {
+            leaveStockAndOrderToPaymentCancellation(event, eventLog)
         }
         val refundedPayment by lazy { paymentRepository.findByIdOrNull(event.paymentId) }
 
-        if (event.isFullRefund) {
+        if (event.isFullRefund && !paymentCancelled) {
             if (!eventLog.isStepCompleted(RefundEventLog.PAYMENT_UPDATED)) {
                 val payment = refundedPayment
                 if (payment != null) {
@@ -98,5 +101,16 @@ class RefundLocalOperationService(
         }
 
         refundEventLogRepository.save(eventLog)
+    }
+
+    private fun leaveStockAndOrderToPaymentCancellation(event: RefundCompletedEvent, eventLog: RefundEventLog) {
+        if (!eventLog.isStepCompleted(RefundEventLog.INVENTORY_RESTORED)) {
+            logger.warn(
+                "취소된 결제의 환불이라 재고 복원과 주문 마무리를 결제 취소에 맡김: refundId=${event.refundId}, " +
+                    "orderId=${event.orderId}, paymentId=${event.paymentId}"
+            )
+        }
+        eventLog.markStepCompleted(RefundEventLog.INVENTORY_RESTORED)
+        eventLog.markStepCompleted(RefundEventLog.ORDER_CANCELLED)
     }
 }

@@ -6,6 +6,7 @@ import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.order.exception.OrderAccessDeniedException
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import com.hoppingmall.order.shipping.service.ShippingCommandServiceImpl
@@ -22,6 +23,7 @@ import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -51,7 +53,7 @@ class OrderStatusUpdateOwnerTest {
     @BeforeEach
     fun setUp() {
         service = ShippingCommandServiceImpl(
-            shippingRepository, orderRepository, orderItemRepository, transactionalEventPublisher, ObjectMapper()
+            shippingRepository, orderRepository, orderItemRepository, mock<RefundRepository>(), transactionalEventPublisher, ObjectMapper()
         )
     }
 

@@ -49,10 +49,6 @@ management:
     tracing:
       endpoint: http://tempo:4318/v1/traces
 
-services:
-  order-service:
-    url: http://order-service:8084
-
 file:
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://s3mock:9090}

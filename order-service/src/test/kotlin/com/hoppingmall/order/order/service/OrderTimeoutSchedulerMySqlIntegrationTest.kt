@@ -3,32 +3,35 @@ package com.hoppingmall.order.order.service
 import com.hoppingmall.idempotency.IdempotencyTxRecorder
 import com.hoppingmall.order.cartItem.domain.repository.CartItemRepository
 import com.hoppingmall.order.config.OrderMetrics
+import com.hoppingmall.order.grpc.GrpcPaymentCommandAdapter
 import com.hoppingmall.order.grpc.GrpcPaymentQueryAdapter
 import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
-import com.hoppingmall.order.port.HttpPaymentCommandAdapter
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.OrderStockReservation
+import com.hoppingmall.order.port.PaymentCancelAnswerServer
+import com.hoppingmall.order.port.PaymentCancelAnswerServer.Companion.noPayment
 import com.hoppingmall.order.port.ProductQueryPort
 import com.hoppingmall.order.support.MySqlJpaTestSupport
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.payment.grpc.PaymentOrderIdRequest
 import com.hoppingmall.payment.grpc.PaymentQueryServiceGrpc
 import com.hoppingmall.payment.grpc.PaymentResponse
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeast
 import org.mockito.kotlin.eq
@@ -38,14 +41,8 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.web.client.RestTemplateBuilder
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.HttpClientErrorException
-import org.springframework.web.client.RestTemplate
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.concurrent.Callable
@@ -70,7 +67,7 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     @Autowired
     private lateinit var dataSource: DataSource
 
-    private val restTemplate: RestTemplate = mock()
+    private val payment = PaymentCancelAnswerServer()
 
     private val paymentQueryStub: PaymentQueryServiceGrpc.PaymentQueryServiceBlockingStub = mock()
 
@@ -88,11 +85,14 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         otherInstance = newScheduler()
     }
 
+    @AfterEach
+    fun closePayment() = payment.close()
+
     @Test
     fun 십오분_넘게_PAYING인_주문에_결제가_없으면_CANCELLED로_바꾸고_예약을_취소한다() {
         val orderId = savePayingOrder("rsv-stale", minutesAgo = 20)
         givenNoPayment(orderId)
-        givenPaymentCancelNotFound(orderId)
+        payment.answers(noPayment())
 
         scheduler.checkTimedOutOrders()
 
@@ -108,7 +108,7 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         scheduler.checkTimedOutOrders()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.PAYING.name)
-        verify(restTemplate, never()).postForEntity(any<String>(), anyOrNull(), eq(Void::class.java))
+        assertThat(payment.received).isEmpty()
         verify(inventoryCommandPort, never()).cancelReservations(any())
     }
 
@@ -116,7 +116,7 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 십오분이_안_된_PAYING_주문은_건드리지_않는다() {
         val orderId = savePayingOrder("rsv-fresh", minutesAgo = 10)
         givenNoPayment(orderId)
-        givenPaymentCancelNotFound(orderId)
+        payment.answers(noPayment())
 
         scheduler.checkTimedOutOrders()
 
@@ -129,7 +129,7 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
         val orderId = savePayingOrder("rsv-unknown", minutesAgo = 20)
         whenever(paymentQueryStub.findPaymentByOrderId(paymentRequest(orderId)))
             .thenThrow(StatusRuntimeException(Status.UNAVAILABLE))
-        givenPaymentCancelNotFound(orderId)
+        payment.answers(noPayment())
 
         scheduler.checkTimedOutOrders()
 
@@ -185,12 +185,12 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     fun 두_인스턴스가_같은_PAYING_주문을_동시에_처리해도_결제_취소와_예약_취소는_한_번이다() {
         val orderId = savePayingOrder("rsv-two-instances", minutesAgo = 20)
         givenNoPayment(orderId)
-        givenPaymentCancelNotFound(orderId)
+        payment.answers(noPayment())
 
         runBothInstancesWhileOrderIsLocked(orderId)
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.CANCELLED.name)
-        verify(restTemplate, times(1)).postForEntity(eq(cancelUrl(orderId)), anyOrNull(), eq(Void::class.java))
+        assertThat(payment.received).containsExactly(orderId)
         verify(inventoryCommandPort, times(1)).cancelReservations(listOf("rsv-two-instances"))
     }
 
@@ -227,10 +227,6 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     private fun newScheduler(): OrderTimeoutScheduler {
-        val restTemplateBuilder: RestTemplateBuilder = mock()
-        whenever(restTemplateBuilder.connectTimeout(any())).thenReturn(restTemplateBuilder)
-        whenever(restTemplateBuilder.readTimeout(any())).thenReturn(restTemplateBuilder)
-        whenever(restTemplateBuilder.build()).thenReturn(restTemplate)
         val transactionTemplate = TransactionTemplate(transactionManager)
         val orderCommandService = OrderCommandServiceImpl(
             orderRepository, orderItemRepository, mock<CartItemRepository>(),
@@ -239,18 +235,17 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
             mock<ReservationFence>(), mock<IdempotencyTxRecorder>(),
             OrderStockReservation(inventoryCommandPort),
             OrderCancellation(
-                orderRepository, orderItemRepository, inventoryCommandPort,
-                HttpPaymentCommandAdapter(PAYMENT_URL, restTemplateBuilder),
+                orderRepository, orderItemRepository, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
+                GrpcPaymentCommandAdapter(payment.stub),
                 transactionalEventPublisher, mock<OrderMetrics>(), transactionTemplate, mock<RefundRepository>()
             ),
             OrderCreationCheck(mock<CartItemRepository>(), mock<ProductQueryPort>())
         )
         return OrderTimeoutScheduler(
             orderRepository,
-            orderItemRepository,
             orderCommandService,
             GrpcPaymentQueryAdapter(paymentQueryStub),
-            inventoryCommandPort,
+            mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             transactionTemplate
         )
@@ -306,18 +301,8 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
             )
     }
 
-    private fun givenPaymentCancelNotFound(orderId: Long) {
-        whenever(restTemplate.postForEntity(eq(cancelUrl(orderId)), anyOrNull(), eq(Void::class.java)))
-            .thenThrow(notFound())
-    }
-
-    private fun notFound(): HttpClientErrorException =
-        HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, ByteArray(0), null)
-
     private fun paymentRequest(orderId: Long): PaymentOrderIdRequest =
         PaymentOrderIdRequest.newBuilder().setOrderId(orderId).build()
-
-    private fun cancelUrl(orderId: Long) = "$PAYMENT_URL/internal/api/v1/payments/by-order/$orderId/cancel"
 
     private fun cancellationRequestEventIds(orderId: Long): List<String> {
         val captor = argumentCaptor<Any>()
@@ -346,6 +331,5 @@ class OrderTimeoutSchedulerMySqlIntegrationTest : MySqlJpaTestSupport() {
     companion object {
         private const val BUYER_ID = 10L
         private const val LIMIT_SECONDS = 20L
-        private const val PAYMENT_URL = "http://localhost:8085"
     }
 }

@@ -3,10 +3,6 @@ spring:
     name: product-service
 
   datasource:
-    url: jdbc:h2:mem:productdb;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
@@ -20,7 +16,6 @@ spring:
     baseline-version: 1
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: update
     open-in-view: false
@@ -81,10 +76,6 @@ management:
     circuitbreakers:
       enabled: true
 
-services:
-  order-service:
-    url: http://localhost:8084
-
 file:
   upload:
     max-file-size: 5242880
@@ -139,6 +130,7 @@ resilience4j:
         ignoreExceptions:
           - org.springframework.web.client.HttpClientErrorException$NotFound
           - org.springframework.web.client.HttpClientErrorException$BadRequest
+        ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       order-query:
         baseConfig: default

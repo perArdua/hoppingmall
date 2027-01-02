@@ -3,19 +3,14 @@ package com.hoppingmall.product.product.domain.repository
 import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.product.domain.Product
 import jakarta.persistence.EntityManager
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Slice
 import org.springframework.data.domain.SliceImpl
 import java.math.BigDecimal
 
 class ProductSearchRepositoryImpl(
-    private val entityManager: EntityManager,
-    @Value("\${spring.datasource.url:}")
-    private val datasourceUrl: String
+    private val entityManager: EntityManager
 ) : ProductSearchRepository {
-
-    private val useFullText: Boolean = datasourceUrl.startsWith("jdbc:mysql:", ignoreCase = true)
 
     override fun searchProducts(
         keyword: String?,
@@ -25,10 +20,10 @@ class ProductSearchRepositoryImpl(
         maxPrice: BigDecimal?,
         pageable: Pageable
     ): Slice<Product> {
-        return if (useFullText && !keyword.isNullOrBlank()) {
+        return if (!keyword.isNullOrBlank()) {
             searchWithFullText(keyword, categoryId, status, minPrice, maxPrice, pageable)
         } else {
-            searchWithLike(keyword, categoryId, status, minPrice, maxPrice, pageable)
+            searchWithoutKeyword(categoryId, status, minPrice, maxPrice, pageable)
         }
     }
 
@@ -59,8 +54,7 @@ class ProductSearchRepositoryImpl(
         return toSlice(results, pageable)
     }
 
-    private fun searchWithLike(
-        keyword: String?,
+    private fun searchWithoutKeyword(
         categoryId: Long?,
         status: ProductStatus?,
         minPrice: BigDecimal?,
@@ -69,16 +63,10 @@ class ProductSearchRepositoryImpl(
     ): Slice<Product> {
         val sb = StringBuilder("SELECT p FROM Product p WHERE 1=1")
 
-        if (!keyword.isNullOrBlank()) {
-            sb.append(" AND (p.name LIKE :keyword OR p.description LIKE :keyword)")
-        }
         appendCommonJpqlConditions(sb, categoryId, status, minPrice, maxPrice)
         sb.append(" ORDER BY p.id")
 
         val query = entityManager.createQuery(sb.toString(), Product::class.java)
-        if (!keyword.isNullOrBlank()) {
-            query.setParameter("keyword", "%$keyword%")
-        }
         setCommonJpqlParameters(query, categoryId, status, minPrice, maxPrice)
         query.firstResult = pageable.offset.toInt()
         query.maxResults = pageable.pageSize + 1

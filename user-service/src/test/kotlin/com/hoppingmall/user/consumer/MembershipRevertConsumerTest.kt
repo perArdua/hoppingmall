@@ -14,6 +14,7 @@ import com.hoppingmall.user.domain.repository.MembershipPendingRevertRepository
 import com.hoppingmall.user.domain.repository.MembershipRepository
 import com.hoppingmall.user.service.MembershipCommandServiceImpl
 import com.hoppingmall.user.service.MembershipPendingRevertService
+import com.hoppingmall.user.support.MySqlJpaTestSupport
 import io.confluent.kafka.schemaregistry.testutil.MockSchemaRegistry
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
@@ -26,27 +27,20 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.transaction.annotation.Propagation
-import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 
 @DisplayName("멤버십 되돌리기 처리")
 @DisplayNameGeneration(ReplaceUnderscores::class)
-@DataJpaTest
 @Import(
     MembershipCommandServiceImpl::class,
     MembershipEventConsumer::class,
     MembershipPendingRevertService::class,
     MembershipRevertConsumerTest.TestConfig::class
 )
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-class MembershipRevertConsumerTest {
+class MembershipRevertConsumerTest : MySqlJpaTestSupport() {
 
     @TestConfiguration
     class TestConfig {
@@ -81,6 +75,11 @@ class MembershipRevertConsumerTest {
     @AfterEach
     fun tearDown() {
         MockSchemaRegistry.dropScope(scope)
+    }
+
+    @AfterEach
+    fun leaveMembershipTablesEmpty() {
+        setUp()
     }
 
     private fun send(eventType: String, eventData: Map<String, Any?>) {

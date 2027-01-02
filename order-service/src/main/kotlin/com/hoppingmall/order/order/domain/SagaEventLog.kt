@@ -61,6 +61,8 @@ class SagaEventLog(
 
     fun isFullyCompleted(): Boolean = completedSteps.containsAll(setOf(LOCAL_COMPLETED, REMOTE_COMPLETED))
 
+    fun isStockConfirmationOpen(): Boolean = !timedOut && !remoteCompleted && !isStepCompleted(REMOTE_COMPLETED)
+
     fun markAsTimedOut() {
         this.timedOut = true
         markStepCompleted(TIMED_OUT)
@@ -79,7 +81,6 @@ class SagaEventLog(
         const val REMOTE_COMPLETED = "REMOTE_COMPLETED"
         const val TIMED_OUT = "TIMED_OUT"
         const val TIMEOUT_CLAIMED = "TIMEOUT_CLAIMED"
-        const val RESTORE_CONFIRMED = "RESTORE_CONFIRMED"
         const val DEFAULT_TIMEOUT_MINUTES = 5L
     }
 }

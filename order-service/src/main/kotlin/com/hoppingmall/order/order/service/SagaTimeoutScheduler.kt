@@ -1,13 +1,12 @@
 package com.hoppingmall.order.order.service
 
 import com.hoppingmall.common.KafkaTopics
+import com.hoppingmall.order.order.domain.Order
 import com.hoppingmall.order.order.domain.SagaEventLog
-import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
-import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.slf4j.LoggerFactory
@@ -24,12 +23,12 @@ import java.time.LocalDateTime
 class SagaTimeoutScheduler(
     private val sagaEventLogRepository: SagaEventLogRepository,
     private val orderRepository: OrderRepository,
-    private val orderItemRepository: OrderItemRepository,
-    private val inventoryCommandPort: InventoryCommandPort,
     private val paymentQueryPort: PaymentQueryPort,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val transactionTemplate: TransactionTemplate,
-    private val sagaCompensationMetrics: SagaCompensationMetrics
+    private val sagaCompensationMetrics: SagaCompensationMetrics,
+    private val stockRestorationRecorder: StockRestorationRecorder,
+    private val stockRestorationDelivery: StockRestorationDelivery
 ) {
     private val logger = LoggerFactory.getLogger(SagaTimeoutScheduler::class.java)
 
@@ -63,16 +62,18 @@ class SagaTimeoutScheduler(
         if (!claimed) return
 
         val payment = resolveReversalPayment(timedOutSaga)
-        restoreReservations(orderId)
+        var restorationRecorded = false
         val compensated = transactionTemplate.execute {
             orderRepository.lockById(orderId)
             val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return@execute false
-            if (saga.isTimedOut()) return@execute false
+            if (!saga.isStockConfirmationOpen()) return@execute false
+
+            val order = orderRepository.findByIdOrNull(orderId)
+            if (order != null && leavesToConfirmation(sagaId, order)) return@execute false
 
             saga.markAsTimedOut()
             sagaEventLogRepository.save(saga)
-
-            val order = orderRepository.findByIdOrNull(orderId) ?: return@execute false
+            if (order == null) return@execute false
             if (order.status != OrderStatus.PAID || !order.isCancellable()) {
                 logger.warn("타임아웃 보상 중 주문 상태가 바뀌어 역보상 생략: sagaId={}, orderId={}, status={}", sagaId, orderId, order.status)
                 return@execute false
@@ -81,6 +82,7 @@ class SagaTimeoutScheduler(
             order.updateStatus(OrderStatus.CANCELLED)
             orderRepository.save(order)
             orderRepository.cancelPreparingShipping(orderId)
+            restorationRecorded = stockRestorationRecorder.recordForSagaCancel(orderId)
 
             transactionalEventPublisher.publishEvent(
                 aggregateType = "Order",
@@ -102,6 +104,7 @@ class SagaTimeoutScheduler(
         } ?: false
 
         if (compensated) {
+            if (restorationRecorded) stockRestorationDelivery.deliverNow(orderId)
             sagaCompensationMetrics.recordTimeoutTriggered()
             logger.warn("saga 타임아웃 보상 완료: orderId={}, eventId={}", orderId, eventId)
         }
@@ -129,9 +132,10 @@ class SagaTimeoutScheduler(
         orderRepository.lockById(orderId)
         val saga = sagaEventLogRepository.findByIdOrNull(sagaId) ?: return false
         if (saga.isTimedOut() || saga.isFullyCompleted()) return false
+        val order = orderRepository.findByIdOrNull(orderId)
+        if (order != null && leavesToConfirmation(sagaId, order)) return false
         if (saga.isTimeoutClaimed()) return true
 
-        val order = orderRepository.findByIdOrNull(orderId)
         if (order == null || order.status != OrderStatus.PAID || !order.isCancellable()) {
             saga.markAsTimedOut()
             sagaEventLogRepository.save(saga)
@@ -144,11 +148,10 @@ class SagaTimeoutScheduler(
         return true
     }
 
-    private fun restoreReservations(orderId: Long) {
-        val reservationIds = orderItemRepository.findByOrderId(orderId).mapNotNull { it.reservationId }.distinct()
-        if (reservationIds.isEmpty()) return
-        inventoryCommandPort.cancelReservations(reservationIds)
-        inventoryCommandPort.cancelConfirmedReservations(reservationIds)
+    private fun leavesToConfirmation(sagaId: Long, order: Order): Boolean {
+        if (order.status !in LiveOrderStockConfirmation.NOT_COMPENSATED_BY_TIMEOUT) return false
+        logger.warn("취소되지 않은 주문의 타임아웃 saga, 재고 확정에 맡김: sagaId={}, orderId={}, status={}", sagaId, order.id, order.status)
+        return true
     }
 
     private data class ReversalPayment(val paymentId: Long, val amount: BigDecimal)

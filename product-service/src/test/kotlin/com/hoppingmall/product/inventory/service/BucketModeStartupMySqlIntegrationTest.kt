@@ -226,7 +226,6 @@ class BucketModeStartupMySqlIntegrationTest {
         "server.port" to "0",
         "grpc.server.port" to "-1",
         "grpc.client.order-service.address" to "in-process:$orderServerName",
-        "services.order-service.url" to "http://127.0.0.1:1",
         "inventory.mode-guard.recheck-ms" to "3600000"
     )
 

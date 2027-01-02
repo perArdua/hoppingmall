@@ -28,29 +28,6 @@ class InternalMembershipControllerTest {
     private lateinit var controller: InternalMembershipController
 
     @Test
-    fun 회원_적립률을_조회한다() {
-        val userId = 1L
-        val membership = Membership(userId = userId, grade = MembershipGrade.PLATINUM, totalSpent = BigDecimal("1000000"))
-        whenever(membershipRepository.findByUserId(userId)).thenReturn(membership)
-
-        val response = controller.getEarningRate(userId)
-
-        assertEquals(HttpStatus.OK, response.statusCode)
-        assertEquals(BigDecimal("0.05"), response.body)
-    }
-
-    @Test
-    fun 멤버십이_없으면_BRONZE_적립률을_반환한다() {
-        val userId = 999L
-        whenever(membershipRepository.findByUserId(userId)).thenReturn(null)
-
-        val response = controller.getEarningRate(userId)
-
-        assertEquals(HttpStatus.OK, response.statusCode)
-        assertEquals(BigDecimal("0.01"), response.body)
-    }
-
-    @Test
     fun 회원_등급과_할인율을_조회한다() {
         val userId = 2L
         val membership = Membership(userId = userId, grade = MembershipGrade.GOLD, totalSpent = BigDecimal("500000"))

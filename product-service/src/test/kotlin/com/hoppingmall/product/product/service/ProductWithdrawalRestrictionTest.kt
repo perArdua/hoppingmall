@@ -12,7 +12,6 @@ import com.hoppingmall.product.common.enums.ProductStatus
 import com.hoppingmall.product.grpc.GrpcProductQueryService
 import com.hoppingmall.product.grpc.ProductIdRequest
 import com.hoppingmall.product.grpc.ProductIdsRequest
-import com.hoppingmall.product.internal.InternalProductController
 import com.hoppingmall.product.inventory.domain.repository.InventoryRepository
 import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.Product
@@ -145,23 +144,6 @@ class ProductWithdrawalRestrictionTest {
         assertThat(validator.validate(createRequest(""))).isEmpty()
         assertThat(validator.validate(updateRequest(""))).isEmpty()
         assertThat(validator.validate(updateRequest(""","withdrawal_restricted":false"""))).isEmpty()
-    }
-
-    @Test
-    fun 내부_상품_조회_HTTP는_제한과_사유를_준다() {
-        val product = restrictedProduct()
-        whenever(productRepository.findNullableById(PRODUCT_ID)).thenReturn(product)
-        whenever(productRepository.findAllById(listOf(PRODUCT_ID))).thenReturn(listOf(product))
-        whenever(productImageRepository.findByProductIdOrderBySortOrder(PRODUCT_ID)).thenReturn(emptyList())
-        val controller = InternalProductController(productRepository, productImageRepository, productStockReader)
-
-        val single = json(controller.getProduct(PRODUCT_ID).body!!)
-        val many = json(controller.getProductsByIds(listOf(PRODUCT_ID)).body!!.single())
-
-        listOf(single, many).forEach {
-            assertThat(it.path("withdrawal_restricted").asBoolean()).isTrue()
-            assertThat(it.path("withdrawal_restriction_reason").asText()).isEqualTo("PERISHABLE")
-        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.hoppingmall.product.grpc
 
+import com.hoppingmall.common.grpc.ConnectBackoffResetClientInterceptor
 import com.hoppingmall.order.grpc.*
 import com.hoppingmall.product.review.exception.OrderQueryUnavailableException
 import com.hoppingmall.product.review.port.OrderItemInfo
@@ -50,19 +51,19 @@ class GrpcOrderQueryAdapter(
         return response.itemsList.map { it.toReviewOrderItemInfo() }
     }
 
-    private fun isDeliveredFallback(orderId: Long, buyerId: Long, e: Exception): Boolean {
+    fun isDeliveredFallback(orderId: Long, buyerId: Long, e: Exception): Boolean {
         if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return false
         log.warn("주문 조회 실패(재시도 뒤): 배송 완료 확인 orderId=$orderId, buyerId=$buyerId", e)
         throw OrderQueryUnavailableException(e)
     }
 
-    private fun findOrderItemByIdFallback(orderItemId: Long, e: Exception): OrderItemInfo? {
+    fun findOrderItemByIdFallback(orderItemId: Long, e: Exception): OrderItemInfo? {
         if (e is StatusRuntimeException && e.status.code == Status.Code.NOT_FOUND) return null
         log.warn("주문 조회 실패(재시도 뒤): 주문 상품 orderItemId=$orderItemId", e)
         throw OrderQueryUnavailableException(e)
     }
 
-    private fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
+    fun findOrderItemsByOrderIdFallback(orderId: Long, e: Exception): List<OrderItemInfo> {
         log.warn("주문 조회 실패(재시도 뒤): 주문 상품 목록 orderId=$orderId", e)
         throw OrderQueryUnavailableException(e)
     }

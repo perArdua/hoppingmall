@@ -4,7 +4,6 @@ plugins {
 	kotlin("plugin.jpa") version "1.9.25"
 	id("org.springframework.boot") version "3.5.0"
 	id("io.spring.dependency-management") version "1.1.7"
-	id("com.google.protobuf") version "0.9.4"
 	jacoco
 }
 
@@ -39,6 +38,7 @@ dependencies {
 	implementation("com.hoppingmall:hoppingmall-idempotency:0.0.1-SNAPSHOT")
 	implementation("com.hoppingmall:hoppingmall-cache:0.0.1-SNAPSHOT")
 	implementation("com.hoppingmall:hoppingmall-dlq:0.0.1-SNAPSHOT")
+	implementation("com.hoppingmall:hoppingmall-proto:0.0.1-SNAPSHOT")
 	implementation("org.jetbrains.kotlin:kotlin-stdlib")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
@@ -60,7 +60,6 @@ dependencies {
 	implementation("com.github.ben-manes.caffeine:caffeine")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("org.apache.commons:commons-csv:1.12.0")
 
@@ -76,6 +75,7 @@ dependencies {
 	implementation("net.logstash.logback:logstash-logback-encoder:8.0")
 	implementation("org.springframework.kafka:spring-kafka")
 
+	testImplementation(testFixtures("com.hoppingmall:hoppingmall-common:0.0.1-SNAPSHOT"))
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -97,6 +97,7 @@ dependencies {
 tasks.withType<Test> {
 	useJUnitPlatform()
 	systemProperty("user.timezone", "Asia/Seoul")
+	maxHeapSize = "1g"
 }
 
 tasks.test {
@@ -163,29 +164,4 @@ tasks.jacocoTestCoverageVerification {
 
 tasks.register("jacocoTestVerification") {
 	dependsOn(tasks.jacocoTestCoverageVerification)
-}
-
-protobuf {
-	protoc {
-		artifact = "com.google.protobuf:protoc:$protobufVersion"
-	}
-	plugins {
-		create("grpc") {
-			artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
-		}
-		create("grpckt") {
-			artifact = "io.grpc:protoc-gen-grpc-kotlin:$grpcKotlinVersion:jdk8@jar"
-		}
-	}
-	generateProtoTasks {
-		all().forEach {
-			it.plugins {
-				create("grpc")
-				create("grpckt")
-			}
-			it.builtins {
-				create("kotlin")
-			}
-		}
-	}
 }

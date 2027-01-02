@@ -12,6 +12,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -86,7 +87,7 @@ class OrderSagaPaymentCompletedOrderStatusTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -122,13 +123,14 @@ class OrderSagaPaymentCompletedOrderStatusTest {
     }
 
     @Test
-    fun 취소_요청_중인_주문에_결제_완료가_다시_오면_확정하지_않고_확정_전_예약만_푼다() {
+    fun 취소가_정해지지_않은_주문에_결제_완료가_다시_오면_재고를_확정해_잡아_둔다() {
         givenOrder(OrderStatus.PAYING, OrderStatus.PAID, OrderStatus.CANCEL_REQUESTED)
+        whenever(inventoryCommandPort.confirmReservations(listOf(RESERVATION_ID))).thenReturn(true)
 
         consumer.handlePaymentCompleted("{}")
 
-        verify(inventoryCommandPort, never()).confirmReservations(any())
-        verify(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort).confirmReservations(listOf(RESERVATION_ID))
+        verify(inventoryCommandPort, never()).cancelReservations(any())
         verify(inventoryCommandPort, never()).cancelConfirmedReservations(any())
         verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
         assertThat(sagaLog.isStepCompleted(SagaEventLog.REMOTE_COMPLETED)).isTrue()

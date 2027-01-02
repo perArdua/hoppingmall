@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package hoppingmall.product;
+
+option java_multiple_files = true;
+option java_package = "com.hoppingmall.product.grpc";
+
+service ProductStatisticsCommandService {
+  rpc ApplyRefund (ApplyRefundRequest) returns (ApplyRefundResponse);
+}
+
+message ApplyRefundRequest {
+  int64 product_id = 1;
+  int64 quantity = 2;
+  string amount = 3;
+  optional string product_price = 4;
+  string request_key = 5;
+}
+
+message ApplyRefundResponse {
+}

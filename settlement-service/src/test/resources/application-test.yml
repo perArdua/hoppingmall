@@ -1,23 +1,11 @@
 spring:
-  datasource:
-    url: jdbc:h2:mem:test_settlement_db;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: create-drop
 
 internal:
   service:
     token: test-internal-token
-
-services:
-  order-service:
-    url: http://localhost:8084
-  user-service:
-    url: http://localhost:8082
 
 resilience4j:
   circuitbreaker:
@@ -33,20 +21,6 @@ resilience4j:
         slowCallDurationThreshold: 8s
         recordExceptions:
           - java.lang.Exception
-    instances:
-      order-item-query:
-        baseConfig: settlement
-      refund-query:
-        baseConfig: settlement
-      seller-query:
-        baseConfig: settlement
-  retry:
-    retryAspectOrder: 1
-    configs:
-      settlement:
-        maxAttempts: 1
-        retryExceptions:
-          - java.io.IOException
     instances:
       order-item-query:
         baseConfig: settlement

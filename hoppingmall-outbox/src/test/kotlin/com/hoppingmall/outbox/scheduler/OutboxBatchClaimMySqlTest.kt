@@ -50,7 +50,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import javax.sql.DataSource
 
 @DisplayName("아웃박스 일괄 선점의 MySQL 잠금 선점")
 @DisplayNameGeneration(ReplaceUnderscores::class)
@@ -68,9 +67,6 @@ class OutboxBatchClaimMySqlTest {
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
-
-    @Autowired
-    private lateinit var dataSource: DataSource
 
     private val sendCounts = ConcurrentHashMap<String, AtomicInteger>()
 
@@ -105,7 +101,7 @@ class OutboxBatchClaimMySqlTest {
     }
 
     @Test
-    fun 연결된_DB가_MySQL이면_기동_점검을_통과하고_잠금_조회로_일괄_선점한다() {
+    fun 기동_때_부르는_한도_점검_뒤에_쌓인_이벤트를_잠금_조회로_일괄_선점한다() {
         insertPending(150)
         startStatementHistory()
         val kafka = countingKafka()
@@ -119,7 +115,7 @@ class OutboxBatchClaimMySqlTest {
             converter,
             transactionManager,
             backoff,
-            OutboxPublisherStartupCheck(kafka.template, claimer, dataSource),
+            OutboxPublisherStartupCheck(kafka.template, claimer),
             recorder,
             claimer,
             OutboxClaimedEventDeliverer(
@@ -127,7 +123,7 @@ class OutboxBatchClaimMySqlTest {
             )
         )
 
-        publisher.configureClaimMode()
+        publisher.warnIfClaimAgeExceedsStaleWindow()
         publisher.publishPendingEvents()
 
         assertThat(countByStatus("PUBLISHED")).isEqualTo(150L)

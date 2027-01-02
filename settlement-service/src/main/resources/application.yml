@@ -6,10 +6,6 @@ spring:
     property-naming-strategy: SNAKE_CASE
 
   datasource:
-    url: jdbc:h2:mem:settlement_db;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
     hikari:
       maximum-pool-size: 20
       minimum-idle: 5
@@ -18,7 +14,6 @@ spring:
       connection-timeout: 30000
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: update
     open-in-view: false
@@ -48,6 +43,8 @@ management:
   health:
     circuitbreakers:
       enabled: true
+    grpcChannel:
+      enabled: false
   metrics:
     tags:
       application: settlement-service
@@ -60,11 +57,15 @@ internal:
   service:
     token: ${INTERNAL_SERVICE_TOKEN}
 
-services:
-  order-service:
-    url: http://localhost:8084
-  user-service:
-    url: http://localhost:8082
+grpc:
+  client:
+    order-service:
+      address: dns:///localhost:9094
+      negotiation-type: plaintext
+      max-inbound-message-size: 64MB
+    user-service:
+      address: dns:///localhost:9082
+      negotiation-type: plaintext
 
 springdoc:
   api-docs:
@@ -87,9 +88,6 @@ resilience4j:
         slowCallRateThreshold: 80
         recordExceptions:
           - java.lang.Exception
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
       settlement:
         slidingWindowType: COUNT_BASED
         slidingWindowSize: 5
@@ -101,28 +99,7 @@ resilience4j:
         slowCallRateThreshold: 80
         recordExceptions:
           - java.lang.Exception
-        ignoreExceptions:
-          - org.springframework.web.client.HttpClientErrorException$NotFound
-          - org.springframework.web.client.HttpClientErrorException$BadRequest
-    instances:
-      order-item-query:
-        baseConfig: settlement
-      refund-query:
-        baseConfig: settlement
-      seller-query:
-        baseConfig: settlement
-  retry:
-    retryAspectOrder: 1
-    configs:
-      settlement:
-        maxAttempts: 3
-        waitDuration: 1s
-        enableExponentialBackoff: true
-        exponentialBackoffMultiplier: 2
-        retryExceptions:
-          - java.io.IOException
-          - java.util.concurrent.TimeoutException
-          - org.springframework.web.client.ResourceAccessException
+        ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       order-item-query:
         baseConfig: settlement

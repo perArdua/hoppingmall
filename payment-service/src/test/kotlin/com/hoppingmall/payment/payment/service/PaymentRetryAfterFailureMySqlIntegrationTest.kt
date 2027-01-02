@@ -115,28 +115,22 @@ class PaymentRetryAfterFailureMySqlIntegrationTest : MySqlJpaTestSupport() {
         val retried = runCatching { service(succeeds = true).processPayment(request(), BUYER_ID) }
         val successId = retried.getOrNull()?.id
 
-        val internal = InternalPaymentController(paymentRepository, service(succeeds = true)).getPaymentByOrderId(ORDER_ID)
         val history = PaymentQueryServiceImpl(paymentRepository).getPaymentsByOrderId(ORDER_ID, BUYER_ID)
 
         assertThat(successId).describedAs("다시 결제 결과=%s", retried).isNotNull()
-        assertThat(internal.body?.id).isEqualTo(successId)
-        assertThat(internal.body?.status).isEqualTo("SUCCESS")
         assertThat(service(succeeds = true).findPaymentIdByOrderId(ORDER_ID)).isEqualTo(successId)
         assertThat(history.map { it.status }).containsExactly(PaymentStatus.SUCCESS, PaymentStatus.FAILED)
     }
 
     @Test
     fun 실패한_결제만_있는_주문의_결제_취소_요청은_404이고_실패한_결제는_그대로다() {
-        val failed = service(succeeds = false).processPayment(request(), BUYER_ID)
+        service(succeeds = false).processPayment(request(), BUYER_ID)
         val controller = InternalPaymentController(paymentRepository, service(succeeds = true))
 
-        val lookup = controller.getPaymentByOrderId(ORDER_ID)
         val cancel = runCatching {
             TransactionTemplate(transactionManager).execute { controller.cancelPaymentByOrderId(ORDER_ID) }
         }
 
-        assertThat(lookup.body?.id).isEqualTo(failed.id)
-        assertThat(lookup.body?.status).isEqualTo("FAILED")
         assertThat(cancel.getOrNull()?.statusCode)
             .describedAs("결제 취소 요청 결과=%s", cancel)
             .isEqualTo(HttpStatus.NOT_FOUND)

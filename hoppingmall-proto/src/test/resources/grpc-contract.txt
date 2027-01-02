@@ -1,0 +1,290 @@
+service hoppingmall.membership.MembershipQueryService
+rpc hoppingmall.membership.MembershipQueryService/GetPointEarningRate(hoppingmall.membership.UserIdRequest) returns (hoppingmall.membership.EarningRateResponse)
+
+message hoppingmall.membership.UserIdRequest
+field hoppingmall.membership.UserIdRequest.user_id = 1 singular int64
+
+message hoppingmall.membership.EarningRateResponse
+field hoppingmall.membership.EarningRateResponse.earning_rate = 1 singular string
+
+service hoppingmall.order.OrderCommandService
+rpc hoppingmall.order.OrderCommandService/CloseOrder(hoppingmall.order.CloseOrderRequest) returns (hoppingmall.order.CloseOrderResponse)
+
+message hoppingmall.order.CloseOrderRequest
+field hoppingmall.order.CloseOrderRequest.order_id = 1 singular int64
+
+message hoppingmall.order.CloseOrderResponse
+field hoppingmall.order.CloseOrderResponse.closed = 1 singular hoppingmall.order.CloseOrderResponse.Closed oneof outcome
+field hoppingmall.order.CloseOrderResponse.no_order = 2 singular hoppingmall.order.CloseOrderResponse.NoOrder oneof outcome
+field hoppingmall.order.CloseOrderResponse.refund_incomplete = 3 singular hoppingmall.order.CloseOrderResponse.RefundIncomplete oneof outcome
+field hoppingmall.order.CloseOrderResponse.not_closable = 4 singular hoppingmall.order.CloseOrderResponse.NotClosable oneof outcome
+
+message hoppingmall.order.CloseOrderResponse.Closed
+field hoppingmall.order.CloseOrderResponse.Closed.already = 1 singular bool
+
+message hoppingmall.order.CloseOrderResponse.NoOrder
+
+message hoppingmall.order.CloseOrderResponse.RefundIncomplete
+
+message hoppingmall.order.CloseOrderResponse.NotClosable
+field hoppingmall.order.CloseOrderResponse.NotClosable.status = 1 singular string
+
+service hoppingmall.order.OrderQueryService
+rpc hoppingmall.order.OrderQueryService/FindOrderItemsByOrderId(hoppingmall.order.OrderIdRequest) returns (hoppingmall.order.OrderItemListResponse)
+rpc hoppingmall.order.OrderQueryService/IsDelivered(hoppingmall.order.DeliveredCheckRequest) returns (hoppingmall.order.DeliveredResponse)
+rpc hoppingmall.order.OrderQueryService/FindOrderItemById(hoppingmall.order.OrderItemIdRequest) returns (hoppingmall.order.OrderItemResponse)
+rpc hoppingmall.order.OrderQueryService/GetOrderSummary(hoppingmall.order.OrderIdRequest) returns (hoppingmall.order.OrderSummaryResponse)
+rpc hoppingmall.order.OrderQueryService/CheckOrdersTerminal(hoppingmall.order.TerminalCheckRequest) returns (hoppingmall.order.TerminalCheckResponse)
+rpc hoppingmall.order.OrderQueryService/FindDeliveredItemsBySellerAndPeriod(hoppingmall.order.SellerPeriodRequest) returns (hoppingmall.order.OrderItemListResponse)
+rpc hoppingmall.order.OrderQueryService/FindCompletedRefundsBySellerAndPeriod(hoppingmall.order.SellerPeriodRequest) returns (hoppingmall.order.CompletedRefundListResponse)
+
+service hoppingmall.order.CartItemQueryService
+rpc hoppingmall.order.CartItemQueryService/AggregateCartByProduct(hoppingmall.order.Empty) returns (hoppingmall.order.CartAggregateResponse)
+
+message hoppingmall.order.OrderIdRequest
+field hoppingmall.order.OrderIdRequest.order_id = 1 singular int64
+
+message hoppingmall.order.OrderItemIdRequest
+field hoppingmall.order.OrderItemIdRequest.order_item_id = 1 singular int64
+
+message hoppingmall.order.DeliveredCheckRequest
+field hoppingmall.order.DeliveredCheckRequest.order_id = 1 singular int64
+field hoppingmall.order.DeliveredCheckRequest.buyer_id = 2 singular int64
+
+message hoppingmall.order.DeliveredResponse
+field hoppingmall.order.DeliveredResponse.delivered = 1 singular bool
+
+message hoppingmall.order.Empty
+
+message hoppingmall.order.OrderItemResponse
+field hoppingmall.order.OrderItemResponse.id = 1 singular int64
+field hoppingmall.order.OrderItemResponse.order_id = 2 singular int64
+field hoppingmall.order.OrderItemResponse.seller_id = 3 singular int64
+field hoppingmall.order.OrderItemResponse.product_id = 4 singular int64
+field hoppingmall.order.OrderItemResponse.product_name = 5 singular string
+field hoppingmall.order.OrderItemResponse.product_price = 6 singular string
+field hoppingmall.order.OrderItemResponse.quantity = 7 singular int32
+field hoppingmall.order.OrderItemResponse.total_price = 8 singular string
+field hoppingmall.order.OrderItemResponse.buyer_id = 9 singular int64
+
+message hoppingmall.order.OrderItemListResponse
+field hoppingmall.order.OrderItemListResponse.items = 1 repeated hoppingmall.order.OrderItemResponse
+
+message hoppingmall.order.OrderSummaryResponse
+field hoppingmall.order.OrderSummaryResponse.order_id = 1 singular int64
+field hoppingmall.order.OrderSummaryResponse.buyer_id = 2 singular int64
+field hoppingmall.order.OrderSummaryResponse.total_amount = 3 singular string
+field hoppingmall.order.OrderSummaryResponse.status = 4 singular string
+
+message hoppingmall.order.TerminalCheckRequest
+field hoppingmall.order.TerminalCheckRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.order.TerminalCheckResponse
+field hoppingmall.order.TerminalCheckResponse.terminal_reservation_ids = 1 repeated string
+field hoppingmall.order.TerminalCheckResponse.cancelled_reservation_ids = 2 repeated string
+
+message hoppingmall.order.SellerPeriodRequest
+field hoppingmall.order.SellerPeriodRequest.seller_user_id = 1 singular int64
+field hoppingmall.order.SellerPeriodRequest.period_start = 2 singular string
+field hoppingmall.order.SellerPeriodRequest.period_end = 3 singular string
+
+message hoppingmall.order.CompletedRefundResponse
+field hoppingmall.order.CompletedRefundResponse.refund_id = 1 singular int64
+field hoppingmall.order.CompletedRefundResponse.refund_amount = 2 singular string
+
+message hoppingmall.order.CompletedRefundListResponse
+field hoppingmall.order.CompletedRefundListResponse.refunds = 1 repeated hoppingmall.order.CompletedRefundResponse
+
+message hoppingmall.order.CartAggregation
+field hoppingmall.order.CartAggregation.product_id = 1 singular int64
+field hoppingmall.order.CartAggregation.buyer_count = 2 singular int64
+
+message hoppingmall.order.CartAggregateResponse
+field hoppingmall.order.CartAggregateResponse.aggregations = 1 repeated hoppingmall.order.CartAggregation
+
+service hoppingmall.payment.PaymentCommandService
+rpc hoppingmall.payment.PaymentCommandService/CancelPaymentByOrder(hoppingmall.payment.CancelPaymentByOrderRequest) returns (hoppingmall.payment.CancelPaymentByOrderResponse)
+
+message hoppingmall.payment.CancelPaymentByOrderRequest
+field hoppingmall.payment.CancelPaymentByOrderRequest.order_id = 1 singular int64
+
+message hoppingmall.payment.CancelPaymentByOrderResponse
+field hoppingmall.payment.CancelPaymentByOrderResponse.cancelled = 1 singular hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.no_payment = 2 singular hoppingmall.payment.CancelPaymentByOrderResponse.NoPayment oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.pending = 3 singular hoppingmall.payment.CancelPaymentByOrderResponse.Pending oneof outcome
+field hoppingmall.payment.CancelPaymentByOrderResponse.not_cancellable = 4 singular hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable oneof outcome
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled
+field hoppingmall.payment.CancelPaymentByOrderResponse.Cancelled.already = 1 singular bool
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.NoPayment
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.Pending
+
+message hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable
+field hoppingmall.payment.CancelPaymentByOrderResponse.NotCancellable.status = 1 singular string
+
+service hoppingmall.payment.PaymentQueryService
+rpc hoppingmall.payment.PaymentQueryService/FindPaymentByOrderId(hoppingmall.payment.PaymentOrderIdRequest) returns (hoppingmall.payment.PaymentResponse)
+rpc hoppingmall.payment.PaymentQueryService/FindPaymentById(hoppingmall.payment.PaymentIdRequest) returns (hoppingmall.payment.PaymentResponse)
+
+message hoppingmall.payment.PaymentOrderIdRequest
+field hoppingmall.payment.PaymentOrderIdRequest.order_id = 1 singular int64
+
+message hoppingmall.payment.PaymentIdRequest
+field hoppingmall.payment.PaymentIdRequest.payment_id = 1 singular int64
+
+message hoppingmall.payment.PaymentResponse
+field hoppingmall.payment.PaymentResponse.id = 1 singular int64
+field hoppingmall.payment.PaymentResponse.order_id = 2 singular int64
+field hoppingmall.payment.PaymentResponse.amount = 3 singular string
+field hoppingmall.payment.PaymentResponse.point_amount = 4 singular string
+field hoppingmall.payment.PaymentResponse.coupon_id = 5 optional int64
+field hoppingmall.payment.PaymentResponse.status = 6 singular string
+
+service hoppingmall.product.ProductQueryService
+rpc hoppingmall.product.ProductQueryService/FindProductById(hoppingmall.product.ProductIdRequest) returns (hoppingmall.product.ProductResponse)
+rpc hoppingmall.product.ProductQueryService/FindProductsByIds(hoppingmall.product.ProductIdsRequest) returns (hoppingmall.product.ProductListResponse)
+rpc hoppingmall.product.ProductQueryService/FindProductImageUrl(hoppingmall.product.ProductIdRequest) returns (hoppingmall.product.ImageUrlResponse)
+
+message hoppingmall.product.ProductIdRequest
+field hoppingmall.product.ProductIdRequest.product_id = 1 singular int64
+
+message hoppingmall.product.ProductIdsRequest
+field hoppingmall.product.ProductIdsRequest.product_ids = 1 repeated int64
+
+message hoppingmall.product.ProductResponse
+field hoppingmall.product.ProductResponse.id = 1 singular int64
+field hoppingmall.product.ProductResponse.name = 2 singular string
+field hoppingmall.product.ProductResponse.price = 3 singular string
+field hoppingmall.product.ProductResponse.seller_id = 4 singular int64
+field hoppingmall.product.ProductResponse.image_url = 5 singular string
+field hoppingmall.product.ProductResponse.status = 6 singular string
+field hoppingmall.product.ProductResponse.stock_quantity = 7 singular int32
+field hoppingmall.product.ProductResponse.withdrawal_restricted = 8 singular bool
+field hoppingmall.product.ProductResponse.withdrawal_restriction_reason = 9 singular string
+
+message hoppingmall.product.ProductListResponse
+field hoppingmall.product.ProductListResponse.products = 1 repeated hoppingmall.product.ProductResponse
+
+message hoppingmall.product.ImageUrlResponse
+field hoppingmall.product.ImageUrlResponse.image_url = 1 singular string
+field hoppingmall.product.ImageUrlResponse.found = 2 singular bool
+
+service hoppingmall.product.ProductStatisticsCommandService
+rpc hoppingmall.product.ProductStatisticsCommandService/ApplyRefund(hoppingmall.product.ApplyRefundRequest) returns (hoppingmall.product.ApplyRefundResponse)
+
+message hoppingmall.product.ApplyRefundRequest
+field hoppingmall.product.ApplyRefundRequest.product_id = 1 singular int64
+field hoppingmall.product.ApplyRefundRequest.quantity = 2 singular int64
+field hoppingmall.product.ApplyRefundRequest.amount = 3 singular string
+field hoppingmall.product.ApplyRefundRequest.product_price = 4 optional string
+field hoppingmall.product.ApplyRefundRequest.request_key = 5 singular string
+
+message hoppingmall.product.ApplyRefundResponse
+
+service hoppingmall.product.InventoryCommandService
+rpc hoppingmall.product.InventoryCommandService/BatchReserveStock(hoppingmall.product.BatchReserveStockRequest) returns (hoppingmall.product.BatchReserveStockResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchConfirmReservations(hoppingmall.product.BatchConfirmReservationsRequest) returns (hoppingmall.product.BatchConfirmReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchCancelReservations(hoppingmall.product.BatchCancelReservationsRequest) returns (hoppingmall.product.BatchCancelReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/BatchCancelConfirmedReservations(hoppingmall.product.BatchCancelConfirmedReservationsRequest) returns (hoppingmall.product.BatchCancelConfirmedReservationsResponse)
+rpc hoppingmall.product.InventoryCommandService/IncreaseStock(hoppingmall.product.IncreaseStockRequest) returns (hoppingmall.product.IncreaseStockResponse)
+
+message hoppingmall.product.BatchReserveStockRequest
+field hoppingmall.product.BatchReserveStockRequest.request_key = 1 singular string
+field hoppingmall.product.BatchReserveStockRequest.items = 2 repeated hoppingmall.product.BatchReserveStockRequest.Item
+
+message hoppingmall.product.BatchReserveStockRequest.Item
+field hoppingmall.product.BatchReserveStockRequest.Item.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockRequest.Item.quantity = 2 singular int32
+
+message hoppingmall.product.BatchReserveStockResponse
+field hoppingmall.product.BatchReserveStockResponse.reserved = 1 singular hoppingmall.product.BatchReserveStockResponse.Reserved oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.sold_out = 2 singular hoppingmall.product.BatchReserveStockResponse.SoldOut oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.busy = 3 singular hoppingmall.product.BatchReserveStockResponse.Busy oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.budget_exceeded = 4 singular hoppingmall.product.BatchReserveStockResponse.BudgetExceeded oneof outcome
+field hoppingmall.product.BatchReserveStockResponse.key_conflict = 5 singular hoppingmall.product.BatchReserveStockResponse.KeyConflict oneof outcome
+
+message hoppingmall.product.BatchReserveStockResponse.Reservation
+field hoppingmall.product.BatchReserveStockResponse.Reservation.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockResponse.Reservation.reservation_id = 2 singular string
+
+message hoppingmall.product.BatchReserveStockResponse.Reserved
+field hoppingmall.product.BatchReserveStockResponse.Reserved.reservations = 1 repeated hoppingmall.product.BatchReserveStockResponse.Reservation
+
+message hoppingmall.product.BatchReserveStockResponse.ShortStock
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.product_id = 1 singular int64
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.held_quantity = 2 singular int64
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.may_return = 3 singular bool
+field hoppingmall.product.BatchReserveStockResponse.ShortStock.held_until_epoch_millis = 4 optional int64
+
+message hoppingmall.product.BatchReserveStockResponse.SoldOut
+field hoppingmall.product.BatchReserveStockResponse.SoldOut.short_stocks = 1 repeated hoppingmall.product.BatchReserveStockResponse.ShortStock
+
+message hoppingmall.product.BatchReserveStockResponse.Busy
+
+message hoppingmall.product.BatchReserveStockResponse.BudgetExceeded
+
+message hoppingmall.product.BatchReserveStockResponse.KeyConflict
+
+message hoppingmall.product.BatchConfirmReservationsRequest
+field hoppingmall.product.BatchConfirmReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchConfirmReservationsResponse
+field hoppingmall.product.BatchConfirmReservationsResponse.confirmed = 1 singular hoppingmall.product.BatchConfirmReservationsResponse.Confirmed oneof outcome
+field hoppingmall.product.BatchConfirmReservationsResponse.not_confirmable = 2 singular hoppingmall.product.BatchConfirmReservationsResponse.NotConfirmable oneof outcome
+
+message hoppingmall.product.BatchConfirmReservationsResponse.Confirmed
+
+message hoppingmall.product.BatchConfirmReservationsResponse.NotConfirmable
+
+message hoppingmall.product.BatchCancelReservationsRequest
+field hoppingmall.product.BatchCancelReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchCancelReservationsResponse
+field hoppingmall.product.BatchCancelReservationsResponse.done = 1 singular hoppingmall.product.BatchCancelReservationsResponse.Done oneof outcome
+field hoppingmall.product.BatchCancelReservationsResponse.busy = 2 singular hoppingmall.product.BatchCancelReservationsResponse.Busy oneof outcome
+
+message hoppingmall.product.BatchCancelReservationsResponse.Done
+
+message hoppingmall.product.BatchCancelReservationsResponse.Busy
+
+message hoppingmall.product.BatchCancelConfirmedReservationsRequest
+field hoppingmall.product.BatchCancelConfirmedReservationsRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse
+field hoppingmall.product.BatchCancelConfirmedReservationsResponse.done = 1 singular hoppingmall.product.BatchCancelConfirmedReservationsResponse.Done oneof outcome
+field hoppingmall.product.BatchCancelConfirmedReservationsResponse.busy = 2 singular hoppingmall.product.BatchCancelConfirmedReservationsResponse.Busy oneof outcome
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse.Done
+
+message hoppingmall.product.BatchCancelConfirmedReservationsResponse.Busy
+
+message hoppingmall.product.IncreaseStockRequest
+field hoppingmall.product.IncreaseStockRequest.product_id = 1 singular int64
+field hoppingmall.product.IncreaseStockRequest.quantity = 2 singular int32
+field hoppingmall.product.IncreaseStockRequest.request_key = 3 singular string
+
+message hoppingmall.product.IncreaseStockResponse
+
+service hoppingmall.reservation.ReservationLinkService
+rpc hoppingmall.reservation.ReservationLinkService/CheckReservationLinks(hoppingmall.reservation.ReservationLinkRequest) returns (hoppingmall.reservation.ReservationLinkResponse)
+
+message hoppingmall.reservation.ReservationLinkRequest
+field hoppingmall.reservation.ReservationLinkRequest.reservation_ids = 1 repeated string
+
+message hoppingmall.reservation.ReservationLinkResponse
+field hoppingmall.reservation.ReservationLinkResponse.linked = 1 repeated string
+field hoppingmall.reservation.ReservationLinkResponse.aborted = 2 repeated string
+
+service hoppingmall.seller.SellerQueryService
+rpc hoppingmall.seller.SellerQueryService/FindSellerByUserId(hoppingmall.seller.SellerByUserIdRequest) returns (hoppingmall.seller.SellerResponse)
+
+message hoppingmall.seller.SellerByUserIdRequest
+field hoppingmall.seller.SellerByUserIdRequest.user_id = 1 singular int64
+
+message hoppingmall.seller.SellerResponse
+field hoppingmall.seller.SellerResponse.id = 1 singular int64
+field hoppingmall.seller.SellerResponse.user_id = 2 singular int64
+field hoppingmall.seller.SellerResponse.business_number = 3 singular string
+field hoppingmall.seller.SellerResponse.approval_status = 4 singular string

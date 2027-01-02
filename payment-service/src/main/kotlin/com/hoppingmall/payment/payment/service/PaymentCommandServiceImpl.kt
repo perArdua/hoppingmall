@@ -4,6 +4,7 @@ import com.hoppingmall.payment.config.PaymentMetrics
 import com.hoppingmall.payment.coupon.service.CouponCommandService
 import com.hoppingmall.payment.payment.domain.Payment
 import com.hoppingmall.payment.payment.domain.repository.PaymentRepository
+import com.hoppingmall.payment.payment.dto.PaymentCancellation
 import com.hoppingmall.payment.payment.dto.PaymentResult
 import com.hoppingmall.payment.payment.enum.PaymentStatus
 import com.hoppingmall.payment.payment.dto.request.PaymentRequest
@@ -148,11 +149,14 @@ class PaymentCommandServiceImpl(
             throw PaymentDirectCancelNotAllowedException()
         }
 
-        return executeCancelPayment(payment)
+        return executeCancelPayment(payment).payment
     }
 
     @Transactional
-    override fun cancelPaymentInternal(paymentId: Long): PaymentResponse {
+    override fun cancelPaymentInternal(paymentId: Long): PaymentResponse = cancelOrConfirmCancelled(paymentId).payment
+
+    @Transactional
+    override fun cancelOrConfirmCancelled(paymentId: Long): PaymentCancellation {
         val payment = paymentRepository.findByIdForUpdate(paymentId)
             ?: throw PaymentNotFoundException()
 
@@ -161,10 +165,10 @@ class PaymentCommandServiceImpl(
 
     override fun findPaymentIdByOrderId(orderId: Long): Long? = paymentRepository.findByActiveOrderId(orderId)?.id
 
-    private fun executeCancelPayment(payment: Payment): PaymentResponse {
+    private fun executeCancelPayment(payment: Payment): PaymentCancellation {
         if (payment.isCancelled()) {
             log.info("이미 취소된 결제의 취소 요청: paymentId={}, orderId={}", payment.id, payment.orderId)
-            return PaymentResponse.from(payment)
+            return PaymentCancellation(PaymentResponse.from(payment), alreadyCancelled = true)
         }
         if (payment.isPending()) {
             log.warn("진행 중인 결제의 취소 요청 거절: paymentId={}, orderId={}", payment.id, payment.orderId)
@@ -188,7 +192,7 @@ class PaymentCommandServiceImpl(
         paymentNotificationService.publishPaymentCancelledNotification(cancelledPayment)
 
         log.info("결제 취소: paymentId={}, orderId={}, userId={}", payment.id, payment.orderId, payment.userId)
-        return PaymentResponse.from(cancelledPayment)
+        return PaymentCancellation(PaymentResponse.from(cancelledPayment), alreadyCancelled = false)
     }
 
     private fun restoreUsedPoints(payment: Payment, eventId: String, reason: String) {

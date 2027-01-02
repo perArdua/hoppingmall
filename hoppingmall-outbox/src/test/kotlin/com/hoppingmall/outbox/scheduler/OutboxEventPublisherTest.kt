@@ -51,9 +51,6 @@ import org.springframework.test.util.ReflectionTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.SimpleTransactionStatus
-import java.sql.Connection
-import java.sql.DatabaseMetaData
-import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
@@ -61,7 +58,6 @@ import java.time.ZoneId
 import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
-import javax.sql.DataSource
 import kotlin.random.Random
 
 @DisplayName("OutboxEventPublisher")
@@ -610,59 +606,6 @@ class OutboxEventPublisherTest {
         outboxEventPublisher.publishPendingEvents()
 
         assertThat(warnings).isEmpty()
-    }
-
-    @Test
-    fun 기동_시_연결된_DB가_MySQL이면_로그_없이_통과하고_잠금_조회로_선점한다() {
-        val publisher = publisherWith(dataSource(productName = "MySQL"))
-        whenever(outboxEventRepository.lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())).thenReturn(emptyList())
-
-        val logs = captureLogs(Level.INFO) { publisher.configureClaimMode() }
-        publisher.publishPendingEvents()
-
-        assertThat(logs).isEmpty()
-        verify(outboxEventRepository).lockUnprocessedEventIds(eq("PENDING"), eq("FAILED"), eq(3), eq(100), any())
-    }
-
-    @Test
-    fun 기동_시_연결된_DB가_MySQL이_아니면_무엇을_고칠지_알리는_예외로_멈춘다() {
-        val publisher = publisherWith(dataSource(productName = "H2"))
-
-        assertThatThrownBy { publisher.configureClaimMode() }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage(
-                "Outbox publisher cannot start: the connected database is H2, but its claim queries need MySQL; " +
-                    "point spring.datasource.url at a MySQL database"
-            )
-        verify(kafkaTemplate, never()).producerFactory
-    }
-
-    @Test
-    fun 기동_시_DB_제품_이름을_읽지_못하면_원인을_실은_예외로_멈춘다() {
-        val failure = SQLException("connection refused")
-        val dataSource = mock<DataSource>()
-        whenever(dataSource.connection).thenThrow(failure)
-        val publisher = publisherWith(dataSource)
-
-        assertThatThrownBy { publisher.configureClaimMode() }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage(
-                "Outbox publisher cannot start: could not confirm that the connected database is MySQL " +
-                    "(connection refused); check the datasource connection and start again"
-            )
-            .hasCause(failure)
-        verify(kafkaTemplate, never()).producerFactory
-    }
-
-    @Test
-    fun 기동_시_DataSource가_없으면_예외로_멈춘다() {
-        assertThatThrownBy { outboxEventPublisher.configureClaimMode() }
-            .isInstanceOf(IllegalStateException::class.java)
-            .hasMessage(
-                "Outbox publisher cannot start: no DataSource was injected, so it cannot confirm that the database is MySQL; " +
-                    "register a MySQL DataSource bean"
-            )
-        verify(kafkaTemplate, never()).producerFactory
     }
 
     @Test
@@ -2775,31 +2718,6 @@ class OutboxEventPublisherTest {
             val callback = invocation.arguments[0] as KafkaOperations.OperationsCallback<String, Any, Any>
             callback.doInOperations(kafkaTemplate)
         }
-    }
-
-    private fun publisherWith(dataSource: DataSource): OutboxEventPublisher =
-        OutboxEventClaimer(outboxEventRepository, transactionManager, Clock.systemDefaultZone()).let { claimer ->
-            val backoff = OutboxBrokerBackoff(outboxMetrics)
-            val recorder = OutboxPublishResultRecorder(outboxEventRepository, outboxMetrics)
-            OutboxEventPublisher(
-                outboxEventRepository, avroEventConverter, transactionManager,
-                backoff, OutboxPublisherStartupCheck(kafkaTemplate, claimer, dataSource),
-                recorder,
-                claimer,
-                OutboxClaimedEventDeliverer(
-                    transactionManager, backoff, recorder, claimer, OutboxKafkaSender(kafkaTemplate, claimer)
-                )
-            )
-        }
-
-    private fun dataSource(productName: String): DataSource {
-        val metaData = mock<DatabaseMetaData>()
-        whenever(metaData.databaseProductName).thenReturn(productName)
-        val connection = mock<Connection>()
-        whenever(connection.metaData).thenReturn(metaData)
-        val dataSource = mock<DataSource>()
-        whenever(dataSource.connection).thenReturn(connection)
-        return dataSource
     }
 
     private fun captureLogs(minimum: Level, action: () -> Unit): List<String> {

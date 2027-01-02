@@ -11,11 +11,14 @@ spring:
   flyway:
     enabled: true
 
-services:
-  order-service:
-    url: http://order-service:8084
-  user-service:
-    url: http://user-service:8082
+grpc:
+  client:
+    order-service:
+      address: dns:///order-service:9094
+      negotiation-type: plaintext
+    user-service:
+      address: dns:///user-service:9082
+      negotiation-type: plaintext
 
 management:
   tracing:

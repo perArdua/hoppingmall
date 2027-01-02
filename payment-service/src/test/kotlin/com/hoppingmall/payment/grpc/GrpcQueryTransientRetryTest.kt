@@ -1,11 +1,11 @@
 package com.hoppingmall.payment.grpc
 
-import com.hoppingmall.mall.membership.grpc.EarningRateResponse
-import com.hoppingmall.mall.membership.grpc.MembershipQueryServiceGrpc
 import com.hoppingmall.order.grpc.OrderItemListResponse
 import com.hoppingmall.order.grpc.OrderItemResponse
 import com.hoppingmall.order.grpc.OrderQueryServiceGrpc
 import com.hoppingmall.payment.port.exception.OrderItemQueryFailedException
+import com.hoppingmall.user.grpc.EarningRateResponse
+import com.hoppingmall.user.grpc.MembershipQueryServiceGrpc
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration
@@ -29,8 +29,8 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Import
 import java.math.BigDecimal
 
 @DisplayName("gRPC 조회의 일시 장애 재시도")
@@ -152,7 +152,7 @@ class GrpcQueryTransientRetryTest {
         EarningRateResponse.newBuilder().setEarningRate(rate).build()
 
     @Configuration(proxyBeanMethods = false)
-    @Import(GrpcRetryConfig::class)
+    @ComponentScan(basePackageClasses = [QueryRetryConfig::class], resourcePattern = "QueryRetryConfig.class")
     class TestConfig {
         @Bean
         fun orderQueryStub(): OrderQueryServiceGrpc.OrderQueryServiceBlockingStub = mock()

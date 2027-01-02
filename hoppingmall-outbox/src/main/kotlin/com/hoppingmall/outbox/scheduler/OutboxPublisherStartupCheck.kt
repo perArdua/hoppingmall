@@ -6,13 +6,11 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.core.ProducerFactory
 import org.springframework.stereotype.Component
-import javax.sql.DataSource
 
 @Component
 class OutboxPublisherStartupCheck(
     private val kafkaTemplate: KafkaTemplate<String, Any>,
-    private val claimer: OutboxEventClaimer,
-    private val dataSource: DataSource? = null
+    private val claimer: OutboxEventClaimer
 ) {
 
     private val logger = LoggerFactory.getLogger(OutboxEventPublisher::class.java)
@@ -24,33 +22,6 @@ class OutboxPublisherStartupCheck(
 
     @Value("\${outbox.publish.broker-tx-cleanup-ms:10000}")
     private var brokerTxCleanupMs: Long = 10_000
-
-    fun verify() {
-        requireMySql()
-        warnIfClaimAgeExceedsStaleWindow()
-    }
-
-    private fun requireMySql() {
-        val source = dataSource ?: throw IllegalStateException(
-            "Outbox publisher cannot start: no DataSource was injected, so it cannot confirm that the database is MySQL; " +
-                "register a MySQL DataSource bean"
-        )
-        val databaseProduct = try {
-            source.connection.use { it.metaData.databaseProductName }
-        } catch (e: Exception) {
-            throw IllegalStateException(
-                "Outbox publisher cannot start: could not confirm that the connected database is MySQL (${e.message}); " +
-                    "check the datasource connection and start again",
-                e
-            )
-        }
-        if (!MYSQL_PRODUCT_NAME.equals(databaseProduct, ignoreCase = true)) {
-            throw IllegalStateException(
-                "Outbox publisher cannot start: the connected database is $databaseProduct, but its claim queries need MySQL; " +
-                    "point spring.datasource.url at a MySQL database"
-            )
-        }
-    }
 
     fun warnIfClaimAgeExceedsStaleWindow() {
         val transactionTimeoutMs = producerTransactionTimeoutMs()
@@ -73,9 +44,5 @@ class OutboxPublisherStartupCheck(
                 .getValue(ProducerConfig.TRANSACTION_TIMEOUT_CONFIG)
                 .toString()
                 .toLong()
-    }
-
-    companion object {
-        private const val MYSQL_PRODUCT_NAME = "MySQL"
     }
 }

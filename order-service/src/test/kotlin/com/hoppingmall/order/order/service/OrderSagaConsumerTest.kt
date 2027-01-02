@@ -14,6 +14,7 @@ import com.hoppingmall.order.order.dto.event.PaymentCompletedEvent
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.metrics.SagaCompensationMetrics
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -81,7 +82,7 @@ class OrderSagaConsumerTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             objectMapper,
             kafkaEventMapper,
@@ -336,7 +337,7 @@ class OrderSagaConsumerTest {
         consumer.handlePaymentCompensation("{}")
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verify(inventoryCommandPort).cancelReservation("rsv-1")
+        verify(inventoryCommandPort).cancelReservations(listOf("rsv-1"))
     }
 
     @Test

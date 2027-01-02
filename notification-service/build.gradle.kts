@@ -55,7 +55,6 @@ dependencies {
 	implementation("org.redisson:redisson-spring-boot-starter:4.3.0")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("io.micrometer:micrometer-registry-prometheus")
 	implementation("io.micrometer:micrometer-tracing-bridge-otel")

@@ -11,10 +11,15 @@ import com.hoppingmall.user.domain.repository.UserRepository
 import com.hoppingmall.user.dto.request.SellerApplyRequest
 import com.hoppingmall.user.dto.request.SellerApprovalRequest
 import com.hoppingmall.user.exception.seller.SellerNotFoundException
+import com.hoppingmall.user.grpc.GrpcSellerQueryService
+import com.hoppingmall.user.grpc.SellerByUserIdRequest
+import com.hoppingmall.user.grpc.asHttpDto
+import com.hoppingmall.user.internal.InternalUserController
 import com.hoppingmall.user.service.strategy.ApproveSellerCommand
 import com.hoppingmall.user.service.strategy.RejectSellerCommand
 import com.hoppingmall.user.service.strategy.SellerApprovalCommandMapper
 import com.hoppingmall.user.support.MySqlJpaTestSupport
+import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -110,6 +115,32 @@ class SellerApplicationQueryMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(firstPage.content.first().userName).isEqualTo("신청자")
         assertThat(all.content.map { it.status }).contains(Seller.ApprovalStatus.APPROVED)
         assertThat(all.totalElements).isEqualTo(4L)
+    }
+
+    @Test
+    fun 다른_서비스가_사용자_id로_묻는_판매자는_HTTP와_gRPC가_같은_값을_답한다() {
+        val http = InternalUserController(sellerRepository)
+        val grpc = GrpcSellerQueryService(sellerRepository)
+        val pending = saveUser("internal-pending@example.com")
+        val approved = saveUser("internal-approved@example.com")
+        val rejected = saveUser("internal-rejected@example.com")
+        val applications = listOf(pending, approved, rejected).associateWith { userId ->
+            transaction.execute { commandService.apply(userId, SellerApplyRequest("303-03-$userId")) }!!.id
+        }
+        transaction.executeWithoutResult {
+            adminService.updateSellerApprovalStatus(applications.getValue(approved), SellerApprovalRequest("APPROVED"))
+            adminService.updateSellerApprovalStatus(applications.getValue(rejected), SellerApprovalRequest("REJECTED", "서류 누락"))
+        }
+
+        val overGrpc = applications.keys.associateWith { userId ->
+            runBlocking { grpc.findSellerByUserId(SellerByUserIdRequest.newBuilder().setUserId(userId).build()) }.asHttpDto()
+        }
+
+        assertThat(overGrpc).isEqualTo(applications.keys.associateWith { http.getSellerByUserId(it).body })
+        assertThat(overGrpc.mapValues { it.value.id }).isEqualTo(applications)
+        assertThat(overGrpc.mapValues { it.value.businessNumber }).isEqualTo(applications.keys.associateWith { "303-03-$it" })
+        assertThat(overGrpc.mapValues { it.value.approvalStatus })
+            .isEqualTo(mapOf(pending to "PENDING", approved to "APPROVED", rejected to "REJECTED"))
     }
 
     @Test

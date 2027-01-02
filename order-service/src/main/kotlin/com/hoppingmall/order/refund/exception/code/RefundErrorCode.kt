@@ -26,4 +26,8 @@ enum class RefundErrorCode(
     REFUND_WITHDRAWAL_RESTRICTED("RFD016", "청약철회가 제한된 상품은 단순 변심으로 환불할 수 없습니다.", HttpStatus.BAD_REQUEST),
     REFUND_PAYMENT_UNAVAILABLE("RFD017", "결제 정보를 지금 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.", HttpStatus.SERVICE_UNAVAILABLE),
     REFUND_MULTIPLE_SELLERS("RFD018", "판매자가 다른 상품은 판매자마다 따로 환불을 요청해 주세요.", HttpStatus.BAD_REQUEST),
+    REFUND_PAYMENT_PROCESSING("RFD019", "결제를 처리하고 있어 아직 환불을 요청할 수 없습니다. 처리가 끝난 뒤 다시 요청해 주세요. 주문 전체 취소는 지금 할 수 있습니다.", HttpStatus.CONFLICT),
+    REFUND_PAYMENT_PROCESSING_NOT_CANCELLABLE("RFD020", "결제를 처리하고 있어 아직 환불을 요청할 수 없습니다. 처리가 끝난 뒤 다시 요청해 주세요.", HttpStatus.CONFLICT),
+    REFUND_APPROVAL_PAYMENT_PROCESSING("RFD021", "주문의 결제를 처리하고 있어 아직 환불을 승인할 수 없습니다. 처리가 끝난 뒤 다시 승인해 주세요. 거절은 지금 할 수 있습니다.", HttpStatus.CONFLICT),
+    REFUND_ORDER_CANCELLED("RFD022", "이미 취소된 주문의 환불은 승인할 수 없습니다. 이 환불은 거절해 주세요.", HttpStatus.CONFLICT),
 }

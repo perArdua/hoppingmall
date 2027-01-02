@@ -47,10 +47,6 @@ management:
     tracing:
       endpoint: http://zipkin.hoppingmall.svc.cluster.local:9411/api/v2/spans
 
-services:
-  order-service:
-    url: http://order-service.hoppingmall.svc.cluster.local:8084
-
 springdoc:
   api-docs:
     enabled: ${API_DOCS_ENABLED:false}

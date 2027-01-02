@@ -21,6 +21,10 @@ class SagaCompensationMetrics(meterRegistry: MeterRegistry) {
         .description("Saga 보상 영구 실패 수")
         .register(meterRegistry)
 
+    private val skippedForRefund: Counter = Counter.builder("saga.compensation.skipped.refund")
+        .description("끝난 환불이 있어 자동 취소를 건너뛴 주문 수")
+        .register(meterRegistry)
+
     private val recoveryTime: Timer = Timer.builder("saga.compensation.recovery.time")
         .description("Saga 보상 회복 시간 분포")
         .publishPercentileHistogram()
@@ -33,6 +37,7 @@ class SagaCompensationMetrics(meterRegistry: MeterRegistry) {
     fun recordTriggered() = triggered.increment()
     fun recordSuccess() = success.increment()
     fun recordFailed() = failed.increment()
+    fun recordSkippedForRefund() = skippedForRefund.increment()
     fun recordRecoveryTime(durationMs: Long) = recoveryTime.record(durationMs, TimeUnit.MILLISECONDS)
     fun recordTimeoutTriggered() = timeoutTriggered.increment()
 }

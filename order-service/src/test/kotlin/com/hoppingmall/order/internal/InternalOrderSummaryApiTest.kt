@@ -7,7 +7,6 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
-import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
 import io.micrometer.tracing.Tracer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -30,7 +29,7 @@ import java.util.Optional
 @DisplayName("결제 확인용 주문 내부 조회 API")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
 @WebMvcTest(controllers = [InternalOrderController::class], properties = ["internal.service.token=$TOKEN"])
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, InternalOrderCloseService::class, InternalOrderQueryService::class)
 class InternalOrderSummaryApiTest {
 
     @Autowired
@@ -41,9 +40,6 @@ class InternalOrderSummaryApiTest {
 
     @MockitoBean
     private lateinit var orderItemRepository: OrderItemRepository
-
-    @MockitoBean
-    private lateinit var shippingRepository: ShippingRepository
 
     @MockitoBean
     private lateinit var refundItemRepository: RefundItemRepository

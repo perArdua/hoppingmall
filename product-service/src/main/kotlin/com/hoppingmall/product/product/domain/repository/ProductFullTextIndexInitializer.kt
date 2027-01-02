@@ -6,12 +6,10 @@ import org.springframework.context.annotation.DependsOn
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
-import javax.sql.DataSource
 
 @Component
 @DependsOn("entityManagerFactory")
 class ProductFullTextIndexInitializer(
-    private val dataSource: DataSource,
     private val jdbcTemplate: JdbcTemplate
 ) : InitializingBean {
 
@@ -22,7 +20,6 @@ class ProductFullTextIndexInitializer(
     }
 
     fun ensureIndex() {
-        if (!isMySql()) return
         try {
             if (hasFullTextIndex()) return
             jdbcTemplate.execute(CREATE_INDEX_SQL)
@@ -35,9 +32,6 @@ class ProductFullTextIndexInitializer(
 
     fun hasFullTextIndex(): Boolean =
         jdbcTemplate.queryForList(FULLTEXT_COLUMNS_SQL, String::class.java).any { it == INDEXED_COLUMNS }
-
-    private fun isMySql(): Boolean =
-        dataSource.connection.use { it.metaData.databaseProductName.equals("MySQL", ignoreCase = true) }
 
     companion object {
         const val INDEX_NAME = "ft_product_search"

@@ -1,5 +1,6 @@
 package com.hoppingmall.order
 
+import com.hoppingmall.common.startup.RequiredProfileCheck
 import com.hoppingmall.common.time.ServiceTimeZone
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
@@ -13,5 +14,7 @@ class OrderServiceApplication
 
 fun main(args: Array<String>) {
     ServiceTimeZone.apply()
-    runApplication<OrderServiceApplication>(*args)
+    runApplication<OrderServiceApplication>(*args) {
+        addInitializers(RequiredProfileCheck())
+    }
 }

@@ -11,9 +11,9 @@ import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.DisplayNameGeneration
@@ -93,7 +93,7 @@ class OrderSagaPaidOrderPaymentCancelledTest {
             sagaEventLogRepository,
             orderRepository,
             orderItemRepository,
-            inventoryCommandPort,
+            inventoryCommandPort, mock(), StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort),
             transactionalEventPublisher,
             ObjectMapper(),
             kafkaEventMapper,
@@ -137,19 +137,16 @@ class OrderSagaPaidOrderPaymentCancelledTest {
     }
 
     @Test
-    fun 재고_복원이_실패해_다시_전달되면_주문_취소는_한_번이고_확정_재고_복원을_다시_한다() {
+    fun 재고_복원이_실패해도_보상을_끝내고_다시_전달돼도_복원을_다시_하지_않는다() {
         val order = orderOf(OrderStatus.PAYING, OrderStatus.PAID)
         Mockito.doThrow(RuntimeException("product down")).doNothing()
             .`when`(inventoryCommandPort).cancelConfirmedReservations(listOf(RESERVATION_ID))
 
-        assertThatThrownBy { consumer.handlePaymentCompensation(PAYMENT_CANCELLED_MESSAGE) }
-            .isInstanceOf(RuntimeException::class.java)
-            .hasMessage("product down")
+        consumer.handlePaymentCompensation(PAYMENT_CANCELLED_MESSAGE)
         consumer.handlePaymentCompensation(PAYMENT_CANCELLED_MESSAGE)
 
         assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verify(inventoryCommandPort, times(2)).cancelConfirmedReservations(listOf(RESERVATION_ID))
-        verify(inventoryCommandPort, never()).cancelReservation(any())
+        verify(inventoryCommandPort, times(1)).cancelConfirmedReservations(listOf(RESERVATION_ID))
         verifyNoNotificationPublished()
         assertThat(savedLog!!.isFullyCompleted()).isTrue()
     }

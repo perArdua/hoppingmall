@@ -9,8 +9,10 @@ import com.hoppingmall.product.inventory.service.InventoryCommandService
 import com.hoppingmall.product.product.domain.Product
 import com.hoppingmall.product.product.domain.repository.ProductRepository
 import com.hoppingmall.product.product.dto.response.ProductResponse
+import com.hoppingmall.product.product.dto.response.SoldOutResponse
 import com.hoppingmall.product.support.MySqlIntegrationTestSupport
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -22,6 +24,8 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.test.context.TestPropertySource
 import java.math.BigDecimal
+import java.time.Duration
+import java.time.LocalDateTime
 
 abstract class ProductInStockScenarios : MySqlIntegrationTestSupport() {
 
@@ -119,6 +123,22 @@ abstract class ProductInStockScenarios : MySqlIntegrationTestSupport() {
         assertThat(after.inStock).isFalse()
         assertThat(after.stockQuantity).isNull()
         assertThat(productRepository.findNullableById(productId)!!.status).isEqualTo(ProductStatus.AVAILABLE)
+    }
+
+    @Test
+    fun 상세는_재고가_없을_때만_결제를_기다리는_재고가_있는지_함께_준다() {
+        val productId = saveProduct("결제를 기다림", ProductStatus.AVAILABLE, stock = 8)
+        assertThat(detail(productId).soldOut).isNull()
+
+        val reservationId = inventoryCommandService.reserveStock(productId, 8)
+        val waiting = detail(productId)
+        inventoryCommandService.confirmReservations(listOf(reservationId))
+        await().atMost(Duration.ofSeconds(10)).until { detail(productId).soldOut!!.heldQuantity == 0L }
+
+        assertThat(waiting.soldOut!!.mayReturn).isTrue()
+        assertThat(waiting.soldOut!!.heldQuantity).isEqualTo(8)
+        assertThat(waiting.soldOut!!.heldUntil).isAfter(LocalDateTime.now().plusMinutes(15))
+        assertThat(detail(productId).soldOut).isEqualTo(SoldOutResponse(mayReturn = false, heldQuantity = 0, heldUntil = null))
     }
 
     @Test

@@ -9,6 +9,7 @@ COPY user-service/build.gradle.kts user-service/settings.gradle.kts ./
 COPY user-service/src ./src
 COPY hoppingmall-common /hoppingmall-common
 COPY hoppingmall-dlq /hoppingmall-dlq
+COPY hoppingmall-proto /hoppingmall-proto
 RUN sed -i "s/\r$//" gradlew && chmod +x gradlew && ./gradlew bootJar --no-daemon -x test
 
 FROM scratch AS jar-build

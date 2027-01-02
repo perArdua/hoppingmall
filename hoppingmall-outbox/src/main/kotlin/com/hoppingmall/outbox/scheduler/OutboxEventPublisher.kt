@@ -34,10 +34,6 @@ class OutboxEventPublisher(
     private val batchLock = ReentrantLock()
 
     @PostConstruct
-    fun configureClaimMode() {
-        startupCheck.verify()
-    }
-
     fun warnIfClaimAgeExceedsStaleWindow() {
         startupCheck.warnIfClaimAgeExceedsStaleWindow()
     }

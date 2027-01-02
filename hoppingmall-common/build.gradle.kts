@@ -5,6 +5,7 @@ plugins {
 	id("io.spring.dependency-management") version "1.1.7"
 	id("com.github.davidmc24.gradle.plugin.avro") version "1.9.1"
 	`java-library`
+	`java-test-fixtures`
 }
 
 group = "com.hoppingmall"
@@ -44,23 +45,59 @@ dependencies {
 	compileOnly("org.redisson:redisson-spring-boot-starter:4.3.0")
 	compileOnly("io.micrometer:micrometer-core")
 	compileOnly("org.springframework.kafka:spring-kafka")
+	compileOnly("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 	compileOnly("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
-	compileOnly("org.springframework.boot:spring-boot-actuator")
+	compileOnly("org.springframework.boot:spring-boot-actuator-autoconfigure")
+	compileOnly("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
+	compileOnly("io.github.resilience4j:resilience4j-retry:2.2.0")
+	compileOnly("io.grpc:grpc-kotlin-stub:1.4.1")
+	compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+
+	testFixturesImplementation("org.springframework:spring-context")
+	testFixturesImplementation("org.assertj:assertj-core")
+	testFixturesImplementation("ch.qos.logback:logback-classic")
+	testFixturesImplementation("io.github.resilience4j:resilience4j-spring6:2.2.0")
 
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0")
 	testImplementation("org.springframework.kafka:spring-kafka")
+	testImplementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 	testImplementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
+	testImplementation("io.grpc:grpc-kotlin-stub:1.4.1")
+	testImplementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
+	testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 	testImplementation("org.springframework.boot:spring-boot-starter-validation")
 	testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 	testImplementation("org.testcontainers:mysql:1.21.4")
+	testImplementation("io.micrometer:micrometer-registry-prometheus")
 	testRuntimeOnly("com.mysql:mysql-connector-j")
-	testRuntimeOnly("com.h2database:h2")
 	testRuntimeOnly("org.jetbrains.kotlin:kotlin-reflect")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	inputs.files(file("..").listFiles().orEmpty().map { it.resolve("src/main") }.filter { it.isDirectory })
+		.withPropertyName("mainSourcesOfEveryModule")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.files(listOf("../k8s", "../k8s-cd", "../docker-compose.yml", "../docker/grafana").map { file(it) }.filter { it.exists() })
+		.withPropertyName("deploymentManifests")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.file("build.gradle.kts")
+		.withPropertyName("everyModuleCheckDefinition")
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+tasks.register<Test>("everyModuleCheck") {
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("every-module")
+	}
+	filter {
+		includeTestsMatching("*")
+		isFailOnNoMatchingTests = true
+	}
 }

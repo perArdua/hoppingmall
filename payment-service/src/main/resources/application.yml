@@ -3,10 +3,6 @@ spring:
     name: payment-service
 
   datasource:
-    url: jdbc:h2:mem:paymentdb;DB_CLOSE_DELAY=-1;MODE=MYSQL
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
@@ -20,7 +16,6 @@ spring:
     baseline-version: 1
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: update
     open-in-view: false
@@ -80,12 +75,6 @@ management:
     circuitbreakers:
       enabled: true
 
-services:
-  order-service:
-    url: http://localhost:8084
-  product-service:
-    url: http://localhost:8083
-
 internal:
   service:
     token: ${INTERNAL_SERVICE_TOKEN}
@@ -99,6 +88,9 @@ grpc:
       negotiation-type: plaintext
     user-service:
       address: dns:///localhost:9082
+      negotiation-type: plaintext
+    product-service:
+      address: dns:///localhost:9093
       negotiation-type: plaintext
 
 resilience4j:
@@ -119,29 +111,26 @@ resilience4j:
         ignoreExceptions:
           - org.springframework.web.client.HttpClientErrorException$NotFound
           - org.springframework.web.client.HttpClientErrorException$BadRequest
+        ignoreExceptionPredicate: com.hoppingmall.common.grpc.GrpcRequestAnswerPredicate
     instances:
       membership-query:
         baseConfig: default
         waitDurationInOpenState: 10s
       order-command:
         baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.OrderCloseRefusalPredicate
       order-query:
         baseConfig: default
         waitDurationInOpenState: 10s
       inventory-command:
         baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.ProductCommandAnswerPredicate
+      product-statistics-command:
+        baseConfig: default
+        ignoreExceptionPredicate: com.hoppingmall.payment.port.ProductCommandAnswerPredicate
   retry:
     retryAspectOrder: 1
     configs:
-      default:
-        maxAttempts: 3
-        waitDuration: 500ms
-        enableExponentialBackoff: true
-        exponentialBackoffMultiplier: 2
-        retryExceptions:
-          - java.io.IOException
-          - java.util.concurrent.TimeoutException
-          - org.springframework.web.client.ResourceAccessException
       grpc:
         maxAttempts: 3
         waitDuration: 500ms
@@ -150,9 +139,6 @@ resilience4j:
         retryExceptions:
           - io.grpc.StatusRuntimeException
           - java.io.IOException
-    instances:
-      order-query:
-        baseConfig: default
 
 springdoc:
   default-flat-param-object: true

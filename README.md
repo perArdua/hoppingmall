@@ -15,7 +15,7 @@
 |------|------|
 | Language | Kotlin, Java 21 |
 | Framework | Spring Boot 3.5, Spring Cloud Gateway |
-| DB | MySQL 8.0, H2 (테스트) |
+| DB | MySQL 8.0 |
 | Messaging | Kafka (트랜잭션 발행·read_committed, Transactional Outbox) |
 | Cache | Redis Cluster (Redisson), Caffeine |
 | Communication | gRPC, REST (Resilience4j Circuit Breaker) |
@@ -23,7 +23,7 @@
 | Infra | Docker Compose, Kind (K8s), Istio, ArgoCD, Argo Rollouts |
 | Monitoring | Prometheus, Grafana, Loki, Zipkin |
 | CI/CD | GitHub Actions, Canary 배포 (20% → 50% → 100%) |
-| Test | JUnit5, Mockito, EmbeddedKafka, Jacoco (CI에서 클래스별 라인 커버리지 80% 검증) |
+| Test | JUnit5, Mockito, Testcontainers, Jacoco (CI에서 클래스별 라인 커버리지 80% 검증) |
 
 ## 이벤트 흐름
 

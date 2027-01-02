@@ -1,0 +1,22 @@
+syntax = "proto3";
+package hoppingmall.payment;
+option java_package = "com.hoppingmall.payment.grpc";
+option java_multiple_files = true;
+
+service PaymentCommandService {
+  rpc CancelPaymentByOrder (CancelPaymentByOrderRequest) returns (CancelPaymentByOrderResponse);
+}
+
+message CancelPaymentByOrderRequest { int64 order_id = 1; }
+message CancelPaymentByOrderResponse {
+  message Cancelled { bool already = 1; }
+  message NoPayment {}
+  message Pending {}
+  message NotCancellable { string status = 1; }
+  oneof outcome {
+    Cancelled cancelled = 1;
+    NoPayment no_payment = 2;
+    Pending pending = 3;
+    NotCancellable not_cancellable = 4;
+  }
+}

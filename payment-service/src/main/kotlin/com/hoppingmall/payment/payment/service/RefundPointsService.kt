@@ -25,7 +25,8 @@ class RefundPointsService(
         reclaim(
             userId = userId,
             paymentId = paymentId,
-            target = remainingEarned(paymentId, earnHistory),
+            earnedAmount = earnHistory.amount,
+            limit = earnHistory.amount,
             eventId = cancelEventId(paymentId),
             reason = "결제 취소 포인트 반환"
         )
@@ -33,22 +34,14 @@ class RefundPointsService(
 
     @Transactional
     fun reclaimForRefund(userId: Long, paymentId: Long, refundId: Long, refundAmount: BigDecimal, isFullRefund: Boolean) {
-        val eventId = refundEventIdPrefix(paymentId) + refundId
-        if (pointHistoryRepository.existsByEventId(eventId)) return
-
         val earnHistory = findEarnHistory(paymentId) ?: return
-        val remaining = remainingEarned(paymentId, earnHistory)
-        val target = if (isFullRefund) {
-            remaining
-        } else {
-            proportionalEarned(paymentId, earnHistory.amount, refundAmount).min(remaining)
-        }
 
         reclaim(
             userId = userId,
             paymentId = paymentId,
-            target = target,
-            eventId = eventId,
+            earnedAmount = earnHistory.amount,
+            limit = if (isFullRefund) earnHistory.amount else proportionalEarned(paymentId, earnHistory.amount, refundAmount),
+            eventId = refundEventIdPrefix(paymentId) + refundId,
             reason = "환불 포인트 회수"
         )
     }
@@ -67,17 +60,25 @@ class RefundPointsService(
         return earnHistory
     }
 
-    private fun remainingEarned(paymentId: Long, earnHistory: PointHistory): BigDecimal {
-        val legacyReclaims = pointHistoryRepository.findAllByPaymentIdAndType(paymentId, PointType.REFUND)
-            .filter { it.eventId == cancelEventId(paymentId) || it.eventId?.startsWith(refundEventIdPrefix(paymentId)) == true }
-        val reclaimed = (pointHistoryRepository.findAllByPaymentIdAndType(paymentId, PointType.RECLAIM) + legacyReclaims)
-            .sumOf { it.amount.abs() }
-        return earnHistory.amount.subtract(reclaimed).max(BigDecimal.ZERO)
-    }
+    private fun PointHistory.isReclaimOf(paymentId: Long): Boolean =
+        type == PointType.RECLAIM ||
+            type == PointType.REFUND &&
+            (eventId == cancelEventId(paymentId) || eventId?.startsWith(refundEventIdPrefix(paymentId)) == true)
 
-    private fun reclaim(userId: Long, paymentId: Long, target: BigDecimal, eventId: String, reason: String) {
+    private fun reclaim(
+        userId: Long,
+        paymentId: Long,
+        earnedAmount: BigDecimal,
+        limit: BigDecimal,
+        eventId: String,
+        reason: String
+    ) {
         val point = pointRepository.findByUserIdForUpdate(userId) ?: return
+        val histories = pointHistoryRepository.findAllByUserIdAndPaymentIdForUpdate(userId, paymentId)
+        if (histories.any { it.eventId == eventId }) return
 
+        val alreadyReclaimed = histories.filter { it.isReclaimOf(paymentId) }.sumOf { it.amount.abs() }
+        val target = limit.min(earnedAmount.subtract(alreadyReclaimed).max(BigDecimal.ZERO))
         val reclaimed = target.min(point.balance).max(BigDecimal.ZERO)
         val shortfall = target.subtract(reclaimed)
         point.usePoints(reclaimed)

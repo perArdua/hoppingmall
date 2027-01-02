@@ -10,6 +10,7 @@ import com.hoppingmall.order.order.domain.repository.SagaEventLogRepository
 import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.port.PaymentQueryPort
+import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -76,15 +77,17 @@ class SagaTimeoutSchedulerReservationRestoreTest {
             val callback = invocation.arguments[0] as TransactionCallback<Any?>
             callback.doInTransaction(mock())
         }
+        val recorder = mock<StockRestorationRecorder>()
+        Mockito.lenient().`when`(recorder.recordForSagaCancel(1L)).thenReturn(true)
         scheduler = SagaTimeoutScheduler(
             sagaEventLogRepository,
             orderRepository,
-            orderItemRepository,
-            inventoryCommandPort,
             paymentQueryPort,
             transactionalEventPublisher,
             transactionTemplate,
-            sagaCompensationMetrics
+            sagaCompensationMetrics,
+            recorder,
+            StockRestorationDelivery(pendingStockRestorations(), orderItemRepository, inventoryCommandPort)
         )
         saga = SagaEventLog(
             eventId = "payment-completed-txn-746",
@@ -125,15 +128,15 @@ class SagaTimeoutSchedulerReservationRestoreTest {
     }
 
     @Test
-    fun 재고_복원이_실패하면_주문을_취소하지_않고_다음_주기에_다시_시도하게_남긴다() {
+    fun 재고_복원이_실패해도_주문은_취소하고_복원은_다시_보내기에_맡긴다() {
         whenever(inventoryCommandPort.cancelReservations(listOf("rsv-1")))
             .thenThrow(ResourceAccessException("Connection refused"))
 
         scheduler.checkTimedOutSagas()
 
-        assertThat(order.status).isEqualTo(OrderStatus.PAID)
-        assertThat(saga.isTimedOut()).isFalse()
-        verify(transactionalEventPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any())
-        verify(sagaCompensationMetrics).recordFailed()
+        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
+        assertThat(saga.isTimedOut()).isTrue()
+        verify(transactionalEventPublisher).publishEvent(any(), any(), any(), any(), any(), any())
+        verify(sagaCompensationMetrics, never()).recordFailed()
     }
 }

@@ -31,6 +31,7 @@ extra["testcontainers.version"] = "1.21.4"
 
 dependencies {
 	implementation("com.hoppingmall:hoppingmall-common:0.0.1-SNAPSHOT")
+	implementation("com.hoppingmall:hoppingmall-proto:0.0.1-SNAPSHOT")
 	implementation("org.jetbrains.kotlin:kotlin-stdlib")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
@@ -45,16 +46,19 @@ dependencies {
 	implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
 
 	runtimeOnly("com.mysql:mysql-connector-j")
-	runtimeOnly("com.h2database:h2")
 
 	implementation("io.micrometer:micrometer-registry-prometheus")
 	implementation("io.micrometer:micrometer-tracing-bridge-otel")
 	implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+	implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.12.0-alpha")
+
+	implementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
 
 	implementation("net.logstash.logback:logstash-logback-encoder:8.0")
 
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.8")
 
+	testImplementation(testFixtures("com.hoppingmall:hoppingmall-common:0.0.1-SNAPSHOT"))
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
