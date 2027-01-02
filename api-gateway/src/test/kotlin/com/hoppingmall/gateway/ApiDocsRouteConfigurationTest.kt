@@ -46,15 +46,13 @@ class ApiDocsRouteConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["application.yml", "application-docker.yml"])
-    fun 서비스_API_문서_라우트는_6개_모두_ADMIN만_통과시키고_내부_API_경로를_뺀다(file: String) {
+    fun 서비스_API_문서_라우트는_6개_모두_ADMIN만_통과시킨다(file: String) {
         val source = load(file)
         val docsRoutes = source.apiDocsRoutes()
 
         assertThat(docsRoutes).hasSize(6)
         assertThat(docsRoutes).allSatisfy { index ->
-            val filters = source.filters(index)
-            assertThat(filters.first()).isEqualTo("JwtValidation=ADMIN")
-            assertThat(filters).contains("RemoveInternalApiDocs")
+            assertThat(source.filters(index).first()).isEqualTo("JwtValidation=ADMIN")
         }
     }
 

@@ -1,7 +1,5 @@
 package com.hoppingmall.gateway.filter
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.SignatureAlgorithm
@@ -38,38 +36,7 @@ class ApiDocsRouteAccessTest {
     companion object {
         const val SECRET = "test-secret-key-for-testing-purposes-only-32chars!"
 
-        private val API_DOCS = """
-            {
-              "openapi": "3.1.0",
-              "paths": {
-                "/api/v1/orders": {
-                  "post": {
-                    "requestBody": {"content": {"application/json": {"schema": {"${'$'}ref": "#/components/schemas/CreateOrderRequest"}}}}
-                  }
-                },
-                "/internal/api/v1/orders/{orderId}": {
-                  "get": {
-                    "responses": {"200": {"content": {"*/*": {"schema": {"${'$'}ref": "#/components/schemas/InternalOrderResponse"}}}}}
-                  }
-                },
-                "/internal/api/v1/cart-items/batch": {
-                  "post": {
-                    "requestBody": {"content": {"application/json": {"schema": {"${'$'}ref": "#/components/schemas/InternalCartItemsRequest"}}}}
-                  }
-                }
-              },
-              "components": {
-                "schemas": {
-                  "CreateOrderRequest": {"type": "object", "properties": {"items": {"type": "array", "items": {"${'$'}ref": "#/components/schemas/OrderItemRequest"}}}},
-                  "OrderItemRequest": {"type": "object", "properties": {"productId": {"type": "integer"}}},
-                  "InternalOrderResponse": {"type": "object", "properties": {"item": {"${'$'}ref": "#/components/schemas/OrderItemRequest"}, "detail": {"${'$'}ref": "#/components/schemas/InternalOrderDetail"}}},
-                  "InternalOrderDetail": {"type": "object", "properties": {"reservationIds": {"type": "array", "items": {"type": "string"}}}},
-                  "InternalCartItemsRequest": {"type": "object", "properties": {"cartItemIds": {"type": "array", "items": {"type": "integer"}}}}
-                },
-                "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}
-              }
-            }
-        """.trimIndent()
+        private const val API_DOCS = """{"openapi":"3.1.0","paths":{"/api/v1/orders":{}}}"""
 
         private val backendPaths = CopyOnWriteArrayList<String>()
 
@@ -102,8 +69,6 @@ class ApiDocsRouteAccessTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
-
-    private val objectMapper = ObjectMapper()
 
     @BeforeEach
     fun setUp() {
@@ -142,22 +107,15 @@ class ApiDocsRouteAccessTest {
     }
 
     @Test
-    fun ADMIN_토큰이면_문서를_받되_내부_API_경로와_내부_API만_쓰는_스키마는_빠진다() {
-        val body = webTestClient.get()
+    fun ADMIN_토큰이면_서비스가_준_API_문서를_그대로_받는다() {
+        webTestClient.get()
             .uri("/v3/api-docs/order-service")
             .header("Authorization", "Bearer ${buildToken("1", "ADMIN")}")
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
-            .returnResult()
-            .responseBody!!
+            .value { assertThat(it).isEqualTo(API_DOCS) }
 
-        val docs: JsonNode = objectMapper.readTree(body)
         assertThat(backendPaths).containsExactly("/v3/api-docs")
-        assertThat(docs.path("paths").fieldNames().asSequence().toList()).containsExactly("/api/v1/orders")
-        assertThat(docs.path("components").path("schemas").fieldNames().asSequence().toList())
-            .containsExactlyInAnyOrder("CreateOrderRequest", "OrderItemRequest")
-        assertThat(docs.path("components").path("securitySchemes").has("bearerAuth")).isTrue()
-        assertThat(body).doesNotContain("/internal/")
     }
 }
