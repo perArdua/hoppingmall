@@ -121,6 +121,27 @@ class SettlementRefundCarryOverMySqlIntegrationTest : MySqlJpaTestSupport() {
     }
 
     @Test
+    fun 이미_있는_요약의_반품_배송비가_정산과_다르면_다음_스냅샷이_정산의_값으로_맞춘다() {
+        sales[1] = listOf(sale(801L, "100000"))
+        refunds[1] = listOf(RefundInfo(id = 908L, refundAmount = BigDecimal("53000"), returnShippingFee = BigDecimal("3000")))
+        val january = create(1)
+        settlementSnapshotService.createSnapshot()
+        assertThat(
+            jdbcTemplate.update("UPDATE settlement_summaries SET return_shipping_fee_amount = 1 WHERE settlement_id = ?", january.id)
+        ).isEqualTo(1)
+
+        settlementSnapshotService.createSnapshot()
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT return_shipping_fee_amount FROM settlement_summaries WHERE settlement_id = ?",
+                BigDecimal::class.java,
+                january.id
+            )
+        ).isEqualByComparingTo("3000")
+    }
+
+    @Test
     fun 같은_환불이_두_기간에_잡혀도_한_번만_차감된다() {
         sales[1] = listOf(sale(401L, "100000"))
         refunds[1] = listOf(RefundInfo(id = 904L, refundAmount = BigDecimal("20000"), returnShippingFee = BigDecimal("3000")))
