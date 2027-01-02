@@ -1,6 +1,8 @@
 package com.hoppingmall.order.refund.service
 
 import org.springframework.data.repository.findByIdOrNull
+import com.hoppingmall.order.order.domain.Order
+import com.hoppingmall.order.order.domain.OrderItem
 import com.hoppingmall.order.order.domain.repository.OrderItemRepository
 import com.hoppingmall.order.order.domain.repository.OrderRepository
 import com.hoppingmall.order.order.enum.OrderStatus
@@ -17,6 +19,7 @@ import com.hoppingmall.order.refund.domain.RefundItem
 import com.hoppingmall.order.refund.domain.RefundPointShare
 import com.hoppingmall.order.refund.domain.repository.RefundItemRepository
 import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.refund.domain.repository.RefundStatusQuantityProjection
 import com.hoppingmall.order.refund.dto.event.RefundCompletedEvent
 import com.hoppingmall.order.refund.dto.event.RefundItemEvent
 import com.hoppingmall.order.refund.dto.request.RefundApprovalRequest
@@ -108,7 +111,8 @@ class RefundCommandServiceImpl(
             val orderItems = orderItemRepository.findByOrderId(request.orderId)
             val orderItemMap = orderItems.associateBy { it.id!! }
 
-            val inProgressItemIds = refundItemRepository.findRefundQuantitiesByStatus(request.orderId)
+            val quantitiesByStatus = refundItemRepository.findRefundQuantitiesByStatus(request.orderId)
+            val inProgressItemIds = quantitiesByStatus
                 .filter { it.status in IN_PROGRESS_STATUSES && it.quantity > 0 }
                 .map { it.orderItemId }
                 .toSet()
@@ -221,6 +225,7 @@ class RefundCommandServiceImpl(
 
             if (isAutoApprove) {
                 savedRefund.approve(buyerId)
+                settle(savedRefund, refundItems, order, orderItems, quantitiesByStatus, payment)
                 publishRefundCompletedEvent(savedRefund, savedRefundItems, payment)
                 savedRefund.complete()
                 refundRepository.save(savedRefund)
@@ -255,6 +260,14 @@ class RefundCommandServiceImpl(
             requireStockConfirmed(refund.orderId) { RefundErrorCode.REFUND_APPROVAL_PAYMENT_PROCESSING }
 
             val refundItems = refundItemRepository.findByRefundId(refundId)
+            settle(
+                refund,
+                refundItems,
+                order,
+                orderItemRepository.findByOrderId(refund.orderId),
+                refundItemRepository.findRefundQuantitiesByStatus(refund.orderId),
+                payment
+            )
 
             publishRefundCompletedEvent(refund, refundItems, payment)
             refund.complete()
@@ -277,6 +290,41 @@ class RefundCommandServiceImpl(
 
         val refundItems = refundItemRepository.findByRefundId(refundId)
         return RefundResponse.from(refund, refundItems)
+    }
+
+    private fun settle(
+        refund: Refund,
+        refundItems: List<RefundItem>,
+        order: Order,
+        orderItems: List<OrderItem>,
+        quantitiesByStatus: List<RefundStatusQuantityProjection>,
+        payment: PaymentInfo
+    ) {
+        val completedRefunds = refundRepository.findByOrderIdAndStatusAndDeletedAtIsNull(refund.orderId, RefundStatus.COMPLETED)
+        if (completedRefunds.any { it.isFullRefund }) {
+            refund.settle(isFullRefund = false, pointRefundAmount = refund.pointRefundAmount)
+            return
+        }
+
+        val refundingQuantities = refundItems.associate { it.orderItemId to it.quantity }
+        val completedQuantities = quantitiesByStatus
+            .filter { it.status == RefundStatus.COMPLETED.name }
+            .associate { it.orderItemId to it.quantity }
+        val coversOrder = orderItems.all {
+            (completedQuantities[it.id!!] ?: 0L) + (refundingQuantities[it.id!!] ?: 0) >= it.quantity
+        }
+        refund.settle(
+            isFullRefund = coversOrder,
+            pointRefundAmount = RefundPointShare.of(
+                usedPoints = payment.pointAmount,
+                orderTotal = order.totalAmount,
+                refundedGross = refundItems.fold(BigDecimal.ZERO) { acc, item ->
+                    acc.add(item.productPrice.multiply(BigDecimal(item.quantity)))
+                },
+                alreadyRefundedPoints = completedRefunds.fold(BigDecimal.ZERO) { acc, it -> acc.add(it.pointRefundAmount) },
+                isFullRefund = coversOrder
+            )
+        )
     }
 
     private fun requireStockConfirmed(orderId: Long, refusal: () -> RefundErrorCode) {

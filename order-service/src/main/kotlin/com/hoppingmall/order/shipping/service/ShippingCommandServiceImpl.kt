@@ -14,6 +14,8 @@ import com.hoppingmall.order.order.exception.OrderAccessDeniedException
 import com.hoppingmall.order.order.exception.OrderNotFoundException
 import com.hoppingmall.order.order.exception.OrderInvalidStatusException
 import com.hoppingmall.order.order.exception.OrderShippingAddressRequiredException
+import com.hoppingmall.order.refund.domain.repository.RefundRepository
+import com.hoppingmall.order.refund.enum.RefundStatus
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
 import com.hoppingmall.order.shipping.domain.Shipping
 import com.hoppingmall.order.shipping.domain.repository.ShippingRepository
@@ -24,6 +26,7 @@ import com.hoppingmall.order.shipping.enum.ShippingStatus
 import com.hoppingmall.order.shipping.exception.ShippingAccessDeniedException
 import com.hoppingmall.order.shipping.exception.ShippingAlreadyExistsException
 import com.hoppingmall.order.shipping.exception.ShippingNotFoundException
+import com.hoppingmall.order.shipping.exception.ShippingOrderRefundedException
 import com.hoppingmall.order.shipping.exception.ShippingRecipientNotAllowedException
 import com.hoppingmall.order.shipping.exception.ShippingSelfOrderException
 import org.springframework.dao.DataIntegrityViolationException
@@ -37,6 +40,7 @@ class ShippingCommandServiceImpl(
     private val shippingRepository: ShippingRepository,
     private val orderRepository: OrderRepository,
     private val orderItemRepository: OrderItemRepository,
+    private val refundRepository: RefundRepository,
     private val transactionalEventPublisher: TransactionalEventPublisher,
     private val objectMapper: ObjectMapper
 ) : ShippingCommandService {
@@ -59,6 +63,7 @@ class ShippingCommandServiceImpl(
         if (order.status != OrderStatus.PAID) {
             throw OrderInvalidStatusException()
         }
+        requireNotFullyRefunded(request.orderId)
 
         val recipient = recipientOf(order, request)
 
@@ -157,6 +162,7 @@ class ShippingCommandServiceImpl(
                 if (orderRepository.isHeldBySagaTimeout(shipping.orderId)) {
                     throw OrderInvalidStatusException()
                 }
+                requireNotFullyRefunded(shipping.orderId)
                 order.updateStatus(OrderStatus.SHIPPED)
                 publishShippingNotification(
                     shipping = shipping,
@@ -176,6 +182,12 @@ class ShippingCommandServiceImpl(
             }
             ShippingStatus.FAILED -> order.updateStatus(OrderStatus.PAID)
             else -> {}
+        }
+    }
+
+    private fun requireNotFullyRefunded(orderId: Long) {
+        if (refundRepository.existsByOrderIdAndStatusAndIsFullRefundTrueAndDeletedAtIsNull(orderId, RefundStatus.COMPLETED)) {
+            throw ShippingOrderRefundedException()
         }
     }
 

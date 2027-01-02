@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.HttpStatus
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -50,12 +51,12 @@ class JwtRouteBackendFailureTest {
             .compact()
 
     @Test
-    fun 유효한_토큰으로_요청했는데_뒷단에_연결할_수_없으면_401이_아니라_5xx로_응답한다() {
+    fun 유효한_토큰으로_요청했는데_뒷단에_연결할_수_없으면_401이_아니라_503으로_응답한다() {
         webTestClient.get()
             .uri("/api/v1/orders")
             .header("Authorization", "Bearer ${buildToken("42", "BUYER")}")
             .exchange()
-            .expectStatus().is5xxServerError
+            .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
     }
 
     @Test

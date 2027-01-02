@@ -37,6 +37,7 @@ import java.math.BigDecimal
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @DisplayName("결제 포인트 사용·되돌림 MySQL 통합 테스트")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores::class)
@@ -204,6 +205,34 @@ class PaymentPointUseMySqlIntegrationTest : MySqlJpaTestSupport() {
         assertThat(outcomes.map { it.exceptionOrNull() }).containsOnlyNulls()
         assertThat(balance()).isEqualByComparingTo("10000")
         assertThat(restoredSum()).isEqualByComparingTo("3000")
+    }
+
+    @Test
+    fun 되돌림이_포인트_행을_기다리는_동안_바뀐_잔액에_더한다() {
+        givenBalance(BigDecimal("10000"))
+        val paid = service().processPayment(request(pointAmount = BigDecimal("3000")), BUYER_ID)
+        val changed = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val changing = executor.submit {
+            inTx {
+                jdbcTemplate.update("UPDATE points SET balance = balance - 500 WHERE user_id = ?", BUYER_ID)
+                changed.countDown()
+                commit.await(30, TimeUnit.SECONDS)
+            }
+        }
+        assertThat(changed.await(20, TimeUnit.SECONDS)).isTrue()
+
+        val enteredAt = AtomicLong()
+        val restoring = executor.submit {
+            enteredAt.set(System.currentTimeMillis())
+            inTx { pointCommandService.refundPoints(BUYER_ID, BigDecimal("3000"), paid.id, ORDER_ID, 8L) }
+        }
+        awaitLockWait(restoring, enteredAt, "포인트 되돌림", "points")
+        commit.countDown()
+        changing.get(30, TimeUnit.SECONDS)
+        restoring.get(30, TimeUnit.SECONDS)
+
+        assertThat(balance()).isEqualByComparingTo("9500")
     }
 
     private fun service(): PaymentCommandServiceImpl {

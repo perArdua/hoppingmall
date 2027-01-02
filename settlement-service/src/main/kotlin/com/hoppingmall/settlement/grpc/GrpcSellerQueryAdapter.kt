@@ -37,7 +37,7 @@ class GrpcSellerQueryAdapter(
         return SellerInfo(id = seller.id, userId = seller.userId, approved = seller.approvalStatus == APPROVED)
     }
 
-    private fun findByUserIdFallback(userId: Long, e: Exception): SellerInfo? {
+    fun findByUserIdFallback(userId: Long, e: Exception): SellerInfo? {
         logger.error("CB fallback: user-service 판매자 조회 실패 userId=$userId", e)
         if (requestAnswer.test(e)) {
             throw ServiceRequestRejectedException("user-service 판매자 조회 거절: ${e.message}")

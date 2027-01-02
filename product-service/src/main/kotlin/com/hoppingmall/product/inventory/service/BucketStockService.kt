@@ -133,10 +133,13 @@ class BucketStockService(
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toInt() }
     }
 
-    fun isSoldOut(items: List<Pair<Long, Int>>): Boolean {
-        val totals = inventoryBucketRepository
-            .sumStockOfCompleteBuckets(items.map { it.first }.distinct(), bucketNos, bucketCount.toLong())
+    fun committedStocks(productIds: Collection<Long>): Map<Long, Long> =
+        inventoryBucketRepository
+            .sumStockOfCompleteBuckets(productIds.distinct(), bucketNos, bucketCount.toLong())
             .associate { (it[0] as Number).toLong() to (it[1] as Number).toLong() }
+
+    fun isSoldOut(items: List<Pair<Long, Int>>): Boolean {
+        val totals = committedStocks(items.map { it.first })
         return items.any { (productId, quantity) -> totals[productId]?.let { it < quantity } ?: false }
     }
 

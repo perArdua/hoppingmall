@@ -41,7 +41,7 @@ class GrpcRefundQueryAdapter(
         return response.refundsList.map { RefundInfo(id = it.refundId, refundAmount = it.refundAmount.toBigDecimal()) }
     }
 
-    private fun findCompletedBySellerAndPeriodFallback(
+    fun findCompletedBySellerAndPeriodFallback(
         sellerId: Long,
         startDate: LocalDateTime,
         endDate: LocalDateTime,

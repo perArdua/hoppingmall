@@ -26,6 +26,8 @@ data class ProductResponse(
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val inStock: Boolean? = null,
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val soldOut: SoldOutResponse? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val stockQuantity: Int? = null,
     val withdrawalRestricted: Boolean = false,
     val withdrawalRestrictionReason: WithdrawalRestrictionReason? = null
