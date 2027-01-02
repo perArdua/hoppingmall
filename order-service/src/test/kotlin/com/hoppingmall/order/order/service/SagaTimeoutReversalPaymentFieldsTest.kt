@@ -170,12 +170,13 @@ class SagaTimeoutReversalPaymentFieldsTest {
             orderId = ORDER_ID,
             paymentId = paymentId,
             paymentAmount = paymentAmount,
+            createdAt = LocalDateTime.now().minusDays(1),
             timeoutAt = LocalDateTime.now().minusMinutes(1)
         ).apply {
             id = SAGA_ID
             markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
         }
-        whenever(sagaEventLogRepository.findTimedOutSagas(any())).thenReturn(listOf(saga))
+        whenever(sagaEventLogRepository.findTimedOutSagas(any(), any())).thenReturn(listOf(saga))
         whenever(sagaEventLogRepository.findById(SAGA_ID)).thenReturn(Optional.of(saga))
         return saga
     }

@@ -44,9 +44,9 @@ class SagaTimeoutOpenScanMySqlIntegrationTest : MySqlJpaTestSupport() {
         sagaEventLogRepository.saveAll(open)
         jdbcTemplate.execute("ANALYZE TABLE saga_event_logs")
 
-        val plan = jdbcTemplate.queryForList("EXPLAIN " + timeoutScanSql().replace(":createdBefore", "NOW()"))
+        val plan = jdbcTemplate.queryForList("EXPLAIN " + timeoutScanSql().replace(":createdBefore", "NOW()").replace(":paidCreatedBefore", "NOW()"))
             .first { it["table"] == "s" }
-        val found = sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5))
+        val found = sagaEventLogRepository.findTimedOutSagas(LocalDateTime.now().minusMinutes(5), LocalDateTime.now().minusHours(23))
 
         assertThat(found.map { it.eventId }).containsExactlyElementsOf((0 until OPEN_ROWS).map { "open-$it" })
         assertThat((plan["rows"] as Number).toLong()).describedAs(plan.toString()).isLessThanOrEqualTo(OPEN_ROWS * 2L)
@@ -64,7 +64,7 @@ class SagaTimeoutOpenScanMySqlIntegrationTest : MySqlJpaTestSupport() {
 
     private fun timeoutScanSql(): String =
         SagaEventLogRepository::class.java
-            .getMethod("findTimedOutSagas", LocalDateTime::class.java)
+            .getMethod("findTimedOutSagas", LocalDateTime::class.java, LocalDateTime::class.java)
             .getAnnotation(Query::class.java)
             .value
 

@@ -9,18 +9,23 @@ import java.time.LocalDateTime
 @Component
 class StockConfirmationWindow(
     private val sagaEventLogRepository: SagaEventLogRepository,
-    @Value("\${saga.timeout-ms:300000}") private val sagaTimeoutMs: Long,
-    @Value("\${saga.timeout-scan-interval-ms:60000}") private val scanIntervalMs: Long
+    @Value("\${order.stock-confirmation.first-delay-ms:10000}") private val firstDelayMs: Long,
+    @Value("\${order.stock-confirmation.retry-max-ms:60000}") private val retryMaxMs: Long,
+    @Value("\${order.stock-confirmation.scan-interval-ms:5000}") private val scanIntervalMs: Long
 ) {
 
-    fun retryAfterSecondsIfOpen(orderId: Long): Long? =
-        sagaEventLogRepository.findOpenPaymentCompletedAt(orderId)?.let { retryAfterSeconds(it, LocalDateTime.now()) }
+    fun retryAfterSecondsIfOpen(orderId: Long): Long? {
+        val open = sagaEventLogRepository.findOpenStockConfirmation(orderId) ?: return null
+        val openedAt = open.createdAt ?: return null
+        return retryAfterSeconds(openedAt, open.nextConfirmAt, LocalDateTime.now())
+    }
 
-    internal fun retryAfterSeconds(openedAt: LocalDateTime, now: LocalDateTime): Long {
+    internal fun retryAfterSeconds(openedAt: LocalDateTime, nextConfirmAt: LocalDateTime?, now: LocalDateTime): Long {
         val elapsedMs = Duration.between(openedAt, now).toMillis()
-        val untilTimeoutHandledMs = sagaTimeoutMs + scanIntervalMs - elapsedMs
-        val waitMs = if (untilTimeoutHandledMs > 0) minOf(elapsedMs, untilTimeoutHandledMs) else scanIntervalMs
-        return maxOf((waitMs + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND, 1)
+        val resendAt = nextConfirmAt ?: openedAt.plus(Duration.ofMillis(firstDelayMs))
+        val untilResentMs = Duration.between(now, resendAt).toMillis() + scanIntervalMs
+        val waitMs = if (untilResentMs > 0) minOf(elapsedMs, untilResentMs) else elapsedMs
+        return maxOf((minOf(waitMs, retryMaxMs) + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND, 1)
     }
 
     companion object {

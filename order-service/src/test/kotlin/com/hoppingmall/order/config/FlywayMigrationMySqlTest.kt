@@ -39,7 +39,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
     }
 
     @Test
@@ -66,7 +66,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
         assertThat(jdbc(database).queryForList("SELECT status FROM dlq_messages", String::class.java)).containsExactly("PENDING")
     }
 
@@ -81,7 +81,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
         LEGACY_ENUM_COLUMNS.forEach {
             assertThat(columnType(database, it.table, it.column)).isEqualTo("varchar(32)")
             assertThat(columnNullable(database, it.table, it.column)).isEqualTo(if (it.nullable) "YES" else "NO")
@@ -110,7 +110,7 @@ class FlywayMigrationMySqlTest {
             assertThat(context).hasNotFailed()
         }
 
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(jdbc(database).queryForList("SELECT CAST(point_refund_amount AS CHAR) FROM refunds", String::class.java))
             .containsExactly("0.00")
@@ -142,7 +142,7 @@ class FlywayMigrationMySqlTest {
         jdbc(database).update(insertWithoutNewColumns, "PENDING", 0, false)
 
         assertThat(history(database))
-            .containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+            .containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
         assertThat(columns(database)).isEqualTo(columns(fromEntities))
         assertThat(
             jdbc(database).queryForList(
@@ -151,6 +151,30 @@ class FlywayMigrationMySqlTest {
                 String::class.java
             )
         ).containsExactly("PENDING|0|0|NULL|0", "FAILED|1|0|NULL|0", "PUBLISHED|0|1|NULL|0", "PENDING|0|0|NULL|0")
+    }
+
+    @Test
+    fun 재고_확정을_다시_보낸_횟수와_다음_시각_열이_없는_기존_DB에는_열을_더하고_열을_모르는_옛_INSERT도_받는다() {
+        val database = freshDatabase("before_v10")
+        val fromEntities = freshDatabase("entities_v10")
+        legacyUpdateRunner(database).run { context -> assertThat(context).hasNotFailed() }
+        entityCreateRunner(fromEntities).run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).execute("ALTER TABLE saga_event_logs DROP COLUMN confirm_attempts, DROP COLUMN next_confirm_at")
+        val insertWithoutNewColumns =
+            "INSERT INTO saga_event_logs (event_id, event_type, order_id, created_at, timeout_at, timed_out) " +
+                "VALUES (?, 'PAYMENT_COMPLETED', 1, NOW(6), NOW(6), 0)"
+        jdbc(database).update(insertWithoutNewColumns, "before")
+
+        runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
+        jdbc(database).update(insertWithoutNewColumns, "after")
+
+        assertThat(columns(database)).isEqualTo(columns(fromEntities))
+        assertThat(
+            jdbc(database).queryForList(
+                "SELECT CONCAT_WS('|', event_id, confirm_attempts, IFNULL(CAST(next_confirm_at AS CHAR), 'NULL')) FROM saga_event_logs ORDER BY id",
+                String::class.java
+            )
+        ).containsExactly("before|0|NULL", "after|0|NULL")
     }
 
     @Test
@@ -175,7 +199,7 @@ class FlywayMigrationMySqlTest {
 
         assertThat(historyAfterFailure).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true")
         assertThat(columnsAfterFailure).isEqualTo(columnsBefore)
-        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:BASELINE:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
     }
 
     @Test
@@ -225,7 +249,7 @@ class FlywayMigrationMySqlTest {
 
         runner(database, "docker").run { context -> assertThat(context).hasNotFailed() }
 
-        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true")
+        assertThat(history(database)).containsExactly("1:SQL:true", "2:SQL:true", "3:SQL:true", "4:SQL:true", "5:SQL:true", "6:SQL:true", "7:SQL:true", "8:SQL:true", "9:SQL:true", "10:SQL:true")
         assertThat(
             jdbc(database).queryForList(
                 "SELECT CONCAT_WS('|', id, IFNULL(CAST(delivered_at AS CHAR), 'NULL'), CAST(updated_at AS CHAR)) FROM orders ORDER BY id",

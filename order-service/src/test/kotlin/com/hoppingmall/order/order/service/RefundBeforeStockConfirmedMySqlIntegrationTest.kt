@@ -116,7 +116,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
         val refusal = refusalOf { requestRefund(orderId) }
 
         assertThat(refusal.errorCode.code).isEqualTo("RFD019")
-        assertThat(refusal.retryAfterSeconds).isBetween(90L, 120L)
+        assertThat(refusal.retryAfterSeconds).isEqualTo(60L)
         assertThat(refundStatuses(orderId)).isEmpty()
         assertThat(publishedRefunds).isEmpty()
     }
@@ -256,7 +256,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
         sagaTimeoutScheduler().checkTimedOutSagas()
         assertThat(errorCodeOf { requestRefund(orderId) }).isEqualTo("RFD020")
 
-        liveOrderStockConfirmation().confirmOverdue()
+        liveOrderStockConfirmation().confirmDue()
 
         assertThat(orderStatus(orderId)).isEqualTo(OrderStatus.SHIPPED.name)
         assertThat(requestRefund(orderId).status).isEqualTo(RefundStatus.COMPLETED)
@@ -454,7 +454,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
 
         val refusal = refusalOf { approve(refundId) }
         assertThat(refusal.errorCode.code).isEqualTo("RFD021")
-        assertThat(refusal.retryAfterSeconds).isBetween(90L, 120L)
+        assertThat(refusal.retryAfterSeconds).isEqualTo(60L)
         assertThat(refundStatuses(orderId)).containsExactly("REQUESTED")
         assertThat(publishedRefunds).isEmpty()
 
@@ -639,7 +639,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
 
     private fun liveOrderStockConfirmation() = LiveOrderStockConfirmation(
         sagaEventLogRepository, orderRepository, orderItemRepository, inventoryCommandPort,
-        TransactionTemplate(transactionManager), mock(), 300_000
+        TransactionTemplate(transactionManager), mock(), orderSagaConsumer
     )
 
     private fun sagaTimeoutScheduler() = SagaTimeoutScheduler(
@@ -650,7 +650,7 @@ class RefundBeforeStockConfirmedMySqlIntegrationTest : StockRestoreMySqlTestSupp
 
     private fun saveOpenSaga(
         orderId: Long,
-        openedAt: LocalDateTime = LocalDateTime.now().minusMinutes(10),
+        openedAt: LocalDateTime = LocalDateTime.now().minusDays(1),
         eventType: String = "PAYMENT_COMPLETED",
         change: (SagaEventLog) -> Unit = {}
     ) {

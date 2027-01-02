@@ -414,7 +414,7 @@ class OrderStockInterleavingMySqlIntegrationTest : StockRestoreMySqlTestSupport(
             orderId = orderId,
             paymentId = PAYMENT_ID.takeIf { paymentKnown },
             paymentAmount = BigDecimal("50000").takeIf { paymentKnown },
-            createdAt = LocalDateTime.now().minusMinutes(10)
+            createdAt = LocalDateTime.now().minusDays(1)
         )
         log.markStepCompleted(SagaEventLog.LOCAL_COMPLETED)
         if (claimed) log.claimTimeout()

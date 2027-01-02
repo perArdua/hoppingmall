@@ -745,6 +745,76 @@ groups:
             product-service 로그의 "연결 확인 실패", "연결 확인 답에 빠진 예약", "링크 확인 만료 처리 실패"를 봅니다.
             앞의 둘이면 order-service와 그 DB를 확인합니다. order가 답하면 밀린 예약은 저절로 처리됩니다.
             만든 지 24시간이 지난 예약은 답이 없어도 풀립니다.
+
+      - uid: stock-confirmation-delayed
+        title: "Paid Order Stock Not Confirmed > 5m"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "max by (job) (order_stock_confirmation_oldest_age_seconds)"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} 결제된 주문의 재고가 5분 넘게 확정되지 않음, product에 닿는지 확인 (다시 보내는 중이고 23시간이 지나면 취소됨)"
+
+      - uid: stock-confirmation-overdue
+        title: "Paid Order Stock Not Confirmed > 30m"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: "max by (job) (order_stock_confirmation_oldest_age_seconds)"
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [1800]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} 결제된 주문의 재고가 30분 넘게 확정되지 않음, 23시간이 지나면 주문을 취소하고 돈을 돌려줌 (saga_event_logs의 confirm_attempts 확인)"
   - orgId: 1
     name: consistency-alerts
     folder: Alerts

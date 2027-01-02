@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 
 class ProductStockServer {
 
-    enum class Answer { APPLY, REFUSE, NOT_CONFIRMED, APPLY_AND_LOSE_ANSWER, APPLY_AND_FAIL }
+    enum class Answer { APPLY, REFUSE, NOT_CONFIRMED, APPLY_AND_LOSE_ANSWER, APPLY_AND_FAIL, NOT_IMPLEMENTED }
 
     class HeldRequest internal constructor(internal val beforeApply: Boolean) {
         private val arrived = CountDownLatch(1)
@@ -165,6 +165,7 @@ class ProductStockServer {
                 answer(observer, notConfirmed)
             }
             Answer.REFUSE -> fail(observer)
+            Answer.NOT_IMPLEMENTED -> observer.onError(Status.UNIMPLEMENTED.asRuntimeException())
             Answer.APPLY_AND_FAIL -> {
                 applyAlone(apply)
                 fail(observer)
