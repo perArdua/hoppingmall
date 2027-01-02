@@ -20,6 +20,8 @@ import org.junit.jupiter.api.DisplayNameGeneration
 import org.junit.jupiter.api.DisplayNameGenerator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.jpa.repository.Query
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -197,6 +199,77 @@ class SettlementPerSellerShippingMySqlIntegrationTest : OrderMySqlServiceTestSup
         }
 
         assertThat(offered()).containsExactlyInAnyOrderElementsOf(kept)
+    }
+
+    @Test
+    fun 판매자가_하나인_주문을_닫아도_배송의_판매자는_그대로다() {
+        val order = order("DELIVERED", updatedAt = NOON, deliveredAt = NOON)
+        shipping(order, SELLER_A, "DELIVERED", deliveredAt = NOON)
+        refund(order, SELLER_A, item(order, SELLER_A, 1), 1, completedAt = NOON.plusDays(1), isFullRefund = true)
+
+        internalOrderCloseService.close(order)
+
+        assertThat(sellersOfShippings(order)).containsExactly(SELLER_A)
+    }
+
+    @Test
+    fun 정산_조회는_배송을_주문_번호의_키로_읽고_표_전체를_훑지_않는다() {
+        writeDeliveredOrdersOfManySellers()
+
+        listOf(OrderItemRepository::class.java, RefundItemRepository::class.java).forEach { repository ->
+            val query = repository.methods.single { it.name.endsWith("BySellerAndPeriod") }.getAnnotation(Query::class.java).value
+            val plan = NamedParameterJdbcTemplate(jdbcTemplate).queryForList(
+                "EXPLAIN $query",
+                mapOf("sellerId" to SELLER_A, "startDate" to DAY.atStartOfDay(), "endDate" to DAY.plusDays(1).atStartOfDay())
+            )
+
+            val shippings = plan.filter { it["table"] in listOf("s", "others") }
+            assertThat(shippings).describedAs(plan.joinToString("\n")).hasSize(2)
+            assertThat(shippings.map { it["key"] }).describedAs(plan.joinToString("\n")).containsOnly("uk_shippings_order_id")
+            assertThat(plan.map { it["type"] }).describedAs(plan.joinToString("\n")).doesNotContain("ALL", "index")
+        }
+    }
+
+    private fun writeDeliveredOrdersOfManySellers() {
+        val numbers = "WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 1000)"
+        jdbcTemplate.update(
+            """
+            INSERT INTO orders (buyer_id, total_amount, status, cancel_retry_count, created_at, updated_at, delivered_at)
+            $numbers SELECT i, 10000, 'DELIVERED', 0, ?, ?, ? FROM n
+            """,
+            NOON, NOON, NOON
+        )
+        jdbcTemplate.update(
+            """
+            INSERT INTO order_items (order_id, seller_id, product_id, product_name, product_price, quantity, total_price, created_at)
+            SELECT id, IF(buyer_id % 50 = 0, $SELLER_A, 1000 + buyer_id % 50), 1, '상품', 10000, 1, 10000, ? FROM orders
+            """,
+            NOON
+        )
+        jdbcTemplate.update(
+            """
+            INSERT INTO shippings (order_id, buyer_id, seller_id, status, attempt, carrier_name, tracking_number,
+                                   recipient_name, recipient_phone, recipient_address, created_at, updated_at, delivered_at)
+            SELECT order_id, 1, seller_id, 'DELIVERED', 1, 'CJ', 'TRK', '홍길동', '010', '서울', ?, ?, ? FROM order_items
+            """,
+            NOON, NOON, NOON
+        )
+        jdbcTemplate.update(
+            """
+            INSERT INTO refunds (order_id, payment_id, buyer_id, seller_id, status, reason, refund_amount, is_full_refund,
+                                 return_shipping_fee, point_refund_amount, completed_at, created_at)
+            SELECT order_id, 1, 1, seller_id, 'COMPLETED', 'CHANGE_OF_MIND', 10000, 1, 0, 0, ?, ? FROM order_items
+            """,
+            NOON, NOON
+        )
+        jdbcTemplate.update(
+            """
+            INSERT INTO refund_items (refund_id, order_item_id, product_id, product_name, product_price, quantity, refund_price, created_at)
+            SELECT id, 1, 1, '상품', 10000, 1, 10000, ? FROM refunds
+            """,
+            NOON
+        )
+        jdbcTemplate.queryForList("ANALYZE TABLE orders, order_items, shippings, refunds, refund_items")
     }
 
     private fun offeredItems(): List<Offered> = offered().filter { it.kind == ITEM }
