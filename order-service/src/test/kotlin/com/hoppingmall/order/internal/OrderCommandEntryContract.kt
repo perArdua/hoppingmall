@@ -84,18 +84,6 @@ abstract class OrderCommandEntryContract {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus::class, names = ["CREATED", "PAYING", "CANCEL_REQUESTED"])
-    fun 결제가_끝나기_전이거나_취소를_요청한_주문은_환불을_보지_않고_CANCELLED로_닫고_준비_중인_배송도_취소한다(status: OrderStatus) {
-        val order = given(status)
-
-        assertThat(caller.close(ORDER_ID)).isEqualTo(CallerAnswer.Closed)
-
-        assertThat(order.status).isEqualTo(OrderStatus.CANCELLED)
-        verifyNoInteractions(refundRepository)
-        assertWrittenOnce(order)
-    }
-
-    @ParameterizedTest
     @EnumSource(value = OrderStatus::class, names = ["CANCELLED", "REFUNDED"])
     fun 이미_닫힌_주문도_닫혔다고_답하고_아무것도_쓰지_않는다(status: OrderStatus) {
         val order = given(status)
@@ -118,8 +106,8 @@ abstract class OrderCommandEntryContract {
 
     @ParameterizedTest
     @EnumSource(RefundOnRecord::class)
-    fun 완료된_전체_환불이_없는_결제된_주문은_RFD014로_거절하고_그대로_둔다(onRecord: RefundOnRecord) {
-        listOf(OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED).forEach { status ->
+    fun 완료된_전체_환불이_없는_주문은_어떤_상태든_RFD014로_거절하고_그대로_둔다(onRecord: RefundOnRecord) {
+        (OrderStatus.entries - OrderStatus.CANCELLED - OrderStatus.REFUNDED).forEach { status ->
             val order = given(status, onRecord.refund())
 
             assertThat(caller.close(ORDER_ID)).isEqualTo(CallerAnswer.Refused("RFD014"))
@@ -133,7 +121,7 @@ abstract class OrderCommandEntryContract {
     @EnumSource(
         value = OrderStatus::class,
         mode = EnumSource.Mode.EXCLUDE,
-        names = ["CREATED", "PAYING", "CANCEL_REQUESTED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"]
+        names = ["PAID", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"]
     )
     fun 나머지_상태의_주문은_완료된_전체_환불이_있어도_ORD003으로_거절하고_그대로_둔다(status: OrderStatus) {
         val order = given(status, refund(full = true, completed = true))
@@ -154,12 +142,12 @@ abstract class OrderCommandEntryContract {
     }
 
     @ParameterizedTest
-    @CsvSource("PAYING, PAID, RFD014", "CANCEL_REQUESTED, CANCEL_FAILED, ORD003")
-    fun 잠금을_얻는_동안_바뀐_주문은_잠근_뒤에_읽은_상태로_답한다(before: OrderStatus, locked: OrderStatus, code: String) {
-        given(before)
-        committedBeforeLock = { given(locked) }
+    @CsvSource("PAID, CANCEL_REQUESTED", "SHIPPED, CANCEL_FAILED")
+    fun 잠금을_얻는_동안_바뀐_주문은_잠근_뒤에_읽은_상태로_답한다(before: OrderStatus, locked: OrderStatus) {
+        given(before, refund(full = true, completed = true))
+        committedBeforeLock = { given(locked, refund(full = true, completed = true)) }
 
-        assertThat(caller.close(ORDER_ID)).isEqualTo(CallerAnswer.Refused(code))
+        assertThat(caller.close(ORDER_ID)).isEqualTo(CallerAnswer.Refused("ORD003"))
 
         inOrder(orderRepository) {
             verify(orderRepository).lockById(ORDER_ID)
