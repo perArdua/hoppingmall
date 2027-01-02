@@ -26,9 +26,9 @@ class RefundQueryServiceImpl(
     private val orderItemRepository: OrderItemRepository
 ) : RefundQueryService {
 
-    override fun getRefund(refundId: Long, userId: Long): RefundResponse {
+    override fun getRefund(refundId: Long, userId: Long, isAdmin: Boolean): RefundResponse {
         val refund = refundRepository.findByIdOrNull(refundId) ?: throw RefundNotFoundException() 
-        if (refund.buyerId != userId && refund.sellerId != userId) {
+        if (!isAdmin && refund.buyerId != userId && refund.sellerId != userId) {
             throw RefundAccessDeniedException()
         }
         val items = refundItemRepository.findByRefundId(refundId)
