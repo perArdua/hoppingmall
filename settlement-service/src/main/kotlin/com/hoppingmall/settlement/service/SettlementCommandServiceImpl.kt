@@ -132,7 +132,7 @@ class SettlementCommandServiceImpl(
             }
             settlementItemRepository.saveAll(settlementItems)
             settlementRefundRepository.saveAll(
-                newRefunds.map { SettlementRefund.create(settlementId, it.id, it.refundAmount, it.returnShippingFee) }
+                newRefunds.map { SettlementRefund.create(settlementId, it.id, it.refundAmount, java.math.BigDecimal.ZERO) }
             )
             pendingCarryOvers.forEach { it.applyTo(settlementId) }
             if (amounts.carryOverAmount.signum() > 0) {
