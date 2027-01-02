@@ -138,6 +138,8 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
 
     protected val productServer: ProductStockServer get() = PRODUCT_SERVER
 
+    protected val paymentServer: PaymentCancelAnswerServer get() = PAYMENT_SERVER
+
     protected val orderTimeoutScheduler: OrderTimeoutScheduler by lazy {
         OrderTimeoutScheduler(
             orderRepository, orderCommandService, paymentQueryPort, stockRestorationRecorder,
@@ -154,6 +156,7 @@ abstract class StockRestoreMySqlTestSupport : MySqlJpaTestSupport() {
         STOCK_RESTORE_TABLES.forEach { jdbcTemplate.update("DELETE FROM $it") }
         productServer.start()
         productServer.reset()
+        paymentServer.answers(PaymentCancelAnswerServer.noPayment())
         resetCircuitBreakers()
     }
 
