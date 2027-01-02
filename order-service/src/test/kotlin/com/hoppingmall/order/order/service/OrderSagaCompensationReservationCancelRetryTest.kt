@@ -13,6 +13,8 @@ import com.hoppingmall.order.order.enum.OrderStatus
 import com.hoppingmall.order.port.InventoryCommandPort
 import com.hoppingmall.order.support.pendingStockRestorations
 import com.hoppingmall.outbox.service.TransactionalEventPublisher
+import io.grpc.Status
+import io.grpc.StatusRuntimeException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -31,7 +33,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.client.ResourceAccessException
 import java.math.BigDecimal
 import java.util.Optional
 
@@ -112,7 +113,7 @@ class OrderSagaCompensationReservationCancelRetryTest {
 
     @Test
     fun 예약_취소가_실패해도_복원_행을_남기고_보상을_끝낸다() {
-        doThrow(ResourceAccessException("Connection refused")).whenever(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
+        doThrow(StatusRuntimeException(Status.UNAVAILABLE)).whenever(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
 
         consumer.handlePaymentCompensation(COMPENSATION_MESSAGE)
 
@@ -124,7 +125,7 @@ class OrderSagaCompensationReservationCancelRetryTest {
 
     @Test
     fun 예약_취소가_실패한_보상이_다시_전달돼도_예약_취소를_다시_요청하지_않는다() {
-        doThrow(ResourceAccessException("Connection refused"))
+        doThrow(StatusRuntimeException(Status.UNAVAILABLE))
             .doNothing()
             .whenever(inventoryCommandPort).cancelReservations(listOf(RESERVATION_ID))
 
