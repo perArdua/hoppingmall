@@ -222,24 +222,22 @@ abstract class StockCommandCallerContract : OrderCommandCallerMySqlTestSupport()
         assertThat(restorationStatus(orderId)).isEqualTo("DONE")
     }
 
-    enum class ConfirmAnswer(val outcome: CalleeOutcome, val failure: PortFailure, val sent: Int) {
-        BUSY(Refused(Refusal.BUSY), PortFailure(FailureKind.REFUSED, "INV005"), 1),
-        INVALID_STATE(Refused(Refusal.INVALID_STATE), PortFailure(FailureKind.REFUSED, "C002"), 1),
-        FAILED(Failed, PortFailure(FailureKind.FAILED), 1),
-        NO_CONTENT(CalleeOutcome.NoContent, PortFailure(FailureKind.NO_CONTENT), 1),
-        CONNECTION_LOST(ConnectionLost, PortFailure(FailureKind.UNREACHABLE), 3)
+    enum class ConfirmAnswer(val outcome: CalleeOutcome, val sent: Int) {
+        BUSY(Refused(Refusal.BUSY), 1),
+        INVALID_STATE(Refused(Refusal.INVALID_STATE), 1),
+        FAILED(Failed, 1),
+        NO_CONTENT(CalleeOutcome.NoContent, 1),
+        CONNECTION_LOST(ConnectionLost, 3)
     }
 
     @ParameterizedTest
     @EnumSource(ConfirmAnswer::class)
-    fun 재고_확정이_거절되거나_실패하면_주문을_취소하지_않고_예외를_올려_다시_받으며_다시_받으면_확정부터_이어_한다(case: ConfirmAnswer) {
+    fun 재고_확정의_답을_받지_못하면_주문을_취소하지_않고_이벤트를_끝내며_다시_받으면_확정부터_이어_한다(case: ConfirmAnswer) {
         val orderId = saveOrder(OrderStatus.PAYING, "rsv-1")
         inventoryCallee.willAnswer(CommandKind.CONFIRM, case.outcome)
 
-        val thrown = catchThrowable { orderSagaConsumer.handlePaymentCompleted(paymentCompleted(orderId)) }
+        orderSagaConsumer.handlePaymentCompleted(paymentCompleted(orderId))
 
-        assertThat(thrown).isNotNull()
-        assertThat(failureReader.read(thrown)).isEqualTo(case.failure)
         assertThat(commandsReceived).hasSize(case.sent).containsOnly(CommandKind.CONFIRM)
         assertThat(orderStatus(orderId)).isEqualTo("PAID")
 

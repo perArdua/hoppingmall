@@ -57,7 +57,7 @@ class LiveOrderStockConfirmationTest {
 
     @BeforeEach
     fun setUp() {
-        whenever(sagaEventLogRepository.findDueConfirmations(any(), any(), any())).thenReturn(sagas)
+        whenever(sagaEventLogRepository.findDueConfirmations(any(), any(), any())).thenReturn(sagas).thenReturn(emptyList())
         whenever(sagaEventLogRepository.claimConfirmation(any(), any(), any())).thenReturn(1)
     }
 
